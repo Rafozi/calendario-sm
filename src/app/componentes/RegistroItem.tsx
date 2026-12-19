@@ -5,8 +5,8 @@ import { corDoRegistro, ehPendente } from '../../dominio/visual';
 import type { DataISO, Registro, TipoRegistro } from '../../dominio/tipos';
 
 /** Uma linha de registro: bloco de data à esquerda, título e tipo à direita. */
-export default function RegistroItem({ registro: r, tipo, hoje, aoClicar }: {
-  registro: Registro; tipo?: TipoRegistro; hoje?: DataISO; aoClicar?(): void;
+export default function RegistroItem({ registro: r, tipo, hoje, aoClicar, semData = false }: {
+  registro: Registro; tipo?: TipoRegistro; hoje?: DataISO; aoClicar?(): void; semData?: boolean;
 }) {
   const info = tipo?.categoria === 'informacao';
   const pendente = ehPendente(r);
@@ -14,10 +14,12 @@ export default function RegistroItem({ registro: r, tipo, hoje, aoClicar }: {
   const descricao = r.origem === 'motor' ? null : r.descricao;
   const conteudo = (
     <>
-      <span className="data" aria-hidden>
-        <strong>{deISO(r.data).dia}</strong>
-        <span>{DIAS_SEMANA_CURTOS[diaDaSemana(r.data)]}</span>
-      </span>
+      {!semData && (
+        <span className="data" aria-hidden>
+          <strong>{deISO(r.data).dia}</strong>
+          <span>{DIAS_SEMANA_CURTOS[diaDaSemana(r.data)]}</span>
+        </span>
+      )}
       <span>
         <span className="titulo">{r.titulo}</span>
         {pendente && <> <span className="etiqueta confirmar">a confirmar</span></>}
@@ -30,7 +32,7 @@ export default function RegistroItem({ registro: r, tipo, hoje, aoClicar }: {
       </span>
     </>
   );
-  const classe = `registro${info ? ' info' : ''}${pendente ? ' pendente' : ''}`;
+  const classe = `registro${info ? ' info' : ''}${pendente ? ' pendente' : ''}${semData ? ' sem-data' : ''}`;
   const estilo = { '--c': corDoRegistro(r, tipo) } as CSSProperties;
   return aoClicar
     ? <button type="button" className={classe} style={estilo} onClick={aoClicar}>{conteudo}</button>

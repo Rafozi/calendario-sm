@@ -24,7 +24,7 @@ export default function Calendario() {
   const [diaAberto, setDiaAberto] = useState<string | null>(null);
 
   const grade = useMemo(() => gradeDoMes(ano, mes), [ano, mes]);
-  const { tipos, registros, offlineDesde } = useDadosCalendario(grade[0][0], grade.at(-1)![6]);
+  const { tipos, registros, carregando, offlineDesde } = useDadosCalendario(grade[0][0], grade.at(-1)![6]);
   const porTipo = useMemo(() => new Map(tipos.map((t) => [t.id, t])), [tipos]);
   const porDia = useMemo(() => registrosPorDia(filtrar(registros, filtro)), [registros, filtro]);
   const limite = nivel ? limiteVisivel(nivel, hoje) : null;
@@ -66,8 +66,8 @@ export default function Calendario() {
         </div>
       ) : (
         <>
-          <div className="grade" role="grid" aria-label={`${NOMES_MESES[mes - 1]} de ${ano}`}>
-            {ORDEM_SEMANA.map((d) => <div key={d} className="semana" role="columnheader">{DIAS_SEMANA_CURTOS[d]}</div>)}
+          <div className="grade" role="group" aria-label={`${NOMES_MESES[mes - 1]} de ${ano}`} aria-busy={carregando}>
+            {ORDEM_SEMANA.map((d) => <div key={d} className="semana" aria-hidden>{DIAS_SEMANA_CURTOS[d]}</div>)}
             {grade.flat().map((data) => {
               const regs = porDia.get(data) ?? [];
               const { dia, mes: m } = deISO(data);
@@ -75,8 +75,8 @@ export default function Calendario() {
               const classes = ['dia', m !== mes && 'fora', data === hoje && 'hoje', (ds === 0 || ds === 6) && 'fim-de-semana',
                 data === diaAberto && 'aberto'].filter(Boolean).join(' ');
               return (
-                <button type="button" key={data} className={classes} role="gridcell" aria-selected={data === diaAberto}
-                  aria-label={`${formatarDataCurta(data)}${regs.length ? `, ${regs.length} registro(s)` : ''}`}
+                <button type="button" key={data} className={classes} aria-pressed={data === diaAberto}
+                  aria-label={`${formatarDataCurta(data)}${data === hoje ? ', hoje' : ''}${regs.length ? `, ${regs.length} registro(s)` : ''}`}
                   onClick={() => setDiaAberto(data === diaAberto ? null : data)}>
                   <span className="numero" aria-hidden>{dia}</span>
                   {regs.map((r) => {
@@ -94,6 +94,7 @@ export default function Calendario() {
                       <span key={r.id} className={`ponto${ehPendente(r) ? ' pendente' : ''}`}
                         style={cor(corDoRegistro(r, porTipo.get(r.tipo_id)))} />
                     ))}
+                    {regs.length > 4 && <span className="mais">+</span>}
                   </span>
                 </button>
               );
@@ -118,7 +119,7 @@ export default function Calendario() {
                 : (
                   <div className="lista-linhas">
                     {doDia.map((r) => (
-                      <RegistroItem key={r.id} registro={r} tipo={porTipo.get(r.tipo_id)}
+                      <RegistroItem key={r.id} registro={r} tipo={porTipo.get(r.tipo_id)} semData
                         aoClicar={editor ? () => navegar(`/registrar/${r.id}`) : undefined} />
                     ))}
                   </div>

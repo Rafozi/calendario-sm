@@ -8,7 +8,7 @@
   --borda-forte: #c9cfc8;
   --texto: #1b2420;
   --texto-2: #57625c;
-  --texto-3: #7d8781;
+  --texto-3: #646d68;
 
   --verde: #1f5a3d;
   --verde-forte: #17452f;
@@ -154,11 +154,14 @@ a.linha > svg:last-child { color: var(--texto-3); width: 18px; height: 18px; }
 .filtros-painel .tipos label.oculto { color: var(--texto-3); background: transparent; text-decoration: line-through; }
 .filtros-painel .tipos input { position: absolute; opacity: 0; pointer-events: none; }
 .filtros-painel .tipos label:has(input:focus-visible) { box-shadow: var(--foco); }
+.filtros-painel .topo { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; }
+.filtros-painel .regional { display: inline-flex; align-items: center; gap: .4rem; font-size: .8125rem; color: var(--texto-2); }
 .filtros-painel .origem { display: flex; align-items: center; gap: .6rem; font-size: .875rem; }
 .filtros-painel .origem select { min-height: 36px; padding: .3rem .6rem; }
 
 .grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: var(--borda); gap: 1px;
   border: 1px solid var(--borda); border-radius: var(--r-cartao); overflow: hidden; }
+.grade[aria-busy='true'] .dia > :not(.numero) { opacity: .4; transition: opacity .2s; }
 .grade .semana { background: var(--superficie); text-align: center; font-size: .75rem; font-weight: 600; color: var(--texto-3);
   text-transform: uppercase; letter-spacing: .04em; padding: .5rem 0; }
 .dia { background: var(--superficie); min-height: 104px; padding: .375rem; display: flex; flex-direction: column; gap: 3px;
@@ -169,17 +172,21 @@ a.linha > svg:last-child { color: var(--texto-3); width: 18px; height: 18px; }
 .dia.fora { background: var(--fundo); }
 .dia.fora .numero { color: var(--texto-3); opacity: .7; }
 .dia.aberto { box-shadow: inset 0 0 0 2px var(--verde); }
+.dia:focus-visible { box-shadow: inset 0 0 0 3px rgb(31 90 61 / .35); }
+.dia.aberto:focus-visible { box-shadow: inset 0 0 0 2px var(--verde), inset 0 0 0 5px rgb(31 90 61 / .2); }
+.dia.fora .chip { opacity: .6; }
 .dia .numero { font-size: .8125rem; font-weight: 600; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%;
   font-variant-numeric: tabular-nums; color: var(--texto-2); flex: none; }
 .dia.hoje .numero { background: var(--verde); color: #fff; }
-.chip { --c: var(--texto-3); display: block; font-size: .75rem; line-height: 1.35; padding: 2px 6px; border-radius: 6px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 550;
+.chip { --c: var(--texto-3); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  overflow-wrap: break-word; hyphens: auto; font-size: .75rem; line-height: 1.3; padding: 2px 6px; border-radius: 6px; font-weight: 550; flex: none;
   background: color-mix(in srgb, var(--c) 13%, white); color: color-mix(in srgb, var(--c) 72%, black); border: 1px solid transparent; }
 .chip.pendente { background: var(--superficie); border: 1px dashed color-mix(in srgb, var(--c) 70%, white); }
-.chip.info { background: none; color: var(--texto-2); font-weight: 450; padding-inline: 2px; }
-.chip.info::before { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--c); margin-right: 5px; vertical-align: 2px; }
+.chip.info { color: var(--texto-2); font-weight: 450; padding: 2px 2px 2px 12px;
+  background: radial-gradient(circle at 5px calc(2px + .65em), var(--c) 2.5px, transparent 3px) no-repeat; }
 .pontos { display: none; gap: 3px; flex-wrap: wrap; justify-content: center; padding-top: 2px; }
 .pontos .ponto { width: 6px; height: 6px; background: var(--c); }
+.pontos .mais { font-size: .625rem; line-height: 6px; color: var(--texto-3); font-weight: 600; }
 .pontos .ponto.pendente { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
 .nota-grade { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: .6rem; font-size: .75rem; color: var(--texto-3); }
 .nota-grade span { display: inline-flex; align-items: center; gap: .35rem; }
@@ -205,6 +212,7 @@ a.linha > svg:last-child { color: var(--texto-3); width: 18px; height: 18px; }
   border: none; border-radius: 0; font: inherit; font-weight: 400; text-align: left; min-height: 0; }
 button.registro:hover, .registro.clicavel:hover { background: #fafbf9; }
 button.registro:active { transform: none; }
+.registro.sem-data { grid-template-columns: 1fr; }
 .registro .data { text-align: center; line-height: 1.1; padding-top: 2px; }
 .registro .data strong { display: block; font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .registro .data span { font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-3); }
