@@ -6,6 +6,7 @@ import { FILTRO_PADRAO, corDoRegistro, ehPendente, filtrar, registrosPorDia, typ
 import AvisoOffline from '../componentes/AvisoOffline';
 import Filtros from '../componentes/Filtros';
 import Legenda from '../componentes/Legenda';
+import OfertaBiometria from '../componentes/OfertaBiometria';
 import RegistroItem from '../componentes/RegistroItem';
 import { useSessao } from '../sessao';
 import { useDadosCalendario } from '../useDadosCalendario';
@@ -35,6 +36,7 @@ export default function Calendario() {
 
   return (
     <section>
+      <OfertaBiometria />
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <button className="secundario" onClick={() => mudar(-1)} aria-label="Mês anterior">‹</button>
         <h1 style={{ fontSize: '1.3rem' }}>{NOMES_MESES[mes - 1]} de {ano}</h1>

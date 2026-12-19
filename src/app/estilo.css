@@ -62,3 +62,16 @@ button.secundario { background: #fff; color: #111827; border: 1px solid #d1d5db;
 .modelos .modelo { display: grid; gap: .2rem; text-align: left; }
 .modelos .modelo small { color: #6b7280; }
 label.marcar { display: flex; align-items: center; gap: .4rem; }
+
+/* Biometria */
+.entrar-biometria { display: grid; gap: .5rem; max-width: 420px; margin-bottom: 1rem; }
+.entrar-biometria p { margin: 0; text-align: center; color: #6b7280; font-size: .9rem; }
+.oferta-biometria { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .75rem; }
+.oferta-biometria > span { flex: 1 1 14rem; }
+.oferta-biometria .erro { flex-basis: 100%; margin: 0; }
+.conta dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+.conta dt { color: #6b7280; } .conta dd { margin: 0; }
+.aparelhos { list-style: none; padding: 0; display: grid; gap: .5rem; }
+.aparelhos li { display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+  background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: .5rem .75rem; }
+.ok { color: #15803d; }
