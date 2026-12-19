@@ -162,6 +162,12 @@ a.linha > svg:last-child { color: var(--texto-3); width: 18px; height: 18px; }
 .filtros-painel .origem { display: flex; align-items: center; gap: .6rem; font-size: .875rem; }
 .filtros-painel .origem select { min-height: 36px; padding: .3rem .6rem; }
 
+.busca { margin: -.5rem 0 1.5rem; }
+.busca-campo { display: flex; gap: .25rem; align-items: center; }
+.busca-campo input { flex: 1; min-width: 0; }
+.busca-campo input::-webkit-search-cancel-button { display: none; }
+.busca-status { margin: .75rem 0 0; }
+.busca-grupo h3 { margin: 1rem 0 .4rem; font-size: .8125rem; color: var(--texto-2); }
 .grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: var(--borda); gap: 1px;
   border: 1px solid var(--borda); border-radius: var(--r-cartao); overflow: hidden; }
 .grade[aria-busy='true'] .dia > :not(.numero) { opacity: .4; transition: opacity .2s; }
@@ -312,8 +318,9 @@ label.marcar { display: flex; align-items: center; gap: .6rem; font-weight: 500;
 /* ---------- Entrada (telas sem login) ---------- */
 .tela-entrada { min-height: 100dvh; display: grid; place-items: center; padding: 1.5rem 1rem; }
 .tela-entrada .caixa { width: 100%; max-width: 400px; }
-.tela-entrada .marca { margin-bottom: 2rem; }
-.tela-entrada .marca .selo-marca { display: block; width: 48px; height: 48px; border-radius: 12px; margin-bottom: 1rem; }
+.tela-entrada .marca { margin-bottom: 2rem; text-align: center; }
+.tela-entrada .marca .selo-marca { display: block; width: 112px; height: 112px; border-radius: 26px; margin: 0 auto 1.25rem;
+  box-shadow: 0 2px 4px rgb(27 36 32 / .08), 0 10px 24px rgb(27 36 32 / .12); }
 .tela-entrada .marca h1 { margin: 0; font-size: 1.625rem; }
 .tela-entrada .marca p { color: var(--texto-2); margin: .25rem 0 0; }
 .tela-entrada form { max-width: none; }

@@ -6,7 +6,7 @@ export default function TelaEntrada({ titulo, subtitulo, children }: { titulo: s
     <main className="tela-entrada">
       <div className="caixa">
         <div className="marca">
-          <img className="selo-marca" src={`${import.meta.env.BASE_URL}icone.svg`} alt="" width={48} height={48} />
+          <img className="selo-marca" src={`${import.meta.env.BASE_URL}icone.svg`} alt="" width={112} height={112} />
           <h1>{titulo}</h1>
           {subtitulo && <p>{subtitulo}</p>}
         </div>

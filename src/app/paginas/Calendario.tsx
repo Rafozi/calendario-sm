@@ -1,10 +1,12 @@
-import { ChevronLeft, ChevronRight, ListFilter, Lock, Plus } from 'lucide-react';
-import { useMemo, useState, type CSSProperties } from 'react';
+import { ChevronLeft, ChevronRight, ListFilter, Lock, Plus, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { disponivelEm, limiteVisivel, mesBloqueado } from '../../dominio/acesso';
+import type { Registro } from '../../dominio/tipos';
 import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta, gradeDoMes, hojeBrasil } from '../../dominio/datas';
 import { FILTRO_PADRAO, corDoRegistro, ehPendente, filtrar, registrosPorDia, type Filtro } from '../../dominio/visual';
 import AvisoOffline from '../componentes/AvisoOffline';
+import BuscaRegistros from '../componentes/BuscaRegistros';
 import Filtros from '../componentes/Filtros';
 import OfertaBiometria from '../componentes/OfertaBiometria';
 import RegistroItem from '../componentes/RegistroItem';
@@ -22,6 +24,9 @@ export default function Calendario() {
   const [filtro, setFiltro] = useState<Filtro>(FILTRO_PADRAO);
   const [verFiltros, setVerFiltros] = useState(false);
   const [diaAberto, setDiaAberto] = useState<string | null>(null);
+  const [verBusca, setVerBusca] = useState(false);
+  const [rolarParaDia, setRolarParaDia] = useState(false);
+  const painelDia = useRef<HTMLDivElement>(null);
 
   const grade = useMemo(() => gradeDoMes(ano, mes), [ano, mes]);
   const { tipos, registros, carregando, offlineDesde } = useDadosCalendario(grade[0][0], grade.at(-1)![6]);
@@ -39,6 +44,14 @@ export default function Calendario() {
   };
   const irParaHoje = () => { setMes(deISO(hoje)); setDiaAberto(hoje); };
   const doDia = diaAberto ? porDia.get(diaAberto) ?? [] : [];
+  const escolherDaBusca = (r: Registro) => {
+    setMes(deISO(r.data)); setDiaAberto(r.data); setVerBusca(false); setRolarParaDia(true);
+  };
+  useEffect(() => {
+    if (!rolarParaDia || !painelDia.current) return;
+    painelDia.current.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    setRolarParaDia(false);
+  }, [rolarParaDia, diaAberto]);
 
   return (
     <section>
@@ -46,8 +59,12 @@ export default function Calendario() {
       <header className="cabecalho">
         <h1>{NOMES_MESES[mes - 1]} <span className="ano">{ano}</span></h1>
         <div className="acoes">
+          <button type="button" className={`secundario pequeno icone${verBusca ? ' ativo' : ''}`} aria-label="Buscar"
+            aria-expanded={verBusca} onClick={() => { setVerBusca((v) => !v); setVerFiltros(false); }}>
+            <Search aria-hidden />
+          </button>
           <button type="button" className={`secundario pequeno${filtrando ? ' ativo' : ''}`} aria-expanded={verFiltros}
-            onClick={() => setVerFiltros((v) => !v)}>
+            onClick={() => { setVerFiltros((v) => !v); setVerBusca(false); }}>
             <ListFilter aria-hidden /> Filtros{filtrando && ' •'}
           </button>
           <div className="mes-nav">
@@ -58,6 +75,7 @@ export default function Calendario() {
         </div>
       </header>
       <AvisoOffline desde={offlineDesde} />
+      {verBusca && <BuscaRegistros aoEscolher={escolherDaBusca} aoFechar={() => setVerBusca(false)} />}
       {verFiltros && <Filtros tipos={tipos} filtro={filtro} aoMudar={setFiltro} />}
       {bloqueado && nivel?.horizonte_meses != null ? (
         <div className="vazio">
@@ -105,7 +123,7 @@ export default function Calendario() {
             <span><i className="pend" /> A confirmar</span>
           </div>
           {diaAberto && (
-            <div className="dia-aberto">
+            <div className="dia-aberto" ref={painelDia}>
               <div className="cabecalho">
                 <h2>{formatarDataCurta(diaAberto)}</h2>
                 {editor && (
