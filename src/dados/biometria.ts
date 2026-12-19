@@ -7,11 +7,26 @@ function falhar(error: ErroBiometria): never {
   throw new Error(mensagemErroBiometria(error));
 }
 
-/** Há autenticador de plataforma (Face ID, digital, Windows Hello) com verificação do usuário. */
+let servidor: Promise<boolean> | null = null;
+
+/** O Supabase está com passkeys ligadas? (`/auth/v1/settings` → `passkeys_enabled`; uma consulta por carga do app) */
+function servidorTemBiometria(): Promise<boolean> {
+  servidor ??= fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/settings`, {
+    headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY },
+  })
+    .then((r) => (r.ok ? r.json() : {}))
+    .then((s: { passkeys_enabled?: boolean }) => s.passkeys_enabled === true)
+    .catch(() => { servidor = null; return false; });
+  return servidor;
+}
+
+/** Há autenticador de plataforma (Face ID, digital…) com verificação do usuário e o servidor aceita passkeys. */
 export async function suportaBiometria(): Promise<boolean> {
   try {
     if (typeof window === 'undefined' || !window.PublicKeyCredential) return false;
-    return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    const [aparelho, noServidor] = await Promise.all([
+      PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(), servidorTemBiometria()]);
+    return aparelho && noServidor;
   } catch {
     return false;
   }
