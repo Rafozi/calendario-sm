@@ -1,1 +1,59 @@
-export default function Convite() { return <h1>Convite</h1>; }
+import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { verificarConvite } from '../../dados/convites';
+import { supabase } from '../../dados/supabase';
+import { useSessao } from '../sessao';
+
+const MOTIVOS: Record<string, string> = {
+  inexistente: 'Este link de convite não existe.',
+  revogado: 'Este convite foi cancelado.',
+  esgotado: 'Este convite já atingiu o limite de cadastros.',
+  expirado: 'Este convite expirou.',
+};
+
+export default function Convite() {
+  const { token = '' } = useParams();
+  const { recarregar } = useSessao();
+  const navegar = useNavigate();
+  const [estado, setEstado] = useState<{ valido: boolean; motivo: string; nivel_nome: string | null } | null>(null);
+  const [nome, setNome] = useState(''); const [email, setEmail] = useState(''); const [senha, setSenha] = useState('');
+  const [erro, setErro] = useState(''); const [enviando, setEnviando] = useState(false);
+
+  useEffect(() => {
+    verificarConvite(token).then(setEstado).catch(() => setEstado({ valido: false, motivo: 'inexistente', nivel_nome: null }));
+  }, [token]);
+
+  async function enviar(e: FormEvent) {
+    e.preventDefault();
+    setEnviando(true); setErro('');
+    const { error } = await supabase.auth.signUp({
+      email, password: senha, options: { data: { convite_token: token, nome: nome.trim() } },
+    });
+    setEnviando(false);
+    if (error) {
+      setErro(error.message.includes('already registered')
+        ? 'Este e-mail já tem cadastro. Use "Entrar".'
+        : 'Não foi possível concluir o cadastro. O convite pode ter expirado. Peça um novo link.');
+      return;
+    }
+    await recarregar();
+    navegar('/');
+  }
+
+  if (!estado) return <p className="carregando">Verificando convite…</p>;
+  if (!estado.valido) return <main><h1>Convite</h1><p className="aviso">{MOTIVOS[estado.motivo]} Peça um novo link a quem te convidou.</p></main>;
+
+  return (
+    <main>
+      <h1>Bem-vindo ao Calendário MR</h1>
+      <p>Acesso: <strong>{estado.nivel_nome}</strong></p>
+      <form onSubmit={enviar}>
+        <label>Nome<input required value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" /></label>
+        <label>E-mail<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>
+        <label>Senha (mínimo 8)<input type="password" required minLength={8} value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="new-password" /></label>
+        {erro && <p className="erro">{erro}</p>}
+        <button disabled={enviando}>{enviando ? 'Cadastrando…' : 'Criar acesso'}</button>
+      </form>
+    </main>
+  );
+}
