@@ -1,0 +1,25 @@
+name: Backup
+on:
+  schedule: [{ cron: '0 9 * * 1,4' }]   # seg e qui, 06:00 em Brasília — também evita a pausa do Supabase gratuito
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Exportar e criptografar
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_SENHA: ${{ secrets.BACKUP_SENHA }}
+        run: |
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" -a -n "$BACKUP_SENHA" || { echo "Faltam os segredos SUPABASE_SERVICE_ROLE_KEY e BACKUP_SENHA"; exit 1; }
+          set -o pipefail
+          node scripts/backup.mjs | gzip -9 | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_SENHA -out backup.json.gz.enc
+          test -s backup.json.gz.enc
+      - uses: actions/upload-artifact@v4
+        with: { name: 'backup-${{ github.run_number }}', path: backup.json.gz.enc, retention-days: 90, if-no-files-found: error }
