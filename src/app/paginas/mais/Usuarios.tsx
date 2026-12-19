@@ -19,16 +19,16 @@ export default function Usuarios() {
 
   return (
     <section>
-      <h1 style={{ fontSize: '1.3rem' }}>Usuários</h1>
+      <h1>Usuários</h1>
       {usuarios.map((u) => (
-        <div key={u.id} style={{ background: '#fff', padding: '.6rem', borderRadius: 6, margin: '.5rem 0' }}>
+        <div key={u.id} className="cartao">
           <strong>{u.nome}</strong> · {u.email} · <small>{origem(u)}</small>
-          <div style={{ display: 'flex', gap: '.5rem', marginTop: '.4rem' }}>
+          <div className="grupo-botoes" style={{ marginTop: '.75rem' }}>
             <select value={u.nivel_id} disabled={u.id === eu?.id}
               onChange={async (e) => { await salvarUsuario(u.id, { nivel_id: Number(e.target.value), ativo: u.ativo }); recarregar(); }}>
               {niveis.map((n) => <option key={n.id} value={n.id}>{n.nome}</option>)}
             </select>
-            <label style={{ display: 'flex', gap: '.3rem', alignItems: 'center' }}>
+            <label className="marcar">
               <input type="checkbox" checked={u.ativo} disabled={u.id === eu?.id}
                 onChange={async (e) => { await salvarUsuario(u.id, { nivel_id: u.nivel_id, ativo: e.target.checked }); recarregar(); }} />
               ativo

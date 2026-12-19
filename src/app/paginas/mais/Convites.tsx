@@ -25,7 +25,7 @@ export default function Convites() {
 
   return (
     <section>
-      <h1 style={{ fontSize: '1.3rem' }}>Convites</h1>
+      <h1>Convites</h1>
       <form onSubmit={gerar}>
         <label>Perfil
           <select value={nivelId} onChange={(e) => setNivelId(Number(e.target.value))}>
@@ -41,11 +41,11 @@ export default function Convites() {
       {convites.map((c) => {
         const st = statusConvite(c, new Date());
         return (
-          <div key={c.id} className="item" style={{ background: '#fff', padding: '.6rem', borderRadius: 6, margin: '.5rem 0' }}>
+          <div key={c.id} className="cartao">
             <strong>{nomeNivel(c.nivel_id)}</strong> · {st} · {c.usos}{c.max_usos ? `/${c.max_usos}` : ''} cadastros ·
             expira {new Date(c.expira_em).toLocaleString('pt-BR')}
             {st === 'ativo' && (
-              <div style={{ display: 'flex', gap: '.4rem', marginTop: '.4rem', flexWrap: 'wrap' }}>
+              <div className="grupo-botoes" style={{ marginTop: '.75rem' }}>
                 <button className="secundario" onClick={() => navigator.clipboard.writeText(link(c))}>Copiar link</button>
                 <a href={urlWhatsApp(mensagemWhatsApp(link(c), nomeNivel(c.nivel_id)))} target="_blank" rel="noreferrer">
                   <button className="secundario" type="button">Enviar no WhatsApp</button>

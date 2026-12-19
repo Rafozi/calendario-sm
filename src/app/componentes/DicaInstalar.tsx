@@ -1,3 +1,4 @@
+import { Smartphone } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 type EventoInstalar = Event & { prompt(): Promise<void> };
@@ -18,12 +19,13 @@ export default function DicaInstalar() {
   if (instalado || fechada || (!ios && !evento)) return null;
   const fechar = () => { localStorage.setItem(CHAVE, '1'); setFechada(true); };
   return (
-    <div className="aviso" style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
-      <span style={{ flex: 1 }}>
-        {ios ? 'Para instalar: toque em Compartilhar e depois em "Adicionar à Tela de Início".' : 'Instale o Calendário MR no seu celular.'}
+    <div className="faixa instalar">
+      <Smartphone aria-hidden />
+      <span>
+        {ios ? 'Para instalar: toque em Compartilhar e depois em "Adicionar à Tela de Início".' : 'Instale o Calendário Samaúma no seu celular.'}
       </span>
-      {evento && <button onClick={() => evento.prompt()}>Instalar</button>}
-      <button className="secundario" onClick={fechar}>Fechar</button>
+      {evento && <button className="pequeno" onClick={() => evento.prompt()}>Instalar</button>}
+      <button className="secundario pequeno" onClick={fechar}>Fechar</button>
     </div>
   );
 }

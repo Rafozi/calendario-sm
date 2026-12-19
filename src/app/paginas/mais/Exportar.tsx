@@ -41,9 +41,9 @@ export default function Exportar() {
 
   return (
     <section>
-      <h1 style={{ fontSize: '1.3rem' }}>Exportar dados</h1>
+      <h1>Exportar dados</h1>
 
-      <h2 style={{ fontSize: '1.1rem' }}>Planilha (CSV)</h2>
+      <h2>Planilha (CSV)</h2>
       <label>Ano
         <select value={ano} onChange={(e) => setAno(e.target.value)}>
           {anos.map((a) => <option key={a} value={String(a)}>{a}</option>)}
@@ -56,7 +56,7 @@ export default function Exportar() {
       </label>
       <button onClick={baixarCsv} disabled={ocupado}>Baixar CSV</button>
 
-      <h2 style={{ fontSize: '1.1rem' }}>Backup completo (JSON)</h2>
+      <h2>Backup completo (JSON)</h2>
       <p>Todas as tabelas que você vê no app, para guardar ou restaurar.</p>
       <button onClick={baixarBackup} disabled={ocupado}>Baixar backup</button>
 

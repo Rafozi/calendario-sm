@@ -42,17 +42,17 @@ export default function Conta() {
 
   return (
     <section className="conta">
-      <h1 style={{ fontSize: '1.3rem' }}>Minha conta</h1>
-      <dl>
+      <h1>Minha conta</h1>
+      <dl className="cartao">
         <dt>Nome</dt><dd>{usuario?.nome}</dd>
         <dt>Nível</dt><dd>{nivel?.nome}</dd>
       </dl>
 
-      <h2 style={{ fontSize: '1.1rem' }}>Biometria</h2>
+      <h2>Biometria</h2>
       {suporta === false && <p>Este aparelho ou navegador não oferece biometria. Use e-mail e senha.</p>}
       {suporta && (
         <>
-          <ul className="aparelhos">
+          {aparelhos.length > 0 && <ul className="aparelhos lista-linhas">
             {aparelhos.map((a) => (
               <li key={a.id}>
                 <span>
@@ -62,7 +62,7 @@ export default function Conta() {
                 <button className="secundario" onClick={() => remover(a.id)}>Remover</button>
               </li>
             ))}
-          </ul>
+          </ul>}
           <button onClick={ativar} disabled={ocupado}>Ativar biometria neste aparelho</button>
         </>
       )}

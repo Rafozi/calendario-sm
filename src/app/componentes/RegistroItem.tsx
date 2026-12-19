@@ -1,27 +1,38 @@
-import { formatarDataCurta } from '../../dominio/datas';
+import type { CSSProperties } from 'react';
+import { DIAS_SEMANA_CURTOS, deISO, diaDaSemana } from '../../dominio/datas';
 import { rotuloDistancia } from '../../dominio/lista';
 import { corDoRegistro, ehPendente } from '../../dominio/visual';
 import type { DataISO, Registro, TipoRegistro } from '../../dominio/tipos';
 
-export default function RegistroItem({ registro: r, tipo, hoje, mostrarData, aoClicar }: {
-  registro: Registro; tipo?: TipoRegistro; hoje?: DataISO; mostrarData?: boolean; aoClicar?(): void;
+/** Uma linha de registro: bloco de data à esquerda, título e tipo à direita. */
+export default function RegistroItem({ registro: r, tipo, hoje, aoClicar }: {
+  registro: Registro; tipo?: TipoRegistro; hoje?: DataISO; aoClicar?(): void;
 }) {
-  const cor = corDoRegistro(r, tipo);
   const info = tipo?.categoria === 'informacao';
-  return (
-    <div className={`item ${ehPendente(r) ? 'pendente' : ''}`} onClick={aoClicar}
-      style={{ borderLeft: `4px ${info ? 'dotted' : 'solid'} ${cor}`, padding: '.5rem .7rem', background: '#fff',
-        borderRadius: 6, marginBottom: 6, cursor: aoClicar ? 'pointer' : 'default', color: info ? '#6b7280' : undefined }}>
-      {mostrarData && (
-        <small>{formatarDataCurta(r.data)}{hoje && ` · ${rotuloDistancia(hoje, r.data)}`}</small>
-      )}
-      <div>
-        {r.hora && <strong>{r.hora.replace(':', 'h')} · </strong>}
-        {r.titulo}
-        {ehPendente(r) && <span className="selo">a confirmar</span>}
-      </div>
-      <small style={{ color: cor }}>{r.origem === 'regional' ? 'Regional' : tipo?.nome}</small>
-      {r.descricao && <p style={{ margin: '.25rem 0 0', fontSize: '.85rem' }}>{r.descricao}</p>}
-    </div>
+  const pendente = ehPendente(r);
+  // o motivo do motor aparece na caixa de Pendentes; aqui só a descrição escrita por alguém
+  const descricao = r.origem === 'motor' ? null : r.descricao;
+  const conteudo = (
+    <>
+      <span className="data" aria-hidden>
+        <strong>{deISO(r.data).dia}</strong>
+        <span>{DIAS_SEMANA_CURTOS[diaDaSemana(r.data)]}</span>
+      </span>
+      <span>
+        <span className="titulo">{r.titulo}</span>
+        {pendente && <> <span className="etiqueta confirmar">a confirmar</span></>}
+        <span className="meta">
+          {r.hora && <span className="num">{r.hora.slice(0, 5).replace(':', 'h')}</span>}
+          <span className="tipo">{r.origem === 'regional' ? 'Regional' : tipo?.nome}</span>
+          {hoje && <span>{rotuloDistancia(hoje, r.data)}</span>}
+        </span>
+        {descricao && !info && <span className="descricao">{descricao}</span>}
+      </span>
+    </>
   );
+  const classe = `registro${info ? ' info' : ''}${pendente ? ' pendente' : ''}`;
+  const estilo = { '--c': corDoRegistro(r, tipo) } as CSSProperties;
+  return aoClicar
+    ? <button type="button" className={classe} style={estilo} onClick={aoClicar}>{conteudo}</button>
+    : <div className={classe} style={estilo}>{conteudo}</div>;
 }

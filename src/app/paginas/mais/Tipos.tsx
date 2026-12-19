@@ -22,7 +22,7 @@ export default function Tipos() {
 
   return (
     <section>
-      <h1 style={{ fontSize: '1.3rem' }}>Tipos de registro</h1>
+      <h1>Tipos de registro</h1>
       <form onSubmit={enviar}>
         <label>Nome<input required value={edit.nome} onChange={(e) => setEdit({ ...edit, nome: e.target.value })} /></label>
         <label>Categoria
@@ -33,7 +33,7 @@ export default function Tipos() {
         </label>
         <label>Cor<input type="color" value={edit.cor} onChange={(e) => setEdit({ ...edit, cor: e.target.value })} /></label>
         {edit.categoria === 'evento' && (
-          <label style={{ display: 'flex', gap: '.4rem' }}>
+          <label className="marcar">
             <input type="checkbox" checked={edit.e_sessao} onChange={(e) => setEdit({ ...edit, e_sessao: e.target.checked })} />
             É sessão (conta para "dia livre")
           </label>
@@ -42,14 +42,16 @@ export default function Tipos() {
         <button>{edit.id ? 'Salvar' : 'Adicionar'}</button>
         {edit.id && <button type="button" className="secundario" onClick={() => setEdit(NOVO)}>Cancelar</button>}
       </form>
+      <div className="lista-linhas" style={{ marginTop: '1.5rem' }}>
       {tipos.map((t) => (
-        <div key={t.id} style={{ display: 'flex', gap: '.5rem', alignItems: 'center', margin: '.4rem 0' }}>
-          <span className="ponto" style={{ background: t.cor, display: 'inline-block' }} />
-          <span style={{ flex: 1 }}>{t.nome} <small>({t.categoria}{t.e_sessao ? ', sessão' : ''})</small></span>
-          <button className="secundario" onClick={() => setEdit(t)}>Editar</button>
-          {!t.codigo && <button className="secundario" onClick={() => excluir(t)}>Excluir</button>}
+        <div key={t.id} className="linha">
+          <span className="ponto" style={{ background: t.cor, width: 12, height: 12 }} />
+          <span className="cresce">{t.nome}<small>{t.categoria === 'evento' ? 'Evento' : 'Informação'}{t.e_sessao ? ' · sessão' : ''}</small></span>
+          <button className="fantasma pequeno" onClick={() => setEdit(t)}>Editar</button>
+          {!t.codigo && <button className="fantasma pequeno" onClick={() => excluir(t)}>Excluir</button>}
         </div>
       ))}
+      </div>
     </section>
   );
 }

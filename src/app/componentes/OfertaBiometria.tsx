@@ -1,3 +1,4 @@
+import { Fingerprint } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ativarBiometria, listarBiometrias, suportaBiometria } from '../../dados/biometria';
 import { chaveOfertaDispensada } from '../../dominio/biometria';
@@ -33,10 +34,11 @@ export default function OfertaBiometria() {
   const dispensar = () => { localStorage.setItem(chaveOfertaDispensada(id!), '1'); setMostrar(false); };
 
   return (
-    <div className="aviso oferta-biometria">
+    <div className="faixa" role="region" aria-label="Biometria">
+      <Fingerprint aria-hidden />
       <span>Entrar mais rápido? Ative o Face ID ou a digital neste aparelho.</span>
-      <button onClick={ativar} disabled={ocupado}>Ativar</button>
-      <button className="secundario" onClick={dispensar}>Agora não</button>
+      <button className="pequeno" onClick={ativar} disabled={ocupado}>Ativar</button>
+      <button className="secundario pequeno" onClick={dispensar}>Agora não</button>
       {erro && <p className="erro">{erro}</p>}
     </div>
   );

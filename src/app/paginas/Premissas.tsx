@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CircleAlert, ChevronLeft, ChevronRight, Plus, TriangleAlert } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { listarAniversarios } from '../../dados/cadastros';
 import { gravarSugestoes, listarChavesGeracao } from '../../dados/geracao';
@@ -69,18 +70,20 @@ export default function Premissas() {
 
   return (
     <section>
-      <h1 style={{ fontSize: '1.3rem' }}>Premissas</h1>
-      <p>
-        <button className="secundario" onClick={() => setAno((a) => a - 1)} aria-label="Ano anterior">◀</button>
-        {' '}<strong>Ano {ano}</strong>{' '}
-        <button className="secundario" onClick={() => setAno((a) => a + 1)} aria-label="Próximo ano">▶</button>
-      </p>
+      <header className="cabecalho">
+        <h1>Premissas</h1>
+        <div className="ano-nav">
+          <button className="fantasma pequeno icone" onClick={() => setAno((a) => a - 1)} aria-label="Ano anterior"><ChevronLeft aria-hidden /></button>
+          <strong>{ano}</strong>
+          <button className="fantasma pequeno icone" onClick={() => setAno((a) => a + 1)} aria-label="Próximo ano"><ChevronRight aria-hidden /></button>
+        </div>
+      </header>
       {erro && <p className="erro">{erro}</p>}
       {carregando ? <p className="carregando">Carregando…</p> : (
         <>
-          <div className="painel-alertas">
-            <h2 style={{ fontSize: '1.1rem' }}>Gerar {ano}</h2>
-            <p>Cria como pendentes as sessões do ano pelas premissas, mais luas, feriados, datas comemorativas e aniversários. Pode rodar de novo: nada é duplicado e o que você confirmou, moveu ou descartou não muda.</p>
+          <div className="cartao">
+            <h2>Gerar {ano}</h2>
+            <p className="sutil">Cria como pendentes as sessões do ano pelas premissas, mais luas, feriados, datas comemorativas e aniversários. Pode rodar de novo: nada é duplicado e o que você confirmou, moveu ou descartou não muda.</p>
             <button onClick={gerarAno} disabled={gerando}>{gerando ? 'Gerando…' : `Gerar ${ano}`}</button>
             {erroGerar && <p className="erro">{erroGerar}</p>}
             {res && (
@@ -91,41 +94,52 @@ export default function Premissas() {
                 </p>
                 {res.naoSugeridas.length > 0 && (
                   <>
-                    <h3 style={{ fontSize: '.95rem', marginBottom: 0 }}>Não foi possível sugerir</h3>
+                    <h3>Não foi possível sugerir</h3>
                     <ListaAlertas alertas={res.naoSugeridas} />
                   </>
                 )}
               </>
             )}
           </div>
-          <h2 style={{ fontSize: '1.1rem' }}>Alertas de {ano}</h2>
+          <h2>Alertas de {ano}</h2>
           {alertas.length === 0
-            ? <p>Nenhum alerta em {ano}.</p>
-            : <p>{obrig} obrigatórios · {alertas.length - obrig} preferências</p>}
+            ? <p className="vazio">Nenhum alerta em {ano}.</p>
+            : (
+              <p className="resumo-alertas">
+                <span><CircleAlert aria-hidden size={16} color="var(--erro)" /> {obrig} obrigatórios</span>
+                <span><TriangleAlert aria-hidden size={16} color="var(--atencao)" /> {alertas.length - obrig} preferências</span>
+              </p>
+            )}
           {grupos.map(({ p, lista }) => (
-            <div key={p.id}>
-              <h3 style={{ fontSize: '.95rem', marginBottom: 0 }}>{p.descricao}</h3>
+            <div key={p.id} className="grupo-tipo">
+              <h3>{p.descricao}</h3>
               <ListaAlertas alertas={lista} />
             </div>
           ))}
           <div className="titulo-secao">
-            <h2 style={{ fontSize: '1.1rem' }}>Premissas cadastradas</h2>
-            <button type="button" onClick={() => navegar('/premissas/nova')}>+ Nova premissa</button>
+            <h2>Premissas cadastradas</h2>
+            <button type="button" onClick={() => navegar('/premissas/nova')} aria-label="+ Nova premissa"><Plus aria-hidden /> Nova premissa</button>
           </div>
           {erroSalvar && <p className="erro">{erroSalvar}</p>}
           {porTipo.map((g) => (
-            <div key={g.chave}>
-              <h3 style={{ fontSize: '.95rem', marginBottom: 0 }}>{g.nome}</h3>
+            <div key={g.chave} className="grupo-tipo">
+              <h3>{g.nome}</h3>
+              <div className="lista-linhas">
               {g.lista.map((p) => (
                 <div key={p.id} className={`premissa${p.ativa ? '' : ' inativa'}`}>
-                  <input type="checkbox" checked={p.ativa} aria-label={p.descricao}
+                  <input type="checkbox" role="switch" className="interruptor" checked={p.ativa} aria-label={p.descricao}
                     onChange={(e) => alternar(p.id, e.target.checked)} />
-                  <span className={`forca ${p.forca}`}>{p.forca === 'obrigatoria' ? 'Obrigatória' : 'Preferência'}</span>
-                  <span className="descricao">{p.descricao}<small>{MODELO_INFO[p.modelo].nome}</small></span>
-                  <button type="button" className="secundario" aria-label={`Editar ${p.descricao}`}
+                  <span className="descricao">{p.descricao}
+                    <small>
+                      <span className={`etiqueta ${p.forca}`}>{p.forca === 'obrigatoria' ? 'Obrigatória' : 'Preferência'}</span>
+                      {MODELO_INFO[p.modelo].nome}
+                    </small>
+                  </span>
+                  <button type="button" className="fantasma pequeno" aria-label={`Editar ${p.descricao}`}
                     onClick={() => navegar(`/premissas/${p.id}`)}>Editar</button>
                 </div>
               ))}
+              </div>
             </div>
           ))}
         </>

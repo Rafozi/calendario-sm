@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { atualizarPremissa, criarPremissa, excluirPremissa } from '../../dados/premissas';
@@ -80,7 +81,7 @@ function Formulario({ id }: { id?: string }) {
     try { await excluirPremissa(id); navegar('/premissas'); } catch { setErroSalvar('Não foi possível excluir. Tente de novo.'); }
   }
 
-  const titulo = <h1 style={{ fontSize: '1.3rem' }}>{id ? 'Editar premissa' : 'Nova premissa'}</h1>;
+  const titulo = <h1>{id ? 'Editar premissa' : 'Nova premissa'}</h1>;
 
   if (erro) return <section>{titulo}<p className="erro">{erro}</p><Link to="/premissas">Voltar</Link></section>;
   if (id && !r) {
@@ -113,7 +114,7 @@ function Formulario({ id }: { id?: string }) {
   return (
     <section>
       {titulo}
-      <p><strong>{info.nome}</strong><br /><small style={{ color: '#6b7280' }}>{info.ajuda}</small></p>
+      <p><strong>{info.nome}</strong><br /><small>{info.ajuda}</small></p>
       <form onSubmit={salvar}>
         <label>Descrição
           <textarea aria-label="Descrição" rows={2} value={r.descricao} onChange={(e) => mudar({ descricao: e.target.value })} />
@@ -133,7 +134,7 @@ function Formulario({ id }: { id?: string }) {
             {(['obrigatoria', 'preferencia'] as Forca[]).map((f) => (
               <label key={f}>
                 <input type="radio" name="forca" value={f} checked={r.forca === f} onChange={() => mudar({ forca: f })} />
-                {f === 'obrigatoria' ? '🔴 Obrigatória' : '🟡 Preferência'}
+                {f === 'obrigatoria' ? 'Obrigatória' : 'Preferência'}
               </label>
             ))}
           </div>
@@ -149,11 +150,11 @@ function Formulario({ id }: { id?: string }) {
 
         <div className="painel-alertas">
           <h2>Prévia em {ano}</h2>
-          <p>
-            <button type="button" className="secundario" onClick={() => setAno((a) => a - 1)} aria-label="Ano anterior">◀</button>
-            {' '}<strong>Ano {ano}</strong>{' '}
-            <button type="button" className="secundario" onClick={() => setAno((a) => a + 1)} aria-label="Próximo ano">▶</button>
-          </p>
+          <div className="ano-nav">
+            <button type="button" className="fantasma pequeno icone" onClick={() => setAno((a) => a - 1)} aria-label="Ano anterior"><ChevronLeft aria-hidden /></button>
+            <strong>{ano}</strong>
+            <button type="button" className="fantasma pequeno icone" onClick={() => setAno((a) => a + 1)} aria-label="Próximo ano"><ChevronRight aria-hidden /></button>
+          </div>
           {carregando ? <p className="carregando">Carregando…</p> : !previa ? <p>Complete o formulário para ver a prévia.</p> : (
             <>
               <p>
@@ -172,9 +173,11 @@ function Formulario({ id }: { id?: string }) {
           <ul className="erro">{erros.map((e) => <li key={e}>{e}</li>)}</ul>
         )}
         {erroSalvar && <p className="erro">{erroSalvar}</p>}
-        <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
-        <button type="button" className="secundario" onClick={() => navegar('/premissas')}>Cancelar</button>
-        {id && <button type="button" className="secundario" onClick={excluir}>Excluir</button>}
+        <div className="acoes-form">
+          <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+          <button type="button" className="secundario" onClick={() => navegar('/premissas')}>Cancelar</button>
+          {id && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
+        </div>
       </form>
     </section>
   );

@@ -91,7 +91,7 @@ function Formulario() {
 
   return (
     <section>
-      <h1 style={{ fontSize: '1.3rem' }}>{id ? 'Editar registro' : 'Novo registro'}</h1>
+      <h1>{id ? 'Editar registro' : 'Novo registro'}</h1>
       <form onSubmit={enviar}>
         <label>Tipo
           <select required value={d.tipo_id} onChange={(e) => mudar({ tipo_id: e.target.value })}>
@@ -115,7 +115,7 @@ function Formulario() {
         {erro && <p className="erro">{erro}</p>}
         {conflito && (
           <div className="aviso">
-            Este registro foi alterado por outra pessoa.
+            <span>Este registro foi alterado por outra pessoa.</span>
             <button type="button" className="secundario" onClick={() => location.reload()}>Recarregar</button>
             <button type="button" onClick={() => salvar(true)}>Sobrescrever</button>
           </div>
@@ -123,8 +123,11 @@ function Formulario() {
         {d.tipo_id && (
           <PainelAlertas comparacao={comparacao} carregando={dataValida && contexto.carregando} erro={contexto.erro} />
         )}
-        <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
-        {id && <button type="button" className="secundario" onClick={excluir}>Excluir</button>}
+        <div className="acoes-form">
+          <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+          <button type="button" className="secundario" onClick={voltar}>Cancelar</button>
+          {id && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
+        </div>
       </form>
     </section>
   );

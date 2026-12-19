@@ -10,9 +10,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png'],
       manifest: {
-        name: 'Calendário MR', short_name: 'Calendário MR', lang: 'pt-BR',
+        name: 'Calendário Samaúma', short_name: 'Samaúma', lang: 'pt-BR',
         start_url: '/calendario-sm/', scope: '/calendario-sm/', display: 'standalone',
-        background_color: '#f9fafb', theme_color: '#111827',
+        background_color: '#f6f7f5', theme_color: '#1f5a3d',
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },

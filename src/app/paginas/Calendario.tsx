@@ -1,17 +1,18 @@
-import { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, ListFilter, Lock, Plus } from 'lucide-react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { disponivelEm, limiteVisivel, mesBloqueado } from '../../dominio/acesso';
-import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, formatarDataCurta, gradeDoMes, hojeBrasil } from '../../dominio/datas';
+import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta, gradeDoMes, hojeBrasil } from '../../dominio/datas';
 import { FILTRO_PADRAO, corDoRegistro, ehPendente, filtrar, registrosPorDia, type Filtro } from '../../dominio/visual';
 import AvisoOffline from '../componentes/AvisoOffline';
 import Filtros from '../componentes/Filtros';
-import Legenda from '../componentes/Legenda';
 import OfertaBiometria from '../componentes/OfertaBiometria';
 import RegistroItem from '../componentes/RegistroItem';
 import { useSessao } from '../sessao';
 import { useDadosCalendario } from '../useDadosCalendario';
 
 const ORDEM_SEMANA = [1, 2, 3, 4, 5, 6, 0];
+const cor = (c: string) => ({ '--c': c }) as CSSProperties;
 
 export default function Calendario() {
   const hoje = hojeBrasil();
@@ -19,6 +20,7 @@ export default function Calendario() {
   const navegar = useNavigate();
   const [{ ano, mes }, setMes] = useState(() => deISO(hoje));
   const [filtro, setFiltro] = useState<Filtro>(FILTRO_PADRAO);
+  const [verFiltros, setVerFiltros] = useState(false);
   const [diaAberto, setDiaAberto] = useState<string | null>(null);
 
   const grade = useMemo(() => gradeDoMes(ano, mes), [ano, mes]);
@@ -27,67 +29,100 @@ export default function Calendario() {
   const porDia = useMemo(() => registrosPorDia(filtrar(registros, filtro)), [registros, filtro]);
   const limite = nivel ? limiteVisivel(nivel, hoje) : null;
   const bloqueado = mesBloqueado(ano, mes, limite);
+  const filtrando = filtro.tiposOcultos.size > 0 || filtro.origem !== 'todos';
+  const ehMesAtual = deISO(hoje).ano === ano && deISO(hoje).mes === mes;
 
   const mudar = (delta: number) => {
     const t = ano * 12 + (mes - 1) + delta;
     setMes({ ano: Math.floor(t / 12), mes: (t % 12) + 1, dia: 1 });
     setDiaAberto(null);
   };
+  const irParaHoje = () => { setMes(deISO(hoje)); setDiaAberto(hoje); };
+  const doDia = diaAberto ? porDia.get(diaAberto) ?? [] : [];
 
   return (
     <section>
       <OfertaBiometria />
-      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <button className="secundario" onClick={() => mudar(-1)} aria-label="Mês anterior">‹</button>
-        <h1 style={{ fontSize: '1.3rem' }}>{NOMES_MESES[mes - 1]} de {ano}</h1>
-        <button className="secundario" onClick={() => mudar(1)} aria-label="Próximo mês">›</button>
+      <header className="cabecalho">
+        <h1>{NOMES_MESES[mes - 1]} <span className="ano">{ano}</span></h1>
+        <div className="acoes">
+          <button type="button" className={`secundario pequeno${filtrando ? ' ativo' : ''}`} aria-expanded={verFiltros}
+            onClick={() => setVerFiltros((v) => !v)}>
+            <ListFilter aria-hidden /> Filtros{filtrando && ' •'}
+          </button>
+          <div className="mes-nav">
+            <button type="button" className="fantasma pequeno icone" onClick={() => mudar(-1)} aria-label="Mês anterior"><ChevronLeft aria-hidden /></button>
+            <button type="button" className="secundario pequeno hoje-btn" onClick={irParaHoje} disabled={ehMesAtual && diaAberto === hoje}>Hoje</button>
+            <button type="button" className="fantasma pequeno icone" onClick={() => mudar(1)} aria-label="Próximo mês"><ChevronRight aria-hidden /></button>
+          </div>
+        </div>
       </header>
       <AvisoOffline desde={offlineDesde} />
-      <Filtros tipos={tipos} filtro={filtro} aoMudar={setFiltro} />
-      <Legenda tipos={tipos} />
+      {verFiltros && <Filtros tipos={tipos} filtro={filtro} aoMudar={setFiltro} />}
       {bloqueado && nivel?.horizonte_meses != null ? (
-        <p className="aviso">Este mês fica disponível a partir de {formatarDataCurta(disponivelEm(ano, mes, nivel.horizonte_meses))}.</p>
+        <div className="vazio">
+          <Lock aria-hidden size={20} />
+          <p>Este mês fica disponível a partir de {formatarDataCurta(disponivelEm(ano, mes, nivel.horizonte_meses))}.</p>
+        </div>
       ) : (
         <>
-          <div className="grade">
-            {ORDEM_SEMANA.map((d) => <strong key={d} style={{ textAlign: 'center', fontSize: '.75rem' }}>{DIAS_SEMANA_CURTOS[d]}</strong>)}
+          <div className="grade" role="grid" aria-label={`${NOMES_MESES[mes - 1]} de ${ano}`}>
+            {ORDEM_SEMANA.map((d) => <div key={d} className="semana" role="columnheader">{DIAS_SEMANA_CURTOS[d]}</div>)}
             {grade.flat().map((data) => {
               const regs = porDia.get(data) ?? [];
-              const fora = deISO(data).mes !== mes;
+              const { dia, mes: m } = deISO(data);
+              const ds = diaDaSemana(data);
+              const classes = ['dia', m !== mes && 'fora', data === hoje && 'hoje', (ds === 0 || ds === 6) && 'fim-de-semana',
+                data === diaAberto && 'aberto'].filter(Boolean).join(' ');
               return (
-                <div key={data} className={`dia ${fora ? 'fora' : ''} ${data === hoje ? 'hoje' : ''}`} onClick={() => setDiaAberto(data)}>
-                  <small>{deISO(data).dia}</small>
+                <button type="button" key={data} className={classes} role="gridcell" aria-selected={data === diaAberto}
+                  aria-label={`${formatarDataCurta(data)}${regs.length ? `, ${regs.length} registro(s)` : ''}`}
+                  onClick={() => setDiaAberto(data === diaAberto ? null : data)}>
+                  <span className="numero" aria-hidden>{dia}</span>
                   {regs.map((r) => {
                     const t = porTipo.get(r.tipo_id);
-                    const cor = corDoRegistro(r, t);
-                    const pendente = ehPendente(r);
-                    // .pendente usa `border: 2px dashed currentColor !important`, que anula o
-                    // borderLeftColor inline; em pendentes a cor vai em `color` para a borda
-                    // tracejada manter a cor do tipo (ou COR_REGIONAL).
+                    const info = t?.categoria === 'informacao';
                     return (
-                      <span key={r.id} className={`chip ${t?.categoria === 'informacao' ? 'info' : ''} ${pendente ? 'pendente' : ''}`}
-                        style={pendente ? { color: cor } : { borderLeftColor: cor }}>
-                        {r.hora && `${r.hora.replace(':', 'h')} · `}{r.titulo}
-                        {pendente && <span className="selo">a confirmar</span>}
+                      <span key={r.id} aria-hidden className={`chip${info ? ' info' : ''}${ehPendente(r) ? ' pendente' : ''}`}
+                        style={cor(corDoRegistro(r, t))} title={r.titulo}>
+                        {r.hora && `${r.hora.slice(0, 5).replace(':', 'h')} `}{r.titulo}
                       </span>
                     );
                   })}
-                  <span className="pontos">
-                    {regs.map((r) => <span key={r.id} className="ponto" style={{ background: corDoRegistro(r, porTipo.get(r.tipo_id)) }} />)}
+                  <span className="pontos" aria-hidden>
+                    {regs.slice(0, 4).map((r) => (
+                      <span key={r.id} className={`ponto${ehPendente(r) ? ' pendente' : ''}`}
+                        style={cor(corDoRegistro(r, porTipo.get(r.tipo_id)))} />
+                    ))}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
+          <div className="nota-grade" aria-hidden>
+            <span><i className="conf" /> Confirmado</span>
+            <span><i className="pend" /> A confirmar</span>
+          </div>
           {diaAberto && (
-            <div className="dia-aberto" style={{ marginTop: '1rem' }}>
-              <h2 style={{ fontSize: '1.05rem' }}>{formatarDataCurta(diaAberto)}</h2>
-              {(porDia.get(diaAberto) ?? []).map((r) => (
-                <RegistroItem key={r.id} registro={r} tipo={porTipo.get(r.tipo_id)}
-                  aoClicar={editor ? () => navegar(`/registrar/${r.id}`) : undefined} />
-              ))}
-              {(porDia.get(diaAberto) ?? []).length === 0 && <p>Nenhum registro.</p>}
-              {editor && <button onClick={() => navegar(`/registrar/novo?data=${diaAberto}`)}>Novo registro neste dia</button>}
+            <div className="dia-aberto">
+              <div className="cabecalho">
+                <h2>{formatarDataCurta(diaAberto)}</h2>
+                {editor && (
+                  <button type="button" className="secundario pequeno" onClick={() => navegar(`/registrar/novo?data=${diaAberto}`)}>
+                    <Plus aria-hidden /> Novo registro neste dia
+                  </button>
+                )}
+              </div>
+              {doDia.length === 0
+                ? <p className="vazio">Nada marcado neste dia.</p>
+                : (
+                  <div className="lista-linhas">
+                    {doDia.map((r) => (
+                      <RegistroItem key={r.id} registro={r} tipo={porTipo.get(r.tipo_id)}
+                        aoClicar={editor ? () => navegar(`/registrar/${r.id}`) : undefined} />
+                    ))}
+                  </div>
+                )}
             </div>
           )}
         </>

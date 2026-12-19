@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { verificarConvite } from '../../dados/convites';
 import { supabase } from '../../dados/supabase';
 import { useSessao } from '../sessao';
+import TelaEntrada from '../componentes/TelaEntrada';
 
 const MOTIVOS: Record<string, string> = {
   inexistente: 'Este link de convite não existe.',
@@ -44,19 +45,17 @@ export default function Convite() {
     navegar('/');
   }
 
-  if (!estado) return <p className="carregando">Verificando convite…</p>;
+  if (!estado) return <TelaEntrada titulo="Convite"><p className="carregando">Verificando convite…</p></TelaEntrada>;
   if (!estado.valido && estado.motivo === FALHA) return (
-    <main><h1>Convite</h1>
+    <TelaEntrada titulo="Convite">
       <p className="aviso">Não foi possível verificar o convite agora. Confira a internet e tente de novo.</p>
       <button onClick={() => setTentativa((t) => t + 1)}>Tentar de novo</button>
-    </main>
+    </TelaEntrada>
   );
-  if (!estado.valido) return <main><h1>Convite</h1><p className="aviso">{MOTIVOS[estado.motivo]} Peça um novo link a quem te convidou.</p></main>;
+  if (!estado.valido) return <TelaEntrada titulo="Convite"><p className="aviso">{MOTIVOS[estado.motivo]} Peça um novo link a quem te convidou.</p></TelaEntrada>;
 
   return (
-    <main>
-      <h1>Bem-vindo ao Calendário MR</h1>
-      <p>Acesso: <strong>{estado.nivel_nome}</strong></p>
+    <TelaEntrada titulo="Calendário Samaúma" subtitulo={<>Crie seu acesso · <strong>{estado.nivel_nome}</strong></>}>
       <form onSubmit={enviar}>
         <label>Nome<input required value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" /></label>
         <label>E-mail<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>
@@ -64,6 +63,6 @@ export default function Convite() {
         {erro && <p className="erro">{erro}</p>}
         <button disabled={enviando}>{enviando ? 'Cadastrando…' : 'Criar acesso'}</button>
       </form>
-    </main>
+    </TelaEntrada>
   );
 }

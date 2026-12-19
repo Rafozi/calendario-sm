@@ -1,8 +1,10 @@
+import { Fingerprint } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { entrarComBiometria, suportaBiometria } from '../../dados/biometria';
 import { supabase } from '../../dados/supabase';
 import { useSessao } from '../sessao';
+import TelaEntrada from '../componentes/TelaEntrada';
 
 export default function Entrar() {
   const { usuario } = useSessao();
@@ -32,21 +34,20 @@ export default function Entrar() {
   }
 
   return (
-    <main>
-      <h1>Calendário Samaúma</h1>
+    <TelaEntrada titulo="Calendário Samaúma" subtitulo="Entre para ver as sessões e eventos do núcleo.">
       {biometria && (
-        <div className="entrar-biometria">
-          <button type="button" onClick={comBiometria} disabled={enviando}>Entrar com biometria</button>
-          <p>ou use e-mail e senha</p>
-        </div>
+        <>
+          <button type="button" onClick={comBiometria} disabled={enviando}><Fingerprint aria-hidden /> Entrar com biometria</button>
+          <p className="separador">ou use e-mail e senha</p>
+        </>
       )}
       <form onSubmit={enviar}>
         <label>E-mail<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label>Senha<input type="password" required autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} /></label>
         {erro && <p className="erro">{erro}</p>}
         <button disabled={enviando}>{enviando ? 'Entrando…' : 'Entrar'}</button>
-        <Link to="/recuperar">Esqueci minha senha</Link>
       </form>
-    </main>
+      <p className="rodape"><Link to="/recuperar">Esqueci minha senha</Link></p>
+    </TelaEntrada>
   );
 }

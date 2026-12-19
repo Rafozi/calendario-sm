@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Check, CalendarClock, Plus, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listarTipos } from '../../dados/cadastros';
 import { definirStatus, listarPendentes } from '../../dados/geracao';
-import { NOMES_MESES, deISO, formatarDataCurta } from '../../dominio/datas';
+import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta } from '../../dominio/datas';
 import type { Registro, TipoRegistro } from '../../dominio/tipos';
 import { corDoRegistro } from '../../dominio/visual';
 
@@ -80,50 +81,68 @@ export default function Pendentes() {
 
   return (
     <section>
-      <h1 style={{ fontSize: '1.3rem' }}>Registrar</h1>
-      <button type="button" onClick={() => navegar('/registrar/novo')}>+ Novo registro</button>
+      <header className="cabecalho">
+        <h1>Registrar</h1>
+        <button type="button" onClick={() => navegar('/registrar/novo')}><Plus aria-hidden /> Novo registro</button>
+      </header>
 
-      <h2 style={{ fontSize: '1.1rem', marginTop: '1rem' }}>Pendentes ({pendentes.length})</h2>
+      <h2 className="sem-topo">Pendentes <span className="sutil num">{carregando ? '' : pendentes.length}</span></h2>
+      <p className="sutil">Sugestões do motor e registros a confirmar. Confirme, mova para outra data ou descarte.</p>
       {erroSalvar && <p className="aviso">Não foi possível salvar. Tente de novo.</p>}
       {carregando ? <p className="carregando">Carregando…</p>
         : erro ? <p className="aviso">Não foi possível carregar os pendentes.</p>
-        : pendentes.length === 0 ? <p>Nenhum registro pendente.</p>
+        : pendentes.length === 0 ? <p className="vazio">Nenhum registro pendente. Para criar as sugestões do ano, use “Gerar” na aba Premissas.</p>
         : <>
+          {grupos.map((g) => (
+            <section key={g.chave} className="grupo-mes">
+              <div className="cabecalho-grupo">
+                <h2>{g.rotulo}</h2>
+                <button className="fantasma pequeno" disabled={salvando}
+                  onClick={() => aplicar(g.itens.map((r) => r.id), 'confirmado')}><Check aria-hidden /> Confirmar o mês</button>
+              </div>
+              <div className="lista-linhas">
+                {g.itens.map((r) => {
+                  const dataCurta = formatarDataCurta(r.data);
+                  const estilo = { '--c': corDoRegistro(r, tipoDe(r.tipo_id)) } as CSSProperties;
+                  return (
+                    <div key={r.id} className="pendente-linha registro" style={estilo}>
+                      <input type="checkbox" checked={selecionados.has(r.id)} onChange={() => alternar(r.id)}
+                        aria-label={`Selecionar ${r.titulo} em ${dataCurta}`} />
+                      <span className="data" aria-hidden>
+                        <strong>{deISO(r.data).dia}</strong><span>{DIAS_SEMANA_CURTOS[diaDaSemana(r.data)]}</span>
+                      </span>
+                      <span className="corpo">
+                        <span className="titulo">{r.titulo}</span>
+                        <span className="meta">
+                          {r.hora && <span className="num">{r.hora.slice(0, 5).replace(':', 'h')}</span>}
+                          <span className="tipo">{tipoDe(r.tipo_id)?.nome ?? 'Registro'}</span>
+                        </span>
+                        {r.descricao && <span className="motivo">{r.descricao}</span>}
+                      </span>
+                      <span className="acoes">
+                        <button className="fantasma pequeno confirmar" disabled={salvando} onClick={() => aplicar([r.id], 'confirmado')}>
+                          <Check aria-hidden />Confirmar
+                        </button>
+                        <button type="button" className="fantasma pequeno" onClick={() => navegar(`/registrar/${r.id}`)}>
+                          <CalendarClock aria-hidden />Mover
+                        </button>
+                        <button className="fantasma pequeno" disabled={salvando} onClick={() => aplicar([r.id], 'descartado')}>
+                          <X aria-hidden />Descartar
+                        </button>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
           {sel.length > 0 && (
-            <div className="barra-selecao">
-              <button disabled={salvando} onClick={() => aplicar(sel, 'confirmado')}>Confirmar selecionados ({sel.length})</button>
-              <button className="secundario" disabled={salvando} onClick={() => aplicar(sel, 'descartado')}>Descartar selecionados ({sel.length})</button>
+            <div className="barra-selecao" role="region" aria-label="Seleção">
+              <span>{sel.length} selecionado(s)</span>
+              <button className="pequeno" disabled={salvando} onClick={() => aplicar(sel, 'confirmado')}>Confirmar selecionados ({sel.length})</button>
+              <button className="secundario pequeno" disabled={salvando} onClick={() => aplicar(sel, 'descartado')}>Descartar selecionados ({sel.length})</button>
             </div>
           )}
-          {grupos.map((g) => (
-            <div key={g.chave}>
-              <h3 style={{ fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap' }}>
-                {g.rotulo}
-                <button className="secundario" disabled={salvando}
-                  onClick={() => aplicar(g.itens.map((r) => r.id), 'confirmado')}>Confirmar o mês</button>
-              </h3>
-              {g.itens.map((r) => {
-                const dataCurta = formatarDataCurta(r.data);
-                return (
-                  <div key={r.id} className="pendente-linha">
-                    <input type="checkbox" checked={selecionados.has(r.id)} onChange={() => alternar(r.id)}
-                      aria-label={`Selecionar ${r.titulo} em ${dataCurta}`} />
-                    <span>
-                      {dataCurta}{r.hora ? ` ${r.hora.slice(0, 5)}` : ''} ·{' '}
-                      <span className="bolinha" style={{ background: corDoRegistro(r, tipoDe(r.tipo_id)) }} />
-                      <strong>{r.titulo}</strong>
-                    </span>
-                    {r.descricao && <span className="motivo">{r.descricao}</span>}
-                    <span className="acoes">
-                      <button disabled={salvando} onClick={() => aplicar([r.id], 'confirmado')}>Confirmar</button>
-                      <button type="button" className="secundario" onClick={() => navegar(`/registrar/${r.id}`)}>Mover</button>
-                      <button className="secundario" disabled={salvando} onClick={() => aplicar([r.id], 'descartado')}>Descartar</button>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          ))}
         </>}
     </section>
   );

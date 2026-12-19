@@ -13,9 +13,9 @@ export default function Niveis() {
   };
   return (
     <section>
-      <h1 style={{ fontSize: '1.3rem' }}>Níveis de acesso</h1>
+      <h1>Níveis de acesso</h1>
       {niveis.filter((n) => n.tipo === 'visualizacao').map((n) => (
-        <div key={n.id} style={{ background: '#fff', padding: '.6rem', borderRadius: 6, margin: '.5rem 0' }}>
+        <div key={n.id} className="cartao">
           <strong>{n.nome}</strong>
           {n.id !== 2 && (
             <label>Vê até quantos meses à frente
@@ -23,7 +23,7 @@ export default function Niveis() {
                 onBlur={(e) => salvar(n, { horizonte_meses: Number(e.target.value) })} />
             </label>
           )}
-          <label style={{ display: 'flex', gap: '.4rem' }}>
+          <label className="marcar">
             <input type="checkbox" checked={n.ve_nao_confirmados} onChange={(e) => salvar(n, { ve_nao_confirmados: e.target.checked })} />
             Ver eventos não confirmados
           </label>
