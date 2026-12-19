@@ -10,6 +10,7 @@ const MOTIVOS: Record<string, string> = {
   esgotado: 'Este convite já atingiu o limite de cadastros.',
   expirado: 'Este convite expirou.',
 };
+const FALHA = 'falha';
 
 export default function Convite() {
   const { token = '' } = useParams();
@@ -19,9 +20,12 @@ export default function Convite() {
   const [nome, setNome] = useState(''); const [email, setEmail] = useState(''); const [senha, setSenha] = useState('');
   const [erro, setErro] = useState(''); const [enviando, setEnviando] = useState(false);
 
+  const [tentativa, setTentativa] = useState(0);
+
   useEffect(() => {
-    verificarConvite(token).then(setEstado).catch(() => setEstado({ valido: false, motivo: 'inexistente', nivel_nome: null }));
-  }, [token]);
+    setEstado(null);
+    verificarConvite(token).then(setEstado).catch(() => setEstado({ valido: false, motivo: FALHA, nivel_nome: null }));
+  }, [token, tentativa]);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -41,6 +45,12 @@ export default function Convite() {
   }
 
   if (!estado) return <p className="carregando">Verificando convite…</p>;
+  if (!estado.valido && estado.motivo === FALHA) return (
+    <main><h1>Convite</h1>
+      <p className="aviso">Não foi possível verificar o convite agora. Confira a internet e tente de novo.</p>
+      <button onClick={() => setTentativa((t) => t + 1)}>Tentar de novo</button>
+    </main>
+  );
   if (!estado.valido) return <main><h1>Convite</h1><p className="aviso">{MOTIVOS[estado.motivo]} Peça um novo link a quem te convidou.</p></main>;
 
   return (

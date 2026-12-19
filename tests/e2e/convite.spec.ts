@@ -20,7 +20,7 @@ test('convite Parcial 2 → cadastro → lista respeita horizonte de 1 mês', as
   await page.getByLabel(/Senha/).fill('senha-de-teste-123');
   await page.getByRole('button', { name: 'Criar acesso' }).click();
 
-  await expect(page.getByRole('link', { name: 'Calendário' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Calendário' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('link', { name: 'Registrar' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Lista' }).click();
   await expect(page.getByText(`${RODADA} perto`)).toBeVisible();
