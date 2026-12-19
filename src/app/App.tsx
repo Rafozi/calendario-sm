@@ -20,6 +20,7 @@ import Convites from './paginas/mais/Convites';
 import Niveis from './paginas/mais/Niveis';
 import Tipos from './paginas/mais/Tipos';
 import Aniversarios from './paginas/mais/Aniversarios';
+import Exportar from './paginas/mais/Exportar';
 import Informacoes from './paginas/mais/Informacoes';
 
 function RequerLogin({ children }: { children: ReactNode }) {
@@ -70,6 +71,7 @@ export default function App() {
           <Route path="/mais/tipos" element={ed(<Tipos />)} />
           <Route path="/mais/aniversarios" element={ed(<Aniversarios />)} />
           <Route path="/mais/informacoes" element={ed(<Informacoes />)} />
+          <Route path="/mais/exportar" element={ed(<Exportar />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </HashRouter>

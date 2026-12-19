@@ -4,7 +4,7 @@ import { useSessao } from '../../sessao';
 export default function Mais() {
   const { usuario, sair } = useSessao();
   const itens = [['usuarios', 'Usuários'], ['convites', 'Convites'], ['niveis', 'Níveis de acesso'],
-    ['tipos', 'Tipos de registro'], ['aniversarios', 'Aniversários dos Mestres'], ['informacoes', 'Gerar informações do ano']];
+    ['tipos', 'Tipos de registro'], ['aniversarios', 'Aniversários dos Mestres'], ['informacoes', 'Gerar informações do ano'], ['exportar', 'Exportar dados']];
   return (
     <section>
       <h1 style={{ fontSize: '1.3rem' }}>Mais</h1>
