@@ -2,6 +2,7 @@ import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-d
 import { useEffect, type ReactNode } from 'react';
 import { SessaoProvider, useSessao } from './sessao';
 import Navegacao from './componentes/Navegacao';
+import DicaInstalar from './componentes/DicaInstalar';
 import Entrar from './paginas/Entrar';
 import Convite from './paginas/Convite';
 import Recuperar from './paginas/Recuperar';
@@ -22,7 +23,7 @@ function RequerLogin({ children }: { children: ReactNode }) {
   if (carregando) return <p className="carregando">Carregando…</p>;
   if (!usuario) return <Navigate to="/entrar" replace />;
   if (!usuario.ativo) return <p className="aviso">Seu acesso foi desativado. Fale com a coordenação.</p>;
-  return <><main>{children}</main><Navegacao /></>;
+  return <><DicaInstalar /><main>{children}</main><Navegacao /></>;
 }
 
 function RequerEditor({ children }: { children: ReactNode }) {
