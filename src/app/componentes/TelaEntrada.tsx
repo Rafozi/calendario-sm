@@ -1,4 +1,3 @@
-import { CalendarDays } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 /** Moldura das telas sem login: marca no topo e conteúdo centralizado. */
@@ -7,7 +6,7 @@ export default function TelaEntrada({ titulo, subtitulo, children }: { titulo: s
     <main className="tela-entrada">
       <div className="caixa">
         <div className="marca">
-          <span className="selo-marca" aria-hidden><CalendarDays /></span>
+          <img className="selo-marca" src={`${import.meta.env.BASE_URL}icone.svg`} alt="" width={48} height={48} />
           <h1>{titulo}</h1>
           {subtitulo && <p>{subtitulo}</p>}
         </div>

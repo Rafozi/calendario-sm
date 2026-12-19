@@ -1,6 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#111827"/>
-  <rect x="96" y="128" width="320" height="288" rx="32" fill="#fff"/>
-  <rect x="96" y="128" width="320" height="72" rx="32" fill="#2563eb"/>
-  <text x="256" y="360" font-family="system-ui, sans-serif" font-size="140" font-weight="700" text-anchor="middle" fill="#111827">MR</text>
+  <!-- Samaúma: tronco alto e reto, galhos abertos, copa em tufos largos e sapopemas (raízes em aleta) na base -->
+  <rect width="512" height="512" fill="#1f5a3d"/>
+  <g stroke="#f6f7f5" stroke-width="9" stroke-linecap="round" fill="none">
+    <path d="M256 250 L156 196"/>
+    <path d="M256 244 L222 160"/>
+    <path d="M256 244 L296 156"/>
+    <path d="M256 250 L360 192"/>
+  </g>
+  <g fill="#e6f0ea">
+    <ellipse cx="150" cy="192" rx="62" ry="25"/>
+    <ellipse cx="220" cy="154" rx="64" ry="28"/>
+    <ellipse cx="300" cy="150" rx="66" ry="28"/>
+    <ellipse cx="366" cy="188" rx="60" ry="24"/>
+  </g>
+  <path fill="#f6f7f5" d="M249 236 L263 236 L266 330 L318 386 L292 386 L271 362 L266 386 L246 386 L241 362 L220 386 L194 386 L246 330 Z"/>
+  <rect x="140" y="384" width="232" height="8" rx="4" fill="#f6f7f5" opacity=".45"/>
 </svg>

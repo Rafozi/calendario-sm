@@ -30,7 +30,10 @@
   accent-color: var(--verde);
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100dvh; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; min-height: 100dvh; overflow-x: hidden; }
+/* toque duplo não dá zoom em controles (o pinça continua livre) */
+button, a, label, select, input, textarea, summary { touch-action: manipulation; }
 ::selection { background: var(--verde-suave); color: var(--verde-texto); }
 :focus-visible { outline: none; box-shadow: var(--foco); }
 
@@ -81,7 +84,7 @@ h1 .ano { color: var(--texto-3); font-weight: 450; }
 /* ---------- Controles ---------- */
 form { display: grid; gap: 1rem; max-width: 480px; }
 label { display: grid; gap: .375rem; font-size: .875rem; font-weight: 550; color: var(--texto); }
-input, select, textarea { font: inherit; font-weight: 400; color: var(--texto); background: var(--superficie);
+input, select, textarea { font: inherit; font-size: 1rem; font-weight: 400; color: var(--texto); background: var(--superficie);
   padding: .6rem .75rem; min-height: 44px; border: 1px solid var(--borda-forte); border-radius: var(--r-controle);
   transition: border-color .15s, box-shadow .15s; }
 textarea { min-height: 0; resize: vertical; }
@@ -310,9 +313,7 @@ label.marcar { display: flex; align-items: center; gap: .6rem; font-weight: 500;
 .tela-entrada { min-height: 100dvh; display: grid; place-items: center; padding: 1.5rem 1rem; }
 .tela-entrada .caixa { width: 100%; max-width: 400px; }
 .tela-entrada .marca { margin-bottom: 2rem; }
-.tela-entrada .marca .selo-marca { width: 44px; height: 44px; border-radius: 12px; background: var(--verde); color: #fff;
-  display: grid; place-items: center; margin-bottom: 1rem; }
-.tela-entrada .marca .selo-marca svg { width: 24px; height: 24px; }
+.tela-entrada .marca .selo-marca { display: block; width: 48px; height: 48px; border-radius: 12px; margin-bottom: 1rem; }
 .tela-entrada .marca h1 { margin: 0; font-size: 1.625rem; }
 .tela-entrada .marca p { color: var(--texto-2); margin: .25rem 0 0; }
 .tela-entrada form { max-width: none; }

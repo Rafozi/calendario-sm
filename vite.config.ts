@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png'],
+      includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icone.svg'],
       manifest: {
         name: 'Calendário Samaúma', short_name: 'Samaúma', lang: 'pt-BR',
         start_url: '/calendario-sm/', scope: '/calendario-sm/', display: 'standalone',
