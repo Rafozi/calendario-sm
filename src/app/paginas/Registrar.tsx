@@ -21,6 +21,8 @@ function Formulario() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const navegar = useNavigate();
+  // aberto por link direto não há página anterior no app: vai para o Calendário
+  const voltar = () => (window.history.state?.idx > 0 ? navegar(-1) : navegar("/"));
   const [tipos, setTipos] = useState<TipoRegistro[]>([]);
   const [d, setD] = useState<DadosRegistro>(VAZIO(params.get('data') ?? hojeBrasil()));
   const [versao, setVersao] = useState<string | null>(null);
@@ -46,7 +48,7 @@ function Formulario() {
     try {
       if (id) await atualizarRegistro(id, dados, sobrescrever ? null : versao);
       else await criarRegistro(dados);
-      navegar(-1);
+      voltar();
     } catch (e) {
       if (e instanceof ConflitoEdicao) setConflito(true);
       else setErro(navigator.onLine ? 'Não foi possível salvar. Tente de novo.' : 'Sem conexão. Seus dados continuam no formulário.');
@@ -57,7 +59,7 @@ function Formulario() {
 
   async function excluir() {
     if (!id || !confirm('Excluir este registro?')) return;
-    try { await excluirRegistro(id); navegar(-1); } catch { setErro('Não foi possível excluir.'); }
+    try { await excluirRegistro(id); voltar(); } catch { setErro('Não foi possível excluir.'); }
   }
 
   const enviar = (e: FormEvent) => { e.preventDefault(); salvar(); };
