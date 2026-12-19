@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { excluirGeracaoDoAno, resumoGeracaoDoAno } from '../../src/dados/geracao';
 import { paraLinhasSugestao } from '../../src/dados/linhasSugestao';
 import type { Sugestao } from '../../src/dominio/motor/gerar';
 import { RODADA, admin, cadastrar, limpar } from './ambiente';
@@ -13,7 +14,7 @@ beforeAll(async () => {
   const { data: premissa } = await admin.from('premissas').select('id').eq('modelo', 'intervalo').limit(1).single();
   sugestoes = [1, 2].map((i) => ({
     tipoId: tipo!.id, data: `2031-03-0${i}`, hora: null, titulo: `${RODADA} sugestão ${i}`,
-    chaveGeracao: `${RODADA}:sug:${i}`, premissaId: premissa!.id, motivo: 'motivo de teste',
+    chaveGeracao: `${RODADA}:sug:${i}`, premissaId: premissa!.id, motivo: 'motivo de teste', status: 'pendente',
   }));
 });
 afterAll(async () => {
@@ -46,5 +47,23 @@ describe('gravação de sugestões', () => {
     expect(data!.map((r) => r.chave_geracao)).toEqual(expect.arrayContaining([`${RODADA}:sug:1`, `${RODADA}:sug:2`]));
     const r = await gravar(total, [{ ...sugestoes[0], chaveGeracao: `${RODADA}:sug:x` }]);
     expect(r.error).not.toBeNull();
+  });
+});
+
+describe('excluir o ano gerado', () => {
+  test('editor apaga só o que o Gerar criou; registro manual fica; visualização não apaga', async () => {
+    const ano = 2042;
+    const { data: tipo } = await admin.from('tipos_registro').select('id').eq('nome', 'Sessão de Escala').single();
+    await admin.from('registros').insert([
+      { tipo_id: tipo!.id, data: `${ano}-01-04`, titulo: `${RODADA} gerada`, status: 'confirmado', origem: 'motor', chave_geracao: `${RODADA}:x:1` },
+      { tipo_id: tipo!.id, data: `${ano}-01-18`, titulo: `${RODADA} pendente`, status: 'pendente', origem: 'motor', chave_geracao: `${RODADA}:x:2` },
+      { tipo_id: tipo!.id, data: `${ano}-02-01`, titulo: `${RODADA} manual`, status: 'confirmado', origem: 'manual' },
+    ]);
+    expect(await resumoGeracaoDoAno(ano, editor)).toEqual({ sessoes: 2, confirmadas: 1, informacoes: 0 });
+    await total.from('registros').delete().gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
+    expect((await resumoGeracaoDoAno(ano, editor)).sessoes).toBe(2);
+    expect(await excluirGeracaoDoAno(ano, editor)).toBe(2);
+    const { data } = await admin.from('registros').select('titulo').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
+    expect(data!.map((r) => r.titulo)).toEqual([`${RODADA} manual`]);
   });
 });

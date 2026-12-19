@@ -11,9 +11,11 @@ import { compararAlertas, validar } from './validar';
 export interface Sugestao {
   tipoId: string; data: DataISO; hora: string | null; titulo: string;
   chaveGeracao: string; premissaId: string; motivo: string;
+  /** confirmado: data certa por premissa obrigatória (Escala, Escala Anual); pendente: o resto */
+  status: 'pendente' | 'confirmado';
 }
 export interface ResultadoGeracao {
-  /** sugestões novas, para gravar como pendentes */
+  /** sugestões novas, para gravar (confirmadas ou pendentes, conforme `status`) */
   sugestoes: Sugestao[];
   /** conferência final: `validar` do ano com as sugestões */
   alertas: Alerta[];
@@ -67,11 +69,12 @@ class Gerador {
     return this.registros.some((r) => r.data === data && conta(r) && tipos.has(r.tipo_id));
   }
 
-  private adicionar(s: Sugestao) {
+  private adicionar(sug: Omit<Sugestao, 'status'> & { status?: Sugestao['status'] }) {
+    const s: Sugestao = { ...sug, status: sug.status ?? 'pendente' };
     this.sugestoes.push(s);
     this.registros.push({
       id: `sug:${s.chaveGeracao}`, tipo_id: s.tipoId, data: s.data, hora: s.hora, titulo: s.titulo,
-      descricao: s.motivo, status: 'pendente', origem: 'motor', chave_geracao: s.chaveGeracao, atualizado_em: '',
+      descricao: s.motivo, status: s.status, origem: 'motor', chave_geracao: s.chaveGeracao, atualizado_em: '',
     });
   }
 
@@ -132,7 +135,8 @@ class Gerador {
       const chave = `${p.tipo_alvo_id}:${data}`;
       if (this.existe(chave) || this.temNoDia(data, new Set([p.tipo_alvo_id]))) continue;
       this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: p.id,
-        motivo: `${nomeTipo(this.ctx, p.tipo_alvo_id)} de data fixa: ${nome}.` });
+        motivo: `${nomeTipo(this.ctx, p.tipo_alvo_id)} de data fixa: ${nome}.`,
+        status: p.forca === 'obrigatoria' ? 'confirmado' : 'pendente' });
     }
   }
 
@@ -150,6 +154,7 @@ class Gerador {
         this.adicionar({
           tipoId: p.tipo_alvo_id!, data, hora: null, chaveGeracao: chave, premissaId: p.id,
           titulo: pr.apenasReservar ? `${nome} (reserva)` : nome,
+          status: p.forca === 'obrigatoria' && !pr.apenasReservar ? 'confirmado' : 'pendente',
           motivo: `${nome}: ${n}º ${NOMES_DIAS[pr.diaSemana]} de ${NOMES_MESES_MIN[mes - 1]}${pr.apenasReservar ? ' (data reservada)' : ''}.`,
         });
       }
@@ -292,7 +297,7 @@ class Gerador {
       : `ressalvas: ${escolha.ressalvas.map((a) => a.mensagem).join('; ')}`);
     return {
       tipoId, data: escolha.data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: driver.id,
-      motivo: `${nome} em ${formatarDataCurta(escolha.data)}: ${partes.join(', ')}.`,
+      motivo: `${nome} em ${formatarDataCurta(escolha.data)}: ${partes.join(', ')}.`, status: 'pendente',
     };
   }
 }

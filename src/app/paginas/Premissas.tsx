@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
-import { CircleAlert, ChevronLeft, ChevronRight, Plus, TriangleAlert } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CircleAlert, ChevronLeft, ChevronRight, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { listarAniversarios } from '../../dados/cadastros';
-import { gravarSugestoes, listarChavesGeracao } from '../../dados/geracao';
+import { excluirGeracaoDoAno, gravarSugestoes, listarChavesGeracao, resumoGeracaoDoAno, type ResumoGeracao } from '../../dados/geracao';
 import { definirAtiva } from '../../dados/premissas';
 import { gravarInformacoes } from '../../dados/registros';
 import { informacoesDoAno } from '../../dominio/calculadoras/informacoesDoAno';
@@ -22,7 +22,15 @@ export default function Premissas() {
   const [erroSalvar, setErroSalvar] = useState('');
   const [gerando, setGerando] = useState(false);
   const [erroGerar, setErroGerar] = useState('');
-  const [resultado, setResultado] = useState<{ ano: number; novas: number; novasInfos: number; naoSugeridas: Alerta[] } | null>(null);
+  const [resultado, setResultado] = useState<{ ano: number; novas: number; confirmadas: number; novasInfos: number; naoSugeridas: Alerta[] } | null>(null);
+  const [resumo, setResumo] = useState<ResumoGeracao | null>(null);
+  const [excluindo, setExcluindo] = useState(false);
+  const [aviso, setAviso] = useState('');
+
+  const carregarResumo = useCallback(async () => {
+    try { setResumo(await resumoGeracaoDoAno(ano)); } catch { setResumo(null); }
+  }, [ano]);
+  useEffect(() => { setResumo(null); setAviso(''); carregarResumo(); }, [carregarResumo]);
 
   const alertas = useMemo(() => validar({ ano, premissas, tipos, registros }), [ano, premissas, tipos, registros]);
   const obrig = alertas.filter((a) => a.forca === 'obrigatoria').length;
@@ -57,8 +65,10 @@ export default function Premissas() {
       const novasInfos = await gravarInformacoes(infos, tipos);
       const r = gerar({ ano, premissas, tipos, registros }, chaves);
       const novas = await gravarSugestoes(r.sugestoes);
-      await recarregar();
-      setResultado({ ano, novas, novasInfos, naoSugeridas: r.naoSugeridas });
+      await Promise.all([recarregar(), carregarResumo()]);
+      setAviso('');
+      setResultado({ ano, novas, novasInfos, naoSugeridas: r.naoSugeridas,
+        confirmadas: r.sugestoes.filter((x) => x.status === 'confirmado').length });
     } catch {
       setErroGerar('Não foi possível gerar. Tente de novo.');
     } finally {
@@ -66,7 +76,25 @@ export default function Premissas() {
     }
   }
 
+  async function excluirAno() {
+    if (!resumo) return;
+    const partes = [`${resumo.sessoes} sessões (${resumo.confirmadas} confirmadas)`, `${resumo.informacoes} informações`];
+    if (!confirm(`Excluir tudo o que o Gerar criou em ${ano}: ${partes.join(' e ')}?\n\n`
+      + 'Isso inclui o que você já confirmou, moveu ou descartou. Registros criados à mão continuam. Não dá para desfazer.')) return;
+    setExcluindo(true); setErroGerar(''); setResultado(null);
+    try {
+      const n = await excluirGeracaoDoAno(ano);
+      await Promise.all([recarregar(), carregarResumo()]);
+      setAviso(`${n} registros de ${ano} excluídos. Você pode gerar de novo quando quiser.`);
+    } catch {
+      setErroGerar('Não foi possível excluir. Tente de novo.');
+    } finally {
+      setExcluindo(false);
+    }
+  }
+
   const res = resultado?.ano === ano ? resultado : null;
+  const temGerado = !!resumo && resumo.sessoes + resumo.informacoes > 0;
 
   return (
     <section>
@@ -83,13 +111,24 @@ export default function Premissas() {
         <>
           <div className="cartao">
             <h2>Gerar {ano}</h2>
-            <p className="sutil">Cria como pendentes as sessões do ano pelas premissas, mais luas, feriados, datas comemorativas e aniversários. Pode rodar de novo: nada é duplicado e o que você confirmou, moveu ou descartou não muda.</p>
-            <button onClick={gerarAno} disabled={gerando}>{gerando ? 'Gerando…' : `Gerar ${ano}`}</button>
+            <p className="sutil">Cria as sessões do ano pelas premissas, mais luas, feriados, datas comemorativas e aniversários. Escalas e Escalas Anuais já nascem confirmadas; as outras ficam a confirmar. Pode rodar de novo: nada é duplicado e o que você confirmou, moveu ou descartou não muda.</p>
+            {temGerado && (
+              <p className="sutil">Já gerado em {ano}: {resumo.sessoes} sessões ({resumo.confirmadas} confirmadas) e {resumo.informacoes} informações.</p>
+            )}
+            <div className="grupo-botoes">
+              <button onClick={gerarAno} disabled={gerando || excluindo}>{gerando ? 'Gerando…' : `Gerar ${ano}`}</button>
+              {temGerado && (
+                <button type="button" className="perigo" onClick={excluirAno} disabled={gerando || excluindo}>
+                  <Trash2 aria-hidden />{excluindo ? 'Excluindo…' : `Excluir ${ano}`}
+                </button>
+              )}
+            </div>
             {erroGerar && <p className="erro">{erroGerar}</p>}
+            {aviso && <p className="ok" role="status">{aviso}</p>}
             {res && (
               <>
                 <p>
-                  {res.novas} sessões sugeridas como pendentes · {res.novasInfos} informações adicionadas.
+                  {res.novas} sessões criadas ({res.confirmadas} já confirmadas, {res.novas - res.confirmadas} a confirmar) · {res.novasInfos} informações adicionadas.
                   {res.novas > 0 && <>{' '}<Link to="/registrar">Revisar pendentes</Link></>}
                 </p>
                 {res.naoSugeridas.length > 0 && (

@@ -40,6 +40,15 @@ describe('gerar 2027 do zero com as premissas iniciais', () => {
     expect(r2027.sugestoes.filter((s) => s.tipoId === T.casal).every((s) => s.titulo.endsWith('(reserva)'))).toBe(true);
   });
 
+  test('Escalas e Escalas Anuais nascem confirmadas; reservas, Transmissões e flexíveis ficam pendentes', () => {
+    const status = (tipo: string) => new Set(r2027.sugestoes.filter((s) => s.tipoId === tipo).map((s) => s.status));
+    expect(status(T.escala)).toEqual(new Set(['confirmado']));
+    expect(status(T.anual)).toEqual(new Set(['confirmado']));
+    expect(status(T.casal)).toEqual(new Set(['pendente']));
+    expect(status(T.transmissao)).toEqual(new Set(['pendente']));
+    expect(status(T.instrutiva)).toEqual(new Set(['pendente']));
+  });
+
   test('Instrutivas aos domingos, de 60 a 80 dias entre uma e outra', () => {
     const inst = doTipo(T.instrutiva);
     expect(inst.length).toBeGreaterThanOrEqual(4);

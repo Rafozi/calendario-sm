@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Sugestao } from '../dominio/motor/gerar';
 import type { Registro } from '../dominio/tipos';
 import { paraLinhasSugestao } from './linhasSugestao';
@@ -31,4 +32,30 @@ export async function definirStatus(ids: string[], status: 'confirmado' | 'desca
   if (ids.length === 0) return;
   const { error } = await supabase.from('registros').update({ status }).in('id', ids);
   if (error) throw error;
+}
+
+export interface ResumoGeracao { sessoes: number; confirmadas: number; informacoes: number }
+
+/** Quantos registros o "Gerar" criou no ano (sessões do motor e informações calculadas). */
+export async function resumoGeracaoDoAno(ano: number, cliente: SupabaseClient = supabase): Promise<ResumoGeracao> {
+  const { data, error } = await cliente.from('registros').select('origem, status')
+    .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).not('chave_geracao', 'is', null);
+  if (error) throw error;
+  const sessoes = data.filter((r) => r.origem === 'motor');
+  return {
+    sessoes: sessoes.filter((r) => r.status !== 'descartado').length,
+    confirmadas: sessoes.filter((r) => r.status === 'confirmado').length,
+    informacoes: data.filter((r) => r.origem === 'calculado').length,
+  };
+}
+
+/**
+ * Desfaz o "Gerar" do ano: apaga tudo o que ele criou (inclusive o que foi confirmado, movido ou descartado).
+ * Registros criados à mão não têm chave de geração e ficam.
+ */
+export async function excluirGeracaoDoAno(ano: number, cliente: SupabaseClient = supabase): Promise<number> {
+  const { data, error } = await cliente.from('registros').delete()
+    .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).not('chave_geracao', 'is', null).select('id');
+  if (error) throw error;
+  return data.length;
 }
