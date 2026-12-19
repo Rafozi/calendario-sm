@@ -1,18 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Samaúma: tronco alto e reto, galhos abertos, copa em tufos largos e sapopemas (raízes em aleta) na base -->
+  <!-- Folha de calendário nas cores do app, com o nome Calendário Samaúma -->
   <rect width="512" height="512" fill="#1f5a3d"/>
-  <g stroke="#f6f7f5" stroke-width="9" stroke-linecap="round" fill="none">
-    <path d="M256 250 L156 196"/>
-    <path d="M256 244 L222 160"/>
-    <path d="M256 244 L296 156"/>
-    <path d="M256 250 L360 192"/>
+  <rect x="72" y="104" width="368" height="320" rx="40" fill="#f6f7f5"/>
+  <path d="M72 144 a40 40 0 0 1 40 -40 h288 a40 40 0 0 1 40 40 v58 h-368 z" fill="#cfe3d6"/>
+  <g fill="#f6f7f5" stroke="#1f5a3d" stroke-width="10">
+    <rect x="160" y="70" width="28" height="68" rx="14"/>
+    <rect x="324" y="70" width="28" height="68" rx="14"/>
   </g>
-  <g fill="#e6f0ea">
-    <ellipse cx="150" cy="192" rx="62" ry="25"/>
-    <ellipse cx="220" cy="154" rx="64" ry="28"/>
-    <ellipse cx="300" cy="150" rx="66" ry="28"/>
-    <ellipse cx="366" cy="188" rx="60" ry="24"/>
+  <g font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Roboto, system-ui, sans-serif" text-anchor="middle" fill="#1f5a3d">
+    <text x="256" y="182" font-size="38" font-weight="700" letter-spacing="5">CALENDÁRIO</text>
+    <text x="256" y="316" font-size="70" font-weight="750" letter-spacing="-1">Samaúma</text>
   </g>
-  <path fill="#f6f7f5" d="M249 236 L263 236 L266 330 L318 386 L292 386 L271 362 L266 386 L246 386 L241 362 L220 386 L194 386 L246 330 Z"/>
-  <rect x="140" y="384" width="232" height="8" rx="4" fill="#f6f7f5" opacity=".45"/>
+  <g fill="#c9cfc8">
+    <circle cx="148" cy="372" r="9"/><circle cx="184" cy="372" r="9"/><circle cx="220" cy="372" r="9"/>
+    <circle cx="256" cy="372" r="9"/><circle cx="292" cy="372" r="9"/><circle cx="328" cy="372" r="9" fill="#1f5a3d"/>
+    <circle cx="364" cy="372" r="9"/>
+  </g>
 </svg>
