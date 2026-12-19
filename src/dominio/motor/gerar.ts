@@ -1,0 +1,307 @@
+import { diaDaSemana, diasNoMes, diferencaDias, formatarDataCurta, paraISO, somarDias } from '../datas';
+import type { DataISO, Registro } from '../tipos';
+import { NOMES_DIAS, NOMES_MESES_MIN, anoDe, conta, fmt, nEsimoDiaSemana, nomeTipo } from './contexto';
+import { periodos } from './modelos/frequencia';
+import type {
+  Alerta, ContextoAno, ParamsDataFixaAnual, ParamsFrequenciaMinima, ParamsIntervalo, ParamsJanelaPrimeira,
+  ParamsOrdemPrimeiras, ParamsProximidadeAlvo, ParamsRecorrenciaMensal, Premissa,
+} from './tipos';
+import { compararAlertas, validar } from './validar';
+
+export interface Sugestao {
+  tipoId: string; data: DataISO; hora: string | null; titulo: string;
+  chaveGeracao: string; premissaId: string; motivo: string;
+}
+export interface ResultadoGeracao {
+  /** sugestões novas, para gravar como pendentes */
+  sugestoes: Sugestao[];
+  /** conferência final: `validar` do ano com as sugestões */
+  alertas: Alerta[];
+  /** ocorrências que o motor não conseguiu sugerir */
+  naoSugeridas: Alerta[];
+}
+
+const MAX_OCORRENCIAS = 60;
+const MODELOS_FIXOS = new Set(['recorrencia_mensal', 'data_fixa_anual', 'proximidade_alvo']);
+const MODELOS_FLEXIVEIS = new Set(['intervalo', 'janela_primeira', 'frequencia_minima']);
+
+/**
+ * "Gerar ano" (spec §6.3). `chavesExistentes` são as chaves de geração já gravadas no banco,
+ * inclusive de registros descartados: nada com essas chaves é sugerido de novo.
+ */
+export function gerar(ctx: ContextoAno, chavesExistentes: Set<string> = new Set()): ResultadoGeracao {
+  const g = new Gerador(ctx, chavesExistentes);
+  g.fixos();
+  g.flexiveis();
+  return {
+    sugestoes: g.sugestoes,
+    alertas: validar({ ...ctx, registros: g.registros }),
+    naoSugeridas: g.naoSugeridas,
+  };
+}
+
+class Gerador {
+  registros: Registro[];
+  sugestoes: Sugestao[] = [];
+  naoSugeridas: Alerta[] = [];
+  private ativas: Premissa[];
+  private inicio: DataISO;
+  private fim: DataISO;
+
+  constructor(private ctx: ContextoAno, private chaves: Set<string>) {
+    this.registros = [...ctx.registros];
+    this.ativas = ctx.premissas.filter((p) => p.ativa).sort((a, b) => a.ordem - b.ordem);
+    this.inicio = paraISO(ctx.ano, 1, 1);
+    this.fim = paraISO(ctx.ano, 12, 31);
+  }
+
+  private existe(chave: string) {
+    return this.chaves.has(chave) || this.registros.some((r) => r.chave_geracao === chave);
+  }
+
+  private temNoDia(data: DataISO, tipos: Set<string | null>) {
+    return this.registros.some((r) => r.data === data && conta(r) && tipos.has(r.tipo_id));
+  }
+
+  private adicionar(s: Sugestao) {
+    this.sugestoes.push(s);
+    this.registros.push({
+      id: `sug:${s.chaveGeracao}`, tipo_id: s.tipoId, data: s.data, hora: s.hora, titulo: s.titulo,
+      descricao: s.motivo, status: 'pendente', origem: 'motor', chave_geracao: s.chaveGeracao, atualizado_em: '',
+    });
+  }
+
+  private ctxAtual(): ContextoAno { return { ...this.ctx, registros: this.registros }; }
+
+  // ---------- 1. fixos e derivados ----------
+  fixos() {
+    const convertidas = new Map<string, Set<DataISO>>(); // tipo de origem → datas que viram outro tipo
+    for (const p of this.ativas.filter((x) => x.modelo === 'proximidade_alvo')) this.proximidade(p, convertidas);
+    for (const p of this.ativas.filter((x) => x.modelo === 'data_fixa_anual')) this.dataFixa(p);
+    for (const p of this.ativas.filter((x) => x.modelo === 'recorrencia_mensal')) this.recorrencia(p, convertidas);
+  }
+
+  private datasDaRecorrencia(tipoId: string | null): { data: DataISO; diaSemana: number }[] {
+    return this.ativas
+      .filter((p) => p.modelo === 'recorrencia_mensal' && p.tipo_alvo_id === tipoId)
+      .flatMap((p) => {
+        const pr = p.parametros as unknown as ParamsRecorrenciaMensal;
+        return (pr.meses ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).flatMap((mes) => pr.ocorrencias
+          .map((n) => nEsimoDiaSemana(this.ctx.ano, mes, pr.diaSemana, n))
+          .filter((d): d is DataISO => d !== null)
+          .map((data) => ({ data, diaSemana: pr.diaSemana })));
+      });
+  }
+
+  private proximidade(p: Premissa, convertidas: Map<string, Set<DataISO>>) {
+    const pr = p.parametros as unknown as ParamsProximidadeAlvo;
+    const nome = nomeTipo(this.ctx, p.tipo_alvo_id);
+    const origem = this.datasDaRecorrencia(pr.tipoOrigemId);
+    const diaSemanaOrigem = origem[0]?.diaSemana ?? 6;
+    const conv = convertidas.get(pr.tipoOrigemId) ?? new Set<DataISO>();
+    convertidas.set(pr.tipoOrigemId, conv);
+    for (const mes of pr.meses) {
+      const de = paraISO(this.ctx.ano, mes, Math.max(1, pr.dia - pr.tolerancia));
+      const ate = paraISO(this.ctx.ano, mes, Math.min(diasNoMes(this.ctx.ano, mes), pr.dia + pr.tolerancia));
+      const naJanela = origem.map((o) => o.data).filter((d) => d >= de && d <= ate);
+      naJanela.forEach((d) => conv.add(d));
+      const chave = `${p.tipo_alvo_id}:${this.ctx.ano}-${String(mes).padStart(2, '0')}`;
+      const jaTem = this.registros.some((r) => r.tipo_id === p.tipo_alvo_id && conta(r)
+        && r.data >= paraISO(this.ctx.ano, mes, 1) && r.data <= paraISO(this.ctx.ano, mes, diasNoMes(this.ctx.ano, mes)));
+      if (this.existe(chave) || jaTem) continue;
+      let data: DataISO | undefined = naJanela[0];
+      let motivo = `${nome}: a ${nomeTipo(this.ctx, pr.tipoOrigemId)} de ${fmt(data ?? de)} está a até ${pr.tolerancia} dias do dia ${pr.dia}.`;
+      if (!data) {
+        const candidatas = diasEntre(de, ate).filter((d) => diaDaSemana(d) === diaSemanaOrigem);
+        data = candidatas.sort((a, b) => Math.abs(diaDoMes(a) - pr.dia) - Math.abs(diaDoMes(b) - pr.dia))[0];
+        motivo = `${nome} extra: nenhuma ${nomeTipo(this.ctx, pr.tipoOrigemId)} a até ${pr.tolerancia} dias do dia ${pr.dia} em ${NOMES_MESES_MIN[mes - 1]}.`;
+      }
+      if (!data) continue;
+      this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: p.id, motivo });
+    }
+  }
+
+  private dataFixa(p: Premissa) {
+    const pr = p.parametros as unknown as ParamsDataFixaAnual;
+    for (const { dia, mes, nome } of pr.datas) {
+      const data = paraISO(this.ctx.ano, mes, dia);
+      const chave = `${p.tipo_alvo_id}:${data}`;
+      if (this.existe(chave) || this.temNoDia(data, new Set([p.tipo_alvo_id]))) continue;
+      this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: p.id,
+        motivo: `${nomeTipo(this.ctx, p.tipo_alvo_id)} de data fixa: ${nome}.` });
+    }
+  }
+
+  private recorrencia(p: Premissa, convertidas: Map<string, Set<DataISO>>) {
+    const pr = p.parametros as unknown as ParamsRecorrenciaMensal;
+    const nome = nomeTipo(this.ctx, p.tipo_alvo_id);
+    const aceitos = new Set([p.tipo_alvo_id, ...(pr.tiposAceitos ?? [])]);
+    const conv = convertidas.get(p.tipo_alvo_id!) ?? new Set<DataISO>();
+    for (const mes of pr.meses ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+      for (const n of pr.ocorrencias) {
+        const data = nEsimoDiaSemana(this.ctx.ano, mes, pr.diaSemana, n);
+        if (!data || conv.has(data)) continue;
+        const chave = `${p.tipo_alvo_id}:${data}`;
+        if (this.existe(chave) || this.temNoDia(data, aceitos)) continue;
+        this.adicionar({
+          tipoId: p.tipo_alvo_id!, data, hora: null, chaveGeracao: chave, premissaId: p.id,
+          titulo: pr.apenasReservar ? `${nome} (reserva)` : nome,
+          motivo: `${nome}: ${n}º ${NOMES_DIAS[pr.diaSemana]} de ${NOMES_MESES_MIN[mes - 1]}${pr.apenasReservar ? ' (data reservada)' : ''}.`,
+        });
+      }
+    }
+  }
+
+  // ---------- 2. flexíveis ----------
+  flexiveis() {
+    for (const tipoId of this.ordemFlexiveis()) {
+      const doTipo = this.ativas.filter((p) => p.tipo_alvo_id === tipoId);
+      if (doTipo.some((p) => p.modelo === 'intervalo')) this.porIntervalo(tipoId, doTipo);
+      else this.porFrequencia(tipoId, doTipo);
+    }
+  }
+
+  private ordemFlexiveis(): string[] {
+    const fixos = new Set(this.ativas.filter((p) => MODELOS_FIXOS.has(p.modelo)).map((p) => p.tipo_alvo_id));
+    const flex = new Set(this.ativas
+      .filter((p) => p.tipo_alvo_id && MODELOS_FLEXIVEIS.has(p.modelo) && !fixos.has(p.tipo_alvo_id))
+      .map((p) => p.tipo_alvo_id!));
+    const ordem: string[] = [];
+    const sequencias = this.ativas.filter((p) => p.modelo === 'ordem_primeiras')
+      .sort((a, b) => (a.forca === b.forca ? a.ordem - b.ordem : a.forca === 'obrigatoria' ? -1 : 1));
+    for (const s of sequencias) {
+      for (const t of (s.parametros as unknown as ParamsOrdemPrimeiras).sequencia) {
+        if (flex.has(t) && !ordem.includes(t)) ordem.push(t);
+      }
+    }
+    for (const t of flex) if (!ordem.includes(t)) ordem.push(t);
+    return ordem;
+  }
+
+  private porIntervalo(tipoId: string, doTipo: Premissa[]) {
+    const intervalos = doTipo.filter((p) => p.modelo === 'intervalo').map((p) => p.parametros as unknown as ParamsIntervalo);
+    const minimo = Math.min(...intervalos.map((i) => i.minimo ?? 1));
+    const maximo = Math.max(...intervalos.map((i) => i.maximo ?? i.minimo ?? 90));
+    const janelaObrig = doTipo.find((p) => p.modelo === 'janela_primeira' && p.forca === 'obrigatoria');
+    const driver = doTipo.find((p) => p.modelo === 'intervalo')!;
+    const ativosDoTipo = () => this.registros.filter((r) => r.tipo_id === tipoId && conta(r))
+      .sort((a, b) => a.data.localeCompare(b.data));
+
+    let anterior: Registro | undefined = ativosDoTipo().filter((r) => r.data < this.inicio).pop();
+    for (let k = 1; k <= MAX_OCORRENCIAS; k++) {
+      const chave = `${tipoId}:${this.ctx.ano}:${k}`;
+      let de: DataISO; let ate: DataISO; let cortadaNoFimDoAno = false;
+      // sem ocorrência no ano ainda (k = 1, ou as anteriores foram descartadas): janela da primeira do ano
+      const primeiraDoAno = !anterior || anterior.data < this.inicio;
+      if (primeiraDoAno) {
+        const jp = janelaObrig?.parametros as unknown as ParamsJanelaPrimeira | undefined;
+        de = jp && k === 1 ? `${this.ctx.ano}-${jp.de}` : this.inicio;
+        ate = jp && k === 1 ? `${this.ctx.ano}-${jp.ate}` : this.fim;
+        if (anterior) de = maiorData(de, somarDias(anterior.data, minimo));
+      } else {
+        de = somarDias(anterior!.data, minimo);
+        const ateSemCorte = somarDias(anterior!.data, maximo);
+        cortadaNoFimDoAno = ateSemCorte > this.fim;
+        ate = menorData(ateSemCorte, this.fim);
+      }
+      if (de > this.fim) return;
+      if (this.existe(chave)) {
+        const r = this.registros.find((x) => x.chave_geracao === chave && conta(x));
+        if (r) anterior = r;
+        continue;
+      }
+      // ocorrência já existente (manual ou confirmada) depois da anterior: usa-a
+      const existente = ativosDoTipo().find((r) => r.data >= this.inicio && (!anterior || r.data > anterior.data)
+        && (primeiraDoAno || r.data <= ate));
+      if (existente) { anterior = existente; continue; }
+      const escolha = this.melhor(tipoId, diasEntre(de, ate));
+      if (!escolha) {
+        // a janela continua no ano seguinte: a próxima ocorrência fica para a geração daquele ano
+        if (cortadaNoFimDoAno) return;
+        this.naoSugeridas.push(naoSugerida(driver, chave,
+          `Não foi possível sugerir ${nomeTipo(this.ctx, tipoId)} entre ${fmt(de)} e ${fmt(ate)}`));
+        return;
+      }
+      const s = this.sugestao(tipoId, escolha, chave, driver, anterior);
+      this.adicionar(s);
+      anterior = this.registros[this.registros.length - 1];
+    }
+  }
+
+  private porFrequencia(tipoId: string, doTipo: Premissa[]) {
+    for (const p of doTipo.filter((x) => x.modelo === 'frequencia_minima')) {
+      const pr = p.parametros as unknown as ParamsFrequenciaMinima;
+      if (pr.alvo === 'fim_de_semana_livre') continue;
+      periodos(this.ctx.ano, pr.periodo).forEach(({ meses }, iPeriodo) => {
+        const de = paraISO(this.ctx.ano, meses[0], 1);
+        const ate = paraISO(this.ctx.ano, meses[meses.length - 1], diasNoMes(this.ctx.ano, meses[meses.length - 1]));
+        if (pr.excetoSe) {
+          const { tipoId: tExc, naoNoSabado = [] } = pr.excetoSe;
+          const excecao = this.registros.some((r) => r.tipo_id === tExc && conta(r) && r.data >= de && r.data <= ate
+            && !(diaDaSemana(r.data) === 6 && naoNoSabado.includes(Math.ceil(diaDoMes(r.data) / 7))));
+          if (excecao) return;
+        }
+        for (let i = 1; i <= pr.quantidade; i++) {
+          const chave = `${tipoId}:${this.ctx.ano}:${pr.periodo}${iPeriodo + 1}:${i}`;
+          const n = this.registros.filter((r) => r.tipo_id === tipoId && conta(r) && r.data >= de && r.data <= ate).length;
+          if (n >= pr.quantidade || this.existe(chave)) continue;
+          const escolha = this.melhor(tipoId, diasEntre(de, ate));
+          if (!escolha) {
+            this.naoSugeridas.push(naoSugerida(p, chave,
+              `Não foi possível sugerir ${nomeTipo(this.ctx, tipoId)} entre ${fmt(de)} e ${fmt(ate)}`));
+            continue;
+          }
+          this.adicionar(this.sugestao(tipoId, escolha, chave, p));
+        }
+      });
+    }
+  }
+
+  /** Melhor data: não cria alerta obrigatório novo; menos alertas de preferência novos; desempate pela mais cedo. */
+  private melhor(tipoId: string, candidatas: DataISO[]): { data: DataISO; ressalvas: Alerta[] } | null {
+    const base = this.ctxAtual();
+    const antes = validar(base);
+    let melhor: { data: DataISO; ressalvas: Alerta[] } | null = null;
+    for (const data of candidatas) {
+      const teste: Registro = {
+        id: '__candidata__', tipo_id: tipoId, data, hora: null, titulo: '', descricao: null,
+        status: 'pendente', origem: 'motor', chave_geracao: null, atualizado_em: '',
+      };
+      const depois = validar({ ...base, registros: [...this.registros, teste] });
+      const { novos } = compararAlertas(antes, depois, teste.id);
+      if (novos.some((a) => a.forca === 'obrigatoria')) continue;
+      if (!melhor || novos.length < melhor.ressalvas.length) melhor = { data, ressalvas: novos };
+      if (melhor.ressalvas.length === 0) break;
+    }
+    return melhor;
+  }
+
+  private sugestao(tipoId: string, escolha: { data: DataISO; ressalvas: Alerta[] }, chave: string,
+    driver: Premissa, anterior?: Registro): Sugestao {
+    const nome = nomeTipo(this.ctx, tipoId);
+    const partes = [NOMES_DIAS[diaDaSemana(escolha.data)]];
+    if (anterior && anoDe(anterior.data) >= this.ctx.ano - 1) {
+      partes.push(`${diferencaDias(anterior.data, escolha.data)} dias da anterior`);
+    }
+    partes.push(escolha.ressalvas.length === 0
+      ? 'atende todas as preferências'
+      : `ressalvas: ${escolha.ressalvas.map((a) => a.mensagem).join('; ')}`);
+    return {
+      tipoId, data: escolha.data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: driver.id,
+      motivo: `${nome} em ${formatarDataCurta(escolha.data)}: ${partes.join(', ')}.`,
+    };
+  }
+}
+
+function naoSugerida(p: Premissa, chave: string, mensagem: string): Alerta {
+  return { chave: `nao:${chave}`, forca: 'obrigatoria', premissaId: p.id, registrosIds: [], mensagem };
+}
+
+function diasEntre(de: DataISO, ate: DataISO): DataISO[] {
+  const out: DataISO[] = [];
+  for (let d = de; d <= ate; d = somarDias(d, 1)) out.push(d);
+  return out;
+}
+const diaDoMes = (d: DataISO) => Number(d.slice(8, 10));
+const maiorData = (a: DataISO, b: DataISO) => (a > b ? a : b);
+const menorData = (a: DataISO, b: DataISO) => (a < b ? a : b);

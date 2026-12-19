@@ -27,7 +27,7 @@ export const condicaoLivre: Validador = (p, ctx) => {
 
 const ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-function periodos(ano: number, periodo: ParamsFrequenciaMinima['periodo']): { nome: string; meses: number[] }[] {
+export function periodos(ano: number, periodo: ParamsFrequenciaMinima['periodo']): { nome: string; meses: number[] }[] {
   if (periodo === 'mes') return NOMES_MESES_MIN.map((nome, i) => ({ nome, meses: [i + 1] }));
   if (periodo === 'bimestre') return [1, 3, 5, 7, 9, 11].map((m) => ({ nome: `${ABREV[m - 1]}–${ABREV[m]}`, meses: [m, m + 1] }));
   if (periodo === 'semestre') return [

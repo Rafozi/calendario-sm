@@ -1,0 +1,97 @@
+import { describe, expect, test } from 'vitest';
+import { diaDaSemana, diferencaDias } from '../../../src/dominio/datas';
+import { gerar, type Sugestao } from '../../../src/dominio/motor/gerar';
+import type { Registro } from '../../../src/dominio/tipos';
+import { T, ctx, reg } from './fixtures';
+import { premissasIniciais } from './premissasIniciais';
+
+const comoRegistros = (s: Sugestao[]): Registro[] => s.map((x) => ({
+  id: `db:${x.chaveGeracao}`, tipo_id: x.tipoId, data: x.data, hora: null, titulo: x.titulo, descricao: x.motivo,
+  status: 'pendente', origem: 'motor', chave_geracao: x.chaveGeracao, atualizado_em: '',
+}));
+const r2027 = gerar(ctx([], premissasIniciais()));
+const doTipo = (tipo: string) => r2027.sugestoes.filter((s) => s.tipoId === tipo).map((s) => s.data).sort();
+
+describe('gerar 2027 do zero com as premissas iniciais', () => {
+  test('nenhum alerta obrigatório na conferência final e nada deixou de ser sugerido', () => {
+    expect(r2027.alertas.filter((a) => a.forca === 'obrigatoria')).toEqual([]);
+    expect(r2027.naoSugeridas).toEqual([]);
+  });
+
+  test('Escala no 1º e 3º sábado, exceto as que viram Transmissão', () => {
+    const escalas = doTipo(T.escala);
+    expect(escalas).toHaveLength(22);
+    expect(escalas.every((d) => diaDaSemana(d) === 6)).toBe(true);
+    expect(escalas).toContain('2027-01-02');
+    expect(escalas).not.toContain('2027-03-20');
+  });
+
+  test('Transmissão nos meses ímpares: converte a Escala de 20/03 e cria extra em 23/01', () => {
+    expect(doTipo(T.transmissao)).toEqual(['2027-01-23', '2027-03-20', '2027-05-22', '2027-07-24', '2027-09-25', '2027-11-20']);
+    const jan = r2027.sugestoes.find((s) => s.tipoId === T.transmissao && s.data === '2027-01-23')!;
+    expect(jan.motivo).toContain('extra');
+  });
+
+  test('Escalas Anuais com nome e Casal reservado em todo 5º sábado', () => {
+    const reis = r2027.sugestoes.find((s) => s.tipoId === T.anual && s.data === '2027-01-06')!;
+    expect(reis.titulo).toBe('Sessão de Reis');
+    expect(doTipo(T.anual)).toHaveLength(8);
+    expect(doTipo(T.casal)).toEqual(['2027-01-30', '2027-05-29', '2027-07-31', '2027-10-30']);
+    expect(r2027.sugestoes.filter((s) => s.tipoId === T.casal).every((s) => s.titulo.endsWith('(reserva)'))).toBe(true);
+  });
+
+  test('Instrutivas aos domingos, de 60 a 80 dias entre uma e outra', () => {
+    const inst = doTipo(T.instrutiva);
+    expect(inst.length).toBeGreaterThanOrEqual(4);
+    expect(inst.every((d) => diaDaSemana(d) === 0)).toBe(true);
+    for (let i = 1; i < inst.length; i++) {
+      const d = diferencaDias(inst[i - 1], inst[i]);
+      expect(d).toBeGreaterThanOrEqual(60);
+      expect(d).toBeLessThanOrEqual(80);
+    }
+  });
+
+  test('primeiras do ano na ordem Quadrimestre → Direção → Caráter Instrutivo', () => {
+    const [q] = doTipo(T.quad); const [d] = doTipo(T.direcao); const [c] = doTipo(T.ci);
+    expect(q < d && d < c).toBe(true);
+    expect(d <= '2027-02-28').toBe(true);
+  });
+
+  test('toda sugestão traz chave, premissa e motivo legível', () => {
+    for (const s of r2027.sugestoes) {
+      expect(s.chaveGeracao).toBeTruthy();
+      expect(s.premissaId).toMatch(/^seed-/);
+      expect(s.motivo.length).toBeGreaterThan(10);
+    }
+    const inst = r2027.sugestoes.find((s) => s.tipoId === T.instrutiva && s.data === doTipo(T.instrutiva)[1])!;
+    expect(inst.motivo).toMatch(/^Sessão Instrutiva em dom, \d{2}\/\d{2}: domingo, \d+ dias da anterior/);
+  });
+});
+
+describe('gerar de novo', () => {
+  test('com as sugestões já gravadas não sugere nada', () => {
+    expect(gerar(ctx(comoRegistros(r2027.sugestoes), premissasIniciais())).sugestoes).toEqual([]);
+  });
+
+  test('chave já usada (ex.: registro descartado) não é sugerida de novo', () => {
+    const chave = r2027.sugestoes.find((s) => s.tipoId === T.escala && s.data === '2027-01-02')!.chaveGeracao;
+    const r = gerar(ctx([], premissasIniciais()), new Set([chave]));
+    expect(r.sugestoes.some((s) => s.chaveGeracao === chave)).toBe(false);
+    expect(r.sugestoes.filter((s) => s.tipoId === T.escala)).toHaveLength(21);
+  });
+
+  test('respeita uma Instrutiva movida e calcula a próxima a partir dela', () => {
+    const regs = comoRegistros(r2027.sugestoes.filter((s) => s.tipoId !== T.instrutiva));
+    const primeira = r2027.sugestoes.find((s) => s.tipoId === T.instrutiva)!;
+    regs.push({ ...comoRegistros([primeira])[0], data: '2027-03-28', status: 'confirmado' });
+    const r = gerar(ctx(regs, premissasIniciais()));
+    const novas = r.sugestoes.filter((s) => s.tipoId === T.instrutiva);
+    expect(novas.some((s) => s.chaveGeracao === primeira.chaveGeracao)).toBe(false);
+    expect(diferencaDias('2027-03-28', novas[0].data)).toBeGreaterThanOrEqual(60);
+  });
+
+  test('não duplica sessão manual já existente na data fixa', () => {
+    const r = gerar(ctx([reg(T.escala, '2027-01-02')], premissasIniciais()));
+    expect(r.sugestoes.some((s) => s.tipoId === T.escala && s.data === '2027-01-02')).toBe(false);
+  });
+});
