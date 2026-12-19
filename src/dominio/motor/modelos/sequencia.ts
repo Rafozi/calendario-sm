@@ -1,0 +1,70 @@
+import { diferencaDias, somarDias } from '../../datas';
+import { alerta, anoDe, conta, fmt, nomeTipo, ocorrencias } from '../contexto';
+import type {
+  ParamsExcecaoLimitada, ParamsIntervalo, ParamsJanelaPrimeira, ParamsOrdemPrimeiras, Validador,
+} from '../tipos';
+
+function faixa(min?: number, max?: number): string {
+  if (min != null && max != null) return `${min}–${max}`;
+  return min != null ? `pelo menos ${min}` : `até ${max}`;
+}
+const fora = (d: number, min?: number, max?: number) => (min != null && d < min) || (max != null && d > max);
+
+export const intervalo: Validador = (p, ctx) => {
+  const { minimo, maximo } = p.parametros as unknown as ParamsIntervalo;
+  const nome = nomeTipo(ctx, p.tipo_alvo_id);
+  const occ = ocorrencias(ctx, p.tipo_alvo_id);
+  return occ.slice(1).flatMap((b, i) => {
+    const a = occ[i];
+    if (anoDe(b.data) !== ctx.ano) return [];
+    const d = diferencaDias(a.data, b.data);
+    if (!fora(d, minimo, maximo)) return [];
+    const correcao = minimo != null && d < minimo
+      ? `Mover a de ${fmt(b.data)} para ${fmt(somarDias(a.data, minimo))} ou depois`
+      : `Marcar uma ${nome} até ${fmt(somarDias(a.data, maximo!))}`;
+    return [alerta(p, `${a.id}:${b.id}`, [a.id, b.id],
+      `${nome}: ${fmt(a.data)} e ${fmt(b.data)} estão a ${d} dias (esperado ${faixa(minimo, maximo)})`, correcao)];
+  });
+};
+
+export const janelaPrimeira: Validador = (p, ctx) => {
+  const pr = p.parametros as unknown as ParamsJanelaPrimeira;
+  const primeira = ocorrencias(ctx, p.tipo_alvo_id, ctx.ano)[0];
+  if (!primeira) return [];
+  const de = `${ctx.ano}-${pr.de}`; const ate = `${ctx.ano}-${pr.ate}`;
+  if (primeira.data >= de && primeira.data <= ate) return [];
+  return [alerta(p, 'primeira', [primeira.id],
+    `Primeira ${nomeTipo(ctx, p.tipo_alvo_id)} do ano em ${fmt(primeira.data)}: esperada entre ${fmt(de)} e ${fmt(ate)}`)];
+};
+
+export const ordemPrimeiras: Validador = (p, ctx) => {
+  const pr = p.parametros as unknown as ParamsOrdemPrimeiras;
+  const primeiras = pr.sequencia.map((t) => ocorrencias(ctx, t, ctx.ano)[0]);
+  return pr.sequencia.slice(1).flatMap((tb, i) => {
+    const a = primeiras[i]; const b = primeiras[i + 1];
+    if (!a || !b) return [];
+    const nomeA = nomeTipo(ctx, pr.sequencia[i]); const nomeB = nomeTipo(ctx, tb);
+    if (b.data <= a.data) {
+      return [alerta(p, `${i}`, [a.id, b.id],
+        `A primeira ${nomeB} (${fmt(b.data)}) deveria vir depois da primeira ${nomeA} (${fmt(a.data)})`)];
+    }
+    const d = diferencaDias(a.data, b.data);
+    if (pr.intervaloMin == null && pr.intervaloMax == null) return [];
+    if (!fora(d, pr.intervaloMin, pr.intervaloMax)) return [];
+    return [alerta(p, `${i}`, [a.id, b.id],
+      `A primeira ${nomeB} (${fmt(b.data)}) está a ${d} dias da primeira ${nomeA} (esperado ${faixa(pr.intervaloMin, pr.intervaloMax)})`)];
+  });
+};
+
+export const excecaoLimitada: Validador = (p, ctx) => {
+  const pr = p.parametros as unknown as ParamsExcecaoLimitada;
+  const situacao = new Set(pr.tiposSituacao);
+  const apos = ocorrencias(ctx, p.tipo_alvo_id, ctx.ano).filter((r) => {
+    const antes = somarDias(r.data, -1);
+    return ctx.registros.some((x) => x.data === antes && conta(x) && situacao.has(x.tipo_id));
+  });
+  if (apos.length <= pr.maximoPorAno) return [];
+  const nomes = pr.tiposSituacao.map((t) => nomeTipo(ctx, t)).join(' ou ');
+  return [alerta(p, 'ano', apos.map((r) => r.id),
+    `${nomeTipo(ctx, p.tipo_alvo_id)} logo após ${nomes}: ${apos.length} vezes no ano (máximo ${pr.maximoPorAno}): ${apos.map((r) => fmt(r.data)).join(', ')}`)];
+};
