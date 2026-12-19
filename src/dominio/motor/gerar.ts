@@ -47,8 +47,12 @@ class Gerador {
   private ativas: Premissa[];
   private inicio: DataISO;
   private fim: DataISO;
+  private ctx: ContextoAno;
+  private chaves: Set<string>;
 
-  constructor(private ctx: ContextoAno, private chaves: Set<string>) {
+  constructor(ctx: ContextoAno, chaves: Set<string>) {
+    this.ctx = ctx;
+    this.chaves = chaves;
     this.registros = [...ctx.registros];
     this.ativas = ctx.premissas.filter((p) => p.ativa).sort((a, b) => a.ordem - b.ordem);
     this.inicio = paraISO(ctx.ano, 1, 1);
