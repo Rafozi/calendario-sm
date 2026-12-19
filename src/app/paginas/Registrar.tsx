@@ -1,11 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { listarTipos } from '../../dados/cadastros';
 import {
   ConflitoEdicao, atualizarRegistro, buscarRegistro, criarRegistro, excluirRegistro, type DadosRegistro,
 } from '../../dados/registros';
-import { hojeBrasil } from '../../dominio/datas';
+import { deISO, hojeBrasil } from '../../dominio/datas';
+import { alertasDaMudanca } from '../../dominio/motor/validar';
 import type { TipoRegistro } from '../../dominio/tipos';
+import PainelAlertas from '../componentes/PainelAlertas';
+import { useContextoAnos } from '../useContextoAnos';
 
 const VAZIO = (data: string): DadosRegistro => ({ tipo_id: '', data, hora: null, titulo: '', descricao: null, status: 'confirmado' });
 
@@ -29,17 +32,39 @@ function Formulario() {
   const [erro, setErro] = useState('');
   const [conflito, setConflito] = useState(false);
   const [salvando, setSalvando] = useState(false);
+  // data com que o registro foi aberto: se a edição mudar o ano, o ano antigo também é validado
+  const [dataOriginal, setDataOriginal] = useState<string | null>(null);
 
   useEffect(() => {
     listarTipos().then(setTipos).catch(() => setErro('Não foi possível carregar os tipos.'));
     if (id) buscarRegistro(id).then((r) => {
       setD({ tipo_id: r.tipo_id, data: r.data, hora: r.hora, titulo: r.titulo, descricao: r.descricao, status: r.status });
       setVersao(r.atualizado_em);
+      setDataOriginal(r.data);
     }).catch(() => setErro('Registro não encontrado.'));
   }, [id]);
 
   const tipo = tipos.find((t) => t.id === d.tipo_id);
   const mudar = (p: Partial<DadosRegistro>) => setD((x) => ({ ...x, ...p }));
+
+  const dataValida = /^\d{4}-\d{2}-\d{2}$/.test(d.data);
+  // array estável: useContextoAnos só recarrega quando o intervalo de anos muda
+  const anos = useMemo(() => {
+    if (!dataValida) return [];
+    const a = [deISO(d.data).ano];
+    if (dataOriginal) a.push(deISO(dataOriginal).ano);
+    return [...new Set(a)];
+  }, [d.data, dataOriginal, dataValida]);
+  const contexto = useContextoAnos(anos);
+  const comparacao = useMemo(() => {
+    if (!d.tipo_id || !dataValida || contexto.carregando || contexto.erro) return null;
+    return alertasDaMudanca(
+      { premissas: contexto.premissas, tipos: contexto.tipos, registros: contexto.registros },
+      { id: id ?? null, tipo_id: d.tipo_id, data: d.data, hora: d.hora, status: tipo?.categoria === 'informacao' ? null : (d.status ?? 'confirmado') },
+      anos,
+    );
+  }, [d.tipo_id, d.data, d.hora, d.status, tipo, id, anos, dataValida,
+    contexto.carregando, contexto.erro, contexto.premissas, contexto.tipos, contexto.registros]);
 
   async function salvar(sobrescrever = false) {
     setSalvando(true); setErro(''); setConflito(false);
@@ -94,6 +119,9 @@ function Formulario() {
             <button type="button" className="secundario" onClick={() => location.reload()}>Recarregar</button>
             <button type="button" onClick={() => salvar(true)}>Sobrescrever</button>
           </div>
+        )}
+        {d.tipo_id && (
+          <PainelAlertas comparacao={comparacao} carregando={dataValida && contexto.carregando} erro={contexto.erro} />
         )}
         <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
         {id && <button type="button" className="secundario" onClick={excluir}>Excluir</button>}
