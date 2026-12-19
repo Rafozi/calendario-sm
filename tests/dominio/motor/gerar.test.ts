@@ -60,7 +60,7 @@ describe('gerar 2027 do zero com as premissas iniciais', () => {
     }
   });
 
-  test('primeiras do ano na ordem Quadrimestre → Direção → Caráter Instrutivo', () => {
+  test('primeiras do ano na ordem Quadro de Mestres → Direção → Caráter Instrutivo', () => {
     const [q] = doTipo(T.quad); const [d] = doTipo(T.direcao); const [c] = doTipo(T.ci);
     expect(q < d && d < c).toBe(true);
     expect(d <= '2027-02-28').toBe(true);

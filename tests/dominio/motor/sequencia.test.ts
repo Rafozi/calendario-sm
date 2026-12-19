@@ -26,7 +26,7 @@ describe('intervalo', () => {
   test('só mínimo', () => {
     const so = premissa('intervalo', T.quad, { minimo: 45 });
     expect(intervalo(so, ctx([reg(T.quad, '2027-01-07'), reg(T.quad, '2027-02-04')]))[0].mensagem)
-      .toBe('Sessão do Quadrimestre: 07/01 e 04/02 estão a 28 dias (esperado pelo menos 45)');
+      .toBe('Sessão do Quadro de Mestres: 07/01 e 04/02 estão a 28 dias (esperado pelo menos 45)');
   });
 });
 
@@ -43,7 +43,7 @@ describe('janela_primeira', () => {
 });
 
 describe('ordem_primeiras', () => {
-  test('Quadrimestre → Direção → Caráter Instrutivo', () => {
+  test('Quadro de Mestres → Direção → Caráter Instrutivo', () => {
     const p = premissa('ordem_primeiras', null, { sequencia: [T.quad, T.direcao, T.ci] });
     const q = reg(T.quad, '2027-01-07'); const d = reg(T.direcao, '2027-02-06'); const c = reg(T.ci, '2027-01-29');
     const a = ordemPrimeiras(p, ctx([q, d, c]));

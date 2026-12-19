@@ -12,7 +12,7 @@ export const tipos: TipoRegistro[] = [
   ev(T.escala, 'Sessão de Escala'), ev(T.transmissao, 'Transmissão da Assistência'),
   ev(T.anual, 'Sessão de Escala Anual'), ev(T.casal, 'Sessão de Casal'),
   ev(T.instrutiva, 'Sessão Instrutiva'), ev(T.ci, 'Sessão de Caráter Instrutivo'),
-  ev(T.direcao, 'Sessão da Direção'), ev(T.quad, 'Sessão do Quadrimestre'),
+  ev(T.direcao, 'Sessão da Direção'), ev(T.quad, 'Sessão do Quadro de Mestres'),
   ev(T.extra, 'Sessão Extra (irmandade)'), ev(T.casamento, 'Casamento', false),
   { id: T.lua, codigo: 'lua', nome: 'Fase da Lua', categoria: 'informacao', cor: '#000000', e_sessao: false },
 ];

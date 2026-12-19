@@ -36,7 +36,7 @@ Todo item do calendário é um **registro**, de uma de duas categorias:
 
 Cadastráveis pela tela, cada um com nome, categoria (evento ou informação), cor e, para eventos, a marcação **"é sessão"**.
 
-- **"é sessão" ligado:** Escala, Transmissão da Assistência, Escala Anual, Casal, Instrutiva, Caráter Instrutivo, Direção, Quadrimestre, Extra irmandade.
+- **"é sessão" ligado:** Escala, Transmissão da Assistência, Escala Anual, Casal, Instrutiva, Caráter Instrutivo, Direção, Quadro de Mestres, Extra irmandade.
 - **"é sessão" desligado:** Casamento, Regional e outros eventos que não são sessão.
 
 ### 2.3 Dia, sábado e fim de semana "livre"
@@ -165,7 +165,7 @@ Toda premissa tem **força** (`obrigatoria` → alerta 🔴; `preferencia` → a
    - aniversários da tabela `aniversarios`.
 2. **Fixos:** `recorrencia_mensal` e `data_fixa_anual`.
 3. **Derivados:** `proximidade_alvo` converte ou cria a Transmissão; `frequencia_minima` com exceção cria as Extras irmandade.
-4. **Flexíveis, em sequência, respeitando `ordem_primeiras`:** Quadrimestre → Direção → Caráter Instrutivo → Instrutivas e as demais ocorrências. Para cada ocorrência:
+4. **Flexíveis, em sequência, respeitando `ordem_primeiras`:** Quadro de Mestres → Direção → Caráter Instrutivo → Instrutivas e as demais ocorrências. Para cada ocorrência:
    - gera as datas candidatas da janela;
    - descarta as que ferem premissas **obrigatórias**;
    - dá nota às restantes pelas **preferências**;
@@ -197,8 +197,8 @@ Entram pré-cadastradas na fase 2; força e parâmetros são ajustáveis depois.
 8. **Instrutiva, intervalo:** 60–80 dias entre uma e outra (*obrigatória*), ideal 60–75 (*preferência*).
 9. **Instrutiva, dia:** domingo (*obrigatória*), com sábado livre (*preferência*). Depois de uma Escala, no máximo 1 vez por ano (*preferência*).
 10. **Direção:** primeira entre janeiro e fevereiro, de preferência no começo de fevereiro. Depois, a cada ~3 meses, de preferência em sábado livre.
-11. **Quadrimestre:** quinta-feira, primeira em janeiro ou no começo de fevereiro, depois ~1 a cada 2 meses. Pode cair logo após a Transmissão.
-12. **Ordem das primeiras do ano:** Quadrimestre → Direção → Caráter Instrutivo. *Obrigatória*, só para as primeiras.
+11. **Quadro de Mestres:** quinta-feira, primeira em janeiro ou no começo de fevereiro, depois ~1 a cada 2 meses. Pode cair logo após a Transmissão.
+12. **Ordem das primeiras do ano:** Quadro de Mestres → Direção → Caráter Instrutivo. *Obrigatória*, só para as primeiras.
 13. **Fim de semana livre:** ≥ 1 sábado e domingo livres por mês. *Obrigatória.*
 
 ## 7. Importação do calendário regional
