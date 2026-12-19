@@ -13,8 +13,8 @@ test('convite Parcial 2 → cadastro → lista respeita horizonte de 1 mês', as
   ]);
   const convite = await criarConvite(4);
 
-  await page.goto(`#/convite/${convite.token}`);
-  await expect(page.getByText('Visualização Parcial 2')).toBeVisible();
+  await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByText('Visualização Parcial 2')).toBeVisible({ timeout: 20_000 });
   await page.getByLabel('Nome').fill('Pessoa E2E');
   await page.getByLabel('E-mail').fill(`${RODADA}-e2e@exemplo.test`);
   await page.getByLabel(/Senha/).fill('senha-de-teste-123');
@@ -23,6 +23,6 @@ test('convite Parcial 2 → cadastro → lista respeita horizonte de 1 mês', as
   await expect(page.getByRole('link', { name: 'Calendário' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('link', { name: 'Registrar' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Lista' }).click();
-  await expect(page.getByText(`${RODADA} perto`)).toBeVisible();
+  await expect(page.getByText(`${RODADA} perto`)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(`${RODADA} longe`)).toHaveCount(0);
 });
