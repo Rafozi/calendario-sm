@@ -1,4 +1,6 @@
+import type { RascunhoPremissa } from '../dominio/motor/formulario';
 import type { Premissa } from '../dominio/motor/tipos';
+import { paraLinhaPremissa } from './linhaPremissa';
 import { supabase } from './supabase';
 
 export async function listarPremissas(): Promise<Premissa[]> {
@@ -9,5 +11,21 @@ export async function listarPremissas(): Promise<Premissa[]> {
 
 export async function definirAtiva(id: string, ativa: boolean): Promise<void> {
   const { error } = await supabase.from('premissas').update({ ativa }).eq('id', id);
+  if (error) throw error;
+}
+
+export async function criarPremissa(r: RascunhoPremissa, ordem: number): Promise<Premissa> {
+  const { data, error } = await supabase.from('premissas').insert(paraLinhaPremissa(r, ordem)).select('*').single();
+  if (error) throw error;
+  return data as Premissa;
+}
+
+export async function atualizarPremissa(id: string, r: RascunhoPremissa, ordem: number): Promise<void> {
+  const { error } = await supabase.from('premissas').update(paraLinhaPremissa(r, ordem)).eq('id', id);
+  if (error) throw error;
+}
+
+export async function excluirPremissa(id: string): Promise<void> {
+  const { error } = await supabase.from('premissas').delete().eq('id', id);
   if (error) throw error;
 }
