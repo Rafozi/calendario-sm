@@ -2,7 +2,7 @@
 
 ## Projetos
 - `calendario-mr-dev`: testes de integração e e2e.
-- `calendario-mr`: produção.
+- `calendario-sm` (ref `vmotwiiitpjczgnrtmve`, São Paulo): produção.
 - Nos dois: Authentication → Providers → Email → **Confirm email desligado**.
 - Authentication → URL Configuration:
   - Site URL: `https://<usuario>.github.io/calendario-mr/`
