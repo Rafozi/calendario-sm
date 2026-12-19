@@ -4,7 +4,9 @@ const url = process.env.SUPABASE_URL!;
 const anon = process.env.SUPABASE_ANON_KEY!;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
-export const RODADA = `t${Date.now()}`;
+// único por processo: os workers do Playwright começam no mesmo milissegundo
+export const RODADA = `t${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+const convitesCriados: string[] = [];
 const opts = { auth: { persistSession: false, autoRefreshToken: false } };
 export const admin: SupabaseClient = createClient(url, service, opts);
 export const novoCliente = (): SupabaseClient => createClient(url, anon, opts);
@@ -12,6 +14,7 @@ export const novoCliente = (): SupabaseClient => createClient(url, anon, opts);
 export async function criarConvite(nivel_id: number, extra: Record<string, unknown> = {}) {
   const { data, error } = await admin.from('convites').insert({ nivel_id, ...extra }).select().single();
   if (error) throw error;
+  convitesCriados.push(data.id);
   return data as { id: string; token: string; max_usos: number | null; expira_em: string };
 }
 
@@ -33,5 +36,5 @@ export async function limpar() {
     await admin.auth.admin.deleteUser(u.id);
   }
   await admin.from('registros').delete().like('titulo', `${RODADA}%`);
-  await admin.from('convites').delete().eq('usos', 0).is('criado_por', null);
+  if (convitesCriados.length) await admin.from('convites').delete().in('id', convitesCriados).eq('usos', 0);
 }
