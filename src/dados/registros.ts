@@ -1,7 +1,7 @@
 import type { DataISO, InformacaoCalculada, Registro, Status, TipoRegistro } from '../dominio/tipos';
 import { supabase } from './supabase';
 
-const COLUNAS = 'id, tipo_id, data, hora, titulo, descricao, status, origem, chave_geracao, atualizado_em';
+export const COLUNAS = 'id, tipo_id, data, hora, titulo, descricao, status, origem, chave_geracao, atualizado_em';
 
 export type DadosRegistro = {
   tipo_id: string; data: DataISO; hora: string | null;
@@ -11,7 +11,7 @@ export class ConflitoEdicao extends Error {
   constructor() { super('Este registro foi alterado por outra pessoa.'); }
 }
 
-const normalizar = (r: Registro): Registro => ({ ...r, hora: r.hora ? r.hora.slice(0, 5) : null });
+export const normalizar = (r: Registro): Registro => ({ ...r, hora: r.hora ? r.hora.slice(0, 5) : null });
 
 export async function listarRegistros(de: DataISO, ate: DataISO): Promise<Registro[]> {
   // informações têm status nulo; `neq` sozinho as excluiria
