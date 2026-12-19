@@ -44,3 +44,8 @@ button.secundario { background: #fff; color: #111827; border: 1px solid #d1d5db;
 .premissa.inativa { opacity: .5; }
 .forca { font-size: .7rem; padding: 0 .4rem; border-radius: 999px; white-space: nowrap; }
 .forca.obrigatoria { background: #fee2e2; color: #991b1b; } .forca.preferencia { background: #fef3c7; color: #92400e; }
+.pendente-linha { display: grid; grid-template-columns: auto 1fr; gap: .2rem .6rem; padding: .5rem 0; border-bottom: 1px solid #e5e7eb; }
+.pendente-linha .motivo { grid-column: 2; color: #6b7280; font-size: .8rem; }
+.pendente-linha .acoes { grid-column: 2; display: flex; gap: .4rem; flex-wrap: wrap; }
+.bolinha { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .3rem; vertical-align: middle; }
+.barra-selecao { position: sticky; top: 0; background: #fff; padding: .5rem 0; display: flex; gap: .5rem; z-index: 1; }

@@ -7,7 +7,7 @@ export default function Navegacao() {
     { para: '/', rotulo: 'Calendário' },
     { para: '/lista', rotulo: 'Lista' },
     ...(editor ? [
-      { para: '/registrar/novo', rotulo: 'Registrar' },
+      { para: '/registrar', rotulo: 'Registrar' },
       { para: '/premissas', rotulo: 'Premissas' },
       { para: '/mais', rotulo: 'Mais' },
     ] : []),
