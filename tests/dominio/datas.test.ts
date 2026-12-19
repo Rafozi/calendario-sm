@@ -39,3 +39,10 @@ describe('datas', () => {
     expect(formatarDataCurta('2027-01-14')).toBe('qui, 14/01');
   });
 });
+
+import { anoDePlanejamento } from '../../src/dominio/datas';
+test('anoDePlanejamento: até setembro o ano atual; de outubro em diante o seguinte', () => {
+  expect(anoDePlanejamento('2026-09-30')).toBe(2026);
+  expect(anoDePlanejamento('2026-10-01')).toBe(2027);
+  expect(anoDePlanejamento('2026-12-19')).toBe(2027);
+});

@@ -23,7 +23,7 @@ export default function CampoPremissa({ campo, valor, tipos, aoMudar }: Props) {
   const legenda = `${campo.rotulo}${campo.opcional ? ' (opcional)' : ''}`;
   return (
     <fieldset className="campo-premissa">
-      <legend>{legenda}</legend>
+      {campo.tipo !== 'booleano' && <legend>{legenda}</legend>}
       {campo.ajuda && <small>{campo.ajuda}</small>}
       <Controle campo={campo} valor={valor} tipos={tipos.filter((t) => t.categoria !== 'informacao')} aoMudar={aoMudar} />
     </fieldset>

@@ -5,7 +5,7 @@ import { gravarSugestoes, listarChavesGeracao } from '../../dados/geracao';
 import { definirAtiva } from '../../dados/premissas';
 import { gravarInformacoes } from '../../dados/registros';
 import { informacoesDoAno } from '../../dominio/calculadoras/informacoesDoAno';
-import { deISO, hojeBrasil } from '../../dominio/datas';
+import { anoDePlanejamento } from '../../dominio/datas';
 import { gerar } from '../../dominio/motor/gerar';
 import { MODELO_INFO } from '../../dominio/motor/formulario';
 import type { Alerta, Premissa } from '../../dominio/motor/tipos';
@@ -15,7 +15,7 @@ import { useContextoAnos } from '../useContextoAnos';
 
 export default function Premissas() {
   const navegar = useNavigate();
-  const [ano, setAno] = useState(() => deISO(hojeBrasil()).ano);
+  const [ano, setAno] = useState(() => anoDePlanejamento());
   const anos = useMemo(() => [ano], [ano]);
   const { premissas, tipos, registros, carregando, erro, recarregar } = useContextoAnos(anos);
   const [erroSalvar, setErroSalvar] = useState('');

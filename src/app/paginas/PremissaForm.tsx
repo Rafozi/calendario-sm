@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { atualizarPremissa, criarPremissa, excluirPremissa } from '../../dados/premissas';
-import { deISO, hojeBrasil } from '../../dominio/datas';
+import { anoDePlanejamento } from '../../dominio/datas';
 import {
   MODELO_INFO, exigeTipoAlvo, gravarCampo, lerCampo, proximaOrdem, rascunhoNovo, validarRascunho,
   type RascunhoPremissa,
@@ -20,7 +20,7 @@ export default function PremissaForm() {
 
 function Formulario({ id }: { id?: string }) {
   const navegar = useNavigate();
-  const [ano, setAno] = useState(() => deISO(hojeBrasil()).ano);
+  const [ano, setAno] = useState(() => anoDePlanejamento());
   const anos = useMemo(() => [ano], [ano]);
   const { premissas, tipos, registros, carregando, erro } = useContextoAnos(anos);
   const [r, setR] = useState<RascunhoPremissa | null>(null);

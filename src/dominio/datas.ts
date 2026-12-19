@@ -39,6 +39,12 @@ export function hojeBrasil(agora: Date = new Date()): DataISO {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(agora);
 }
 
+/** Ano que se costuma planejar: o atual até setembro; a partir de outubro, o seguinte. */
+export function anoDePlanejamento(hoje: DataISO = hojeBrasil()): number {
+  const { ano, mes } = deISO(hoje);
+  return mes >= 10 ? ano + 1 : ano;
+}
+
 export function gradeDoMes(ano: number, mes: number): DataISO[][] {
   const primeiro = paraISO(ano, mes, 1);
   const ultimo = paraISO(ano, mes, diasNoMes(ano, mes));
