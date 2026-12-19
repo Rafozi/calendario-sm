@@ -10,6 +10,7 @@ import NovaSenha from './paginas/NovaSenha';
 import Calendario from './paginas/Calendario';
 import Lista from './paginas/Lista';
 import Registrar from './paginas/Registrar';
+import Premissas from './paginas/Premissas';
 import Mais from './paginas/mais/Mais';
 import Usuarios from './paginas/mais/Usuarios';
 import Convites from './paginas/mais/Convites';
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="/lista" element={<RequerLogin><Lista /></RequerLogin>} />
           <Route path="/registrar/novo" element={ed(<Registrar />)} />
           <Route path="/registrar/:id" element={ed(<Registrar />)} />
+          <Route path="/premissas" element={ed(<Premissas />)} />
           <Route path="/mais" element={ed(<Mais />)} />
           <Route path="/mais/usuarios" element={ed(<Usuarios />)} />
           <Route path="/mais/convites" element={ed(<Convites />)} />
