@@ -55,3 +55,10 @@ button.secundario { background: #fff; color: #111827; border: 1px solid #d1d5db;
 .campo-premissa .opcoes { display: flex; flex-wrap: wrap; gap: .3rem .8rem; }
 .campo-premissa .opcoes label { display: inline-flex; align-items: center; gap: .25rem; font-weight: normal; }
 .campo-premissa .linha { display: flex; gap: .4rem; align-items: center; margin: .25rem 0; flex-wrap: wrap; }
+.premissa .descricao { flex: 1; }
+.premissa small { display: block; color: #6b7280; }
+.titulo-secao { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.modelos { display: grid; gap: .5rem; max-width: 520px; }
+.modelos .modelo { display: grid; gap: .2rem; text-align: left; }
+.modelos .modelo small { color: #6b7280; }
+label.marcar { display: flex; align-items: center; gap: .4rem; }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { listarAniversarios } from '../../dados/cadastros';
 import { gravarSugestoes, listarChavesGeracao } from '../../dados/geracao';
 import { definirAtiva } from '../../dados/premissas';
@@ -7,12 +7,14 @@ import { gravarInformacoes } from '../../dados/registros';
 import { informacoesDoAno } from '../../dominio/calculadoras/informacoesDoAno';
 import { deISO, hojeBrasil } from '../../dominio/datas';
 import { gerar } from '../../dominio/motor/gerar';
-import type { Alerta } from '../../dominio/motor/tipos';
+import { MODELO_INFO } from '../../dominio/motor/formulario';
+import type { Alerta, Premissa } from '../../dominio/motor/tipos';
 import { validar } from '../../dominio/motor/validar';
 import ListaAlertas from '../componentes/ListaAlertas';
 import { useContextoAnos } from '../useContextoAnos';
 
 export default function Premissas() {
+  const navegar = useNavigate();
   const [ano, setAno] = useState(() => deISO(hojeBrasil()).ano);
   const anos = useMemo(() => [ano], [ano]);
   const { premissas, tipos, registros, carregando, erro, recarregar } = useContextoAnos(anos);
@@ -26,6 +28,19 @@ export default function Premissas() {
   const grupos = premissas
     .map((p) => ({ p, lista: alertas.filter((a) => a.premissaId === p.id) }))
     .filter((g) => g.lista.length > 0);
+  const porTipo = useMemo(() => {
+    const mapa = new Map<string, Premissa[]>();
+    for (const p of premissas) {
+      const k = p.tipo_alvo_id ?? '';
+      mapa.set(k, [...(mapa.get(k) ?? []), p]);
+    }
+    const menor = (l: Premissa[]) => Math.min(...l.map((p) => p.ordem));
+    const comTipo = [...mapa.entries()].filter(([k]) => k !== '')
+      .map(([k, lista]) => ({ chave: k, nome: tipos.find((t) => t.id === k)?.nome ?? '(tipo removido)', lista }))
+      .sort((a, b) => menor(a.lista) - menor(b.lista));
+    const semTipo = mapa.get('');
+    return semTipo ? [...comTipo, { chave: '__varias__', nome: 'Várias sessões', lista: semTipo }] : comTipo;
+  }, [premissas, tipos]);
 
   async function alternar(id: string, ativa: boolean) {
     setErroSalvar('');
@@ -93,17 +108,26 @@ export default function Premissas() {
               <ListaAlertas alertas={lista} />
             </div>
           ))}
-          <h2 style={{ fontSize: '1.1rem' }}>Premissas cadastradas</h2>
+          <div className="titulo-secao">
+            <h2 style={{ fontSize: '1.1rem' }}>Premissas cadastradas</h2>
+            <button type="button" onClick={() => navegar('/premissas/nova')}>+ Nova premissa</button>
+          </div>
           {erroSalvar && <p className="erro">{erroSalvar}</p>}
-          {premissas.map((p) => (
-            <div key={p.id} className={`premissa${p.ativa ? '' : ' inativa'}`}>
-              <input type="checkbox" checked={p.ativa} aria-label={p.descricao}
-                onChange={(e) => alternar(p.id, e.target.checked)} />
-              <span className={`forca ${p.forca}`}>{p.forca === 'obrigatoria' ? 'Obrigatória' : 'Preferência'}</span>
-              <span>{p.descricao}</span>
+          {porTipo.map((g) => (
+            <div key={g.chave}>
+              <h3 style={{ fontSize: '.95rem', marginBottom: 0 }}>{g.nome}</h3>
+              {g.lista.map((p) => (
+                <div key={p.id} className={`premissa${p.ativa ? '' : ' inativa'}`}>
+                  <input type="checkbox" checked={p.ativa} aria-label={p.descricao}
+                    onChange={(e) => alternar(p.id, e.target.checked)} />
+                  <span className={`forca ${p.forca}`}>{p.forca === 'obrigatoria' ? 'Obrigatória' : 'Preferência'}</span>
+                  <span className="descricao">{p.descricao}<small>{MODELO_INFO[p.modelo].nome}</small></span>
+                  <button type="button" className="secundario" aria-label={`Editar ${p.descricao}`}
+                    onClick={() => navegar(`/premissas/${p.id}`)}>Editar</button>
+                </div>
+              ))}
             </div>
           ))}
-          <p style={{ color: '#6b7280' }}>Criar e editar premissas chega numa próxima versão.</p>
         </>
       )}
     </section>

@@ -1,0 +1,181 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { atualizarPremissa, criarPremissa, excluirPremissa } from '../../dados/premissas';
+import { deISO, hojeBrasil } from '../../dominio/datas';
+import {
+  MODELO_INFO, exigeTipoAlvo, gravarCampo, lerCampo, proximaOrdem, rascunhoNovo, validarRascunho,
+  type RascunhoPremissa,
+} from '../../dominio/motor/formulario';
+import { MODELOS, type Forca } from '../../dominio/motor/tipos';
+import { validar } from '../../dominio/motor/validar';
+import CampoPremissa from '../componentes/CampoPremissa';
+import ListaAlertas from '../componentes/ListaAlertas';
+import { useContextoAnos } from '../useContextoAnos';
+
+// A chave força um formulário novo ao ir de /premissas/:id para /premissas/nova.
+export default function PremissaForm() {
+  const { id } = useParams();
+  return <Formulario key={id ?? 'nova'} id={id} />;
+}
+
+function Formulario({ id }: { id?: string }) {
+  const navegar = useNavigate();
+  const [ano, setAno] = useState(() => deISO(hojeBrasil()).ano);
+  const anos = useMemo(() => [ano], [ano]);
+  const { premissas, tipos, registros, carregando, erro } = useContextoAnos(anos);
+  const [r, setR] = useState<RascunhoPremissa | null>(null);
+  const [tentou, setTentou] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [erroSalvar, setErroSalvar] = useState('');
+  const [carregouUmaVez, setCarregouUmaVez] = useState(false);
+
+  const original = id ? premissas.find((p) => p.id === id) : undefined;
+
+  // Em edição, o rascunho começa uma vez a partir da premissa carregada (não volta a cada recarga).
+  useEffect(() => {
+    if (!carregando) setCarregouUmaVez(true);
+    if (id && !r && original) {
+      const { id: _id, ordem: _ordem, ...resto } = original;
+      setR(resto);
+    }
+  }, [id, r, original, carregando]);
+
+  const idsTipos = useMemo(() => tipos.map((t) => t.id), [tipos]);
+  const erros = useMemo(() => (r ? validarRascunho(r, idsTipos) : []), [r, idsTipos]);
+
+  const previa = useMemo(() => {
+    if (!r || erros.length > 0) return null;
+    return validar({ ano, premissas: [{ ...r, id: '__previa__', ordem: 0, ativa: true }], tipos, registros });
+  }, [r, erros, ano, tipos, registros]);
+
+  function mudar(p: Partial<RascunhoPremissa>) {
+    setR((x) => {
+      if (!x) return x;
+      const novo = { ...x, ...p };
+      if (!exigeTipoAlvo(novo.modelo, novo.parametros)) novo.tipo_alvo_id = null;
+      return novo;
+    });
+  }
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    if (!r) return;
+    setTentou(true);
+    if (erros.length > 0) return;
+    setSalvando(true); setErroSalvar('');
+    try {
+      if (id && original) await atualizarPremissa(id, r, original.ordem);
+      else await criarPremissa(r, proximaOrdem(premissas));
+      navegar('/premissas');
+    } catch {
+      setErroSalvar('Não foi possível salvar. Tente de novo.');
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function excluir() {
+    if (!id || !confirm('Excluir esta premissa? Os registros que ela já gerou continuam no calendário.')) return;
+    setErroSalvar('');
+    try { await excluirPremissa(id); navegar('/premissas'); } catch { setErroSalvar('Não foi possível excluir. Tente de novo.'); }
+  }
+
+  const titulo = <h1 style={{ fontSize: '1.3rem' }}>{id ? 'Editar premissa' : 'Nova premissa'}</h1>;
+
+  if (erro) return <section>{titulo}<p className="erro">{erro}</p><Link to="/premissas">Voltar</Link></section>;
+  if (id && !r) {
+    if (carregando || !carregouUmaVez) return <section>{titulo}<p className="carregando">Carregando…</p></section>;
+    return <section>{titulo}<p>Premissa não encontrada.</p><Link to="/premissas">Voltar</Link></section>;
+  }
+
+  if (!r) {
+    return (
+      <section>
+        {titulo}
+        <p>Escolha o modelo da premissa:</p>
+        <div className="modelos">
+          {MODELOS.map((m) => (
+            <button type="button" key={m} className="secundario modelo" onClick={() => setR(rascunhoNovo(m))}>
+              <strong>{MODELO_INFO[m].nome}</strong>
+              <small>{MODELO_INFO[m].ajuda}</small>
+            </button>
+          ))}
+        </div>
+        <p><Link to="/premissas">Cancelar</Link></p>
+      </section>
+    );
+  }
+
+  const info = MODELO_INFO[r.modelo];
+  const tiposAlvo = tipos.filter((t) => t.categoria !== 'informacao');
+  const soReserva = r.modelo === 'recorrencia_mensal' && r.parametros.apenasReservar === true;
+
+  return (
+    <section>
+      {titulo}
+      <p><strong>{info.nome}</strong><br /><small style={{ color: '#6b7280' }}>{info.ajuda}</small></p>
+      <form onSubmit={salvar}>
+        <label>Descrição
+          <textarea aria-label="Descrição" rows={2} value={r.descricao} onChange={(e) => mudar({ descricao: e.target.value })} />
+        </label>
+        {exigeTipoAlvo(r.modelo, r.parametros) && (
+          <label>Tipo de registro
+            <select aria-label="Tipo de registro" value={r.tipo_alvo_id ?? ''}
+              onChange={(e) => mudar({ tipo_alvo_id: e.target.value || null })}>
+              <option value="">—</option>
+              {tiposAlvo.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+            </select>
+          </label>
+        )}
+        <fieldset className="campo-premissa">
+          <legend>Força</legend>
+          <div className="opcoes">
+            {(['obrigatoria', 'preferencia'] as Forca[]).map((f) => (
+              <label key={f}>
+                <input type="radio" name="forca" value={f} checked={r.forca === f} onChange={() => mudar({ forca: f })} />
+                {f === 'obrigatoria' ? '🔴 Obrigatória' : '🟡 Preferência'}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <label className="marcar">
+          <input type="checkbox" checked={r.ativa} onChange={(e) => mudar({ ativa: e.target.checked })} />
+          Ativa
+        </label>
+        {info.campos.map((c) => (
+          <CampoPremissa key={c.chave} campo={c} valor={lerCampo(r.parametros, c.chave)} tipos={tipos}
+            aoMudar={(v) => mudar({ parametros: gravarCampo(r.parametros, c.chave, v) })} />
+        ))}
+
+        <div className="painel-alertas">
+          <h2>Prévia em {ano}</h2>
+          <p>
+            <button type="button" className="secundario" onClick={() => setAno((a) => a - 1)} aria-label="Ano anterior">◀</button>
+            {' '}<strong>Ano {ano}</strong>{' '}
+            <button type="button" className="secundario" onClick={() => setAno((a) => a + 1)} aria-label="Próximo ano">▶</button>
+          </p>
+          {carregando ? <p className="carregando">Carregando…</p> : !previa ? <p>Complete o formulário para ver a prévia.</p> : (
+            <>
+              <p>
+                {previa.length === 0
+                  ? `Esta premissa não geraria alertas em ${ano}.`
+                  : `Esta premissa geraria ${previa.length} alerta(s) em ${ano}.`}
+              </p>
+              <ListaAlertas alertas={previa.slice(0, 10)} />
+              {previa.length > 10 && <p>… e mais {previa.length - 10}.</p>}
+            </>
+          )}
+          {soReserva && <p>Esta premissa só reserva datas ao gerar o ano.</p>}
+        </div>
+
+        {tentou && erros.length > 0 && (
+          <ul className="erro">{erros.map((e) => <li key={e}>{e}</li>)}</ul>
+        )}
+        {erroSalvar && <p className="erro">{erroSalvar}</p>}
+        <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+        <button type="button" className="secundario" onClick={() => navegar('/premissas')}>Cancelar</button>
+        {id && <button type="button" className="secundario" onClick={excluir}>Excluir</button>}
+      </form>
+    </section>
+  );
+}

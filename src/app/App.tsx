@@ -12,6 +12,7 @@ import Lista from './paginas/Lista';
 import Registrar from './paginas/Registrar';
 import Pendentes from './paginas/Pendentes';
 import Premissas from './paginas/Premissas';
+import PremissaForm from './paginas/PremissaForm';
 import Mais from './paginas/mais/Mais';
 import Usuarios from './paginas/mais/Usuarios';
 import Convites from './paginas/mais/Convites';
@@ -58,6 +59,8 @@ export default function App() {
           <Route path="/registrar/novo" element={ed(<Registrar />)} />
           <Route path="/registrar/:id" element={ed(<Registrar />)} />
           <Route path="/premissas" element={ed(<Premissas />)} />
+          <Route path="/premissas/nova" element={ed(<PremissaForm />)} />
+          <Route path="/premissas/:id" element={ed(<PremissaForm />)} />
           <Route path="/mais" element={ed(<Mais />)} />
           <Route path="/mais/usuarios" element={ed(<Usuarios />)} />
           <Route path="/mais/convites" element={ed(<Convites />)} />
