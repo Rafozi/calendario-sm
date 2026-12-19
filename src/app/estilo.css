@@ -31,3 +31,16 @@ button.secundario { background: #fff; color: #111827; border: 1px solid #d1d5db;
   .navegacao { position: static; justify-content: center; gap: 1.5rem; border: none; border-bottom: 1px solid #e5e7eb; }
   main { padding-bottom: 2rem; }
 }
+
+.alertas { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .35rem; }
+.alerta { padding: .45rem .6rem; border-radius: 8px; background: #fff; border-left: 4px solid; font-size: .9rem; }
+.alerta.obrigatoria { border-color: #dc2626; } .alerta.preferencia { border-color: #f59e0b; }
+.alerta.resolvido { border-color: #16a34a; } .alerta.resolvido .mensagem { text-decoration: line-through; color: #6b7280; }
+.alerta .correcao { display: block; color: #4b5563; margin-top: .15rem; }
+.alerta .abrir { margin-left: .5rem; font-size: .8rem; }
+.painel-alertas { background: #f3f4f6; border-radius: 10px; padding: .6rem .8rem; margin: .8rem 0; }
+.painel-alertas h2 { font-size: 1rem; margin: 0 0 .3rem; }
+.premissa { display: flex; gap: .6rem; align-items: flex-start; padding: .45rem 0; border-bottom: 1px solid #e5e7eb; }
+.premissa.inativa { opacity: .5; }
+.forca { font-size: .7rem; padding: 0 .4rem; border-radius: 999px; white-space: nowrap; }
+.forca.obrigatoria { background: #fee2e2; color: #991b1b; } .forca.preferencia { background: #fef3c7; color: #92400e; }
