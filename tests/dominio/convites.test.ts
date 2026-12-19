@@ -16,8 +16,8 @@ test('statusConvite', () => {
 });
 
 test('linkConvite usa hash route', () => {
-  expect(linkConvite('abc', 'https://fulano.github.io', '/calendario-mr/'))
-    .toBe('https://fulano.github.io/calendario-mr/#/convite/abc');
+  expect(linkConvite('abc', 'https://fulano.github.io', '/calendario-sm/'))
+    .toBe('https://fulano.github.io/calendario-sm/#/convite/abc');
 });
 
 test('mensagem e url do WhatsApp', () => {

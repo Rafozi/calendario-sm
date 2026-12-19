@@ -5,8 +5,8 @@
 - `calendario-sm` (ref `vmotwiiitpjczgnrtmve`, São Paulo): produção.
 - Nos dois: Authentication → Providers → Email → **Confirm email desligado**.
 - Authentication → URL Configuration:
-  - Site URL: `https://<usuario>.github.io/calendario-mr/`
-  - Redirect URLs: `https://<usuario>.github.io/calendario-mr/**` e `http://localhost:5173/calendario-mr/**` (o `**` permite o `?recuperar=1`)
+  - Site URL: `https://<usuario>.github.io/calendario-sm/`
+  - Redirect URLs: `https://<usuario>.github.io/calendario-sm/**` e `http://localhost:5173/calendario-sm/**` (o `**` permite o `?recuperar=1`)
 
 ## Antes da primeira aplicação
 As migrações em `supabase/migrations/` foram escritas à mão, sem a CLI. Na primeira vez:
@@ -29,17 +29,17 @@ No SQL Editor do projeto:
 insert into convites (nivel_id, expira_em, max_usos)
 values (1, now() + interval '24 hours', 1) returning token;
 ```
-Abrir `https://<usuario>.github.io/calendario-mr/#/convite/<token>` e se cadastrar.
+Abrir `https://<usuario>.github.io/calendario-sm/#/convite/<token>` e se cadastrar.
 
 ## Deploy
 O workflow `.github/workflows/deploy.yml` roda testes, build e publica no GitHub Pages a cada push em `main` (ou manualmente via `workflow_dispatch`). O build usa os segredos `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` do projeto de **produção**.
 
 ### Criar repositório, segredos e Pages (uma vez; publica o código, repositório público)
 ```bash
-gh repo create calendario-mr --public --source . --push
+gh repo create calendario-sm --public --source . --push
 gh secret set VITE_SUPABASE_URL --body "https://<ref-prod>.supabase.co"
 gh secret set VITE_SUPABASE_ANON_KEY --body "<anon-prod>"
-gh api -X POST repos/{owner}/calendario-mr/pages -f build_type=workflow
+gh api -X POST repos/{owner}/calendario-sm/pages -f build_type=workflow
 ```
 
 ### Produção do Supabase (checklist)
@@ -50,5 +50,5 @@ gh api -X POST repos/{owner}/calendario-mr/pages -f build_type=workflow
 
 ### Verificar
 - `gh run watch` → os jobs `build` e `deploy` passam;
-- abrir `https://<usuario>.github.io/calendario-mr/` → tela Entrar;
+- abrir `https://<usuario>.github.io/calendario-sm/` → tela Entrar;
 - fazer o bootstrap do editor e entrar.
