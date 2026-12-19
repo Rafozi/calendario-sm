@@ -14,7 +14,7 @@ button { background: #111827; color: #fff; border: none; cursor: pointer; }
 button.secundario { background: #fff; color: #111827; border: 1px solid #d1d5db; }
 .erro { color: #b91c1c; } .aviso { background: #fef3c7; padding: .6rem .8rem; border-radius: 8px; }
 .carregando { padding: 2rem; text-align: center; color: #6b7280; }
-.pendente { border: 2px dashed currentColor !important; }
+.pendente { border-style: dashed !important; } /* mantém a cor do tipo ou regional */
 .selo { font-size: .7rem; padding: 0 .35rem; border-radius: 999px; background: #fef3c7; color: #92400e; margin-left: .3rem; }
 .grade { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .dia { min-height: 92px; background: #fff; padding: .25rem; border-radius: 6px; cursor: pointer; overflow: hidden; }
