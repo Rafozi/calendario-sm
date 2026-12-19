@@ -1,1 +1,31 @@
-export default function Informacoes() { return <h1>Informacoes</h1>; }
+import { useState } from 'react';
+import { listarAniversarios, listarTipos } from '../../../dados/cadastros';
+import { gravarInformacoes } from '../../../dados/registros';
+import { informacoesDoAno } from '../../../dominio/calculadoras/informacoesDoAno';
+import { deISO, hojeBrasil } from '../../../dominio/datas';
+
+export default function Informacoes() {
+  const [ano, setAno] = useState(deISO(hojeBrasil()).ano + 1);
+  const [resultado, setResultado] = useState('');
+  const [gerando, setGerando] = useState(false);
+  async function gerar() {
+    setGerando(true); setResultado('');
+    try {
+      const [tipos, anivs] = await Promise.all([listarTipos(), listarAniversarios()]);
+      const infos = informacoesDoAno(ano, anivs);
+      const novas = await gravarInformacoes(infos, tipos);
+      setResultado(`${novas} informações adicionadas (${infos.length - novas} já existiam).`);
+    } catch (e) {
+      setResultado(`Erro: ${(e as Error).message}`);
+    } finally { setGerando(false); }
+  }
+  return (
+    <section>
+      <h1 style={{ fontSize: '1.3rem' }}>Gerar informações do ano</h1>
+      <p>Cria fases da lua, feriados nacionais, datas comemorativas e aniversários. Pode rodar de novo: nada é duplicado.</p>
+      <label>Ano<input type="number" min={2024} max={2100} value={ano} onChange={(e) => setAno(Number(e.target.value))} /></label>
+      <button onClick={gerar} disabled={gerando}>{gerando ? 'Gerando…' : `Gerar informações de ${ano}`}</button>
+      {resultado && <p>{resultado}</p>}
+    </section>
+  );
+}
