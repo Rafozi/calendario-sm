@@ -7,6 +7,7 @@ import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta 
 import type { Registro, TipoRegistro } from '../../dominio/tipos';
 import { corDoRegistro } from '../../dominio/visual';
 import { plural } from '../../dominio/plural';
+import { motivoSemTitulo } from '../../dominio/pendentes';
 
 interface Grupo { chave: string; rotulo: string; itens: Registro[] }
 
@@ -105,8 +106,12 @@ export default function Pendentes() {
                 {g.itens.map((r) => {
                   const dataCurta = formatarDataCurta(r.data);
                   const estilo = { '--c': corDoRegistro(r, tipoDe(r.tipo_id)) } as CSSProperties;
+                  const nomeTipo = tipoDe(r.tipo_id)?.nome ?? 'Registro';
+                  // título igual ao tipo ("Sessão de Escala / Sessão de Escala"): só a bolinha de cor, junto do título
+                  const mesmoNome = nomeTipo === r.titulo;
+                  const motivo = motivoSemTitulo(r.titulo, r.descricao);
                   return (
-                    <div key={r.id} className="pendente-linha registro" style={estilo}>
+                    <div key={r.id} className={`pendente-linha registro${mesmoNome ? ' mesmo-tipo' : ''}`} style={estilo}>
                       <label className="alvo-toque">
                         <input type="checkbox" checked={selecionados.has(r.id)} onChange={() => alternar(r.id)}
                           aria-label={`Selecionar ${r.titulo} em ${dataCurta}`} />
@@ -116,21 +121,23 @@ export default function Pendentes() {
                       </span>
                       <span className="corpo">
                         <span className="titulo">{r.titulo}</span>
-                        <span className="meta">
-                          {r.hora && <span className="num">{r.hora.slice(0, 5).replace(':', 'h')}</span>}
-                          <span className="tipo">{tipoDe(r.tipo_id)?.nome ?? 'Registro'}</span>
-                        </span>
-                        {r.descricao && <span className="motivo">{r.descricao}</span>}
+                        {(r.hora || !mesmoNome) && (
+                          <span className="meta">
+                            {r.hora && <span className="num">{r.hora.slice(0, 5).replace(':', 'h')}</span>}
+                            {!mesmoNome && <span className="tipo">{nomeTipo}</span>}
+                          </span>
+                        )}
+                        {motivo && <span className="motivo" title={motivo}>{motivo}</span>}
                       </span>
                       <span className="acoes">
                         <button className="fantasma pequeno confirmar" disabled={salvando} onClick={() => aplicar([r.id], 'confirmado')}>
                           <Check aria-hidden />Confirmar
                         </button>
                         <button type="button" className="fantasma pequeno" onClick={() => navegar(`/registrar/${r.id}`)}>
-                          <CalendarClock aria-hidden />Mover
+                          <CalendarClock aria-hidden /><span className="rotulo">Mover</span>
                         </button>
                         <button className="fantasma pequeno" disabled={salvando} onClick={() => aplicar([r.id], 'descartado')}>
-                          <X aria-hidden />Descartar
+                          <X aria-hidden /><span className="rotulo">Descartar</span>
                         </button>
                       </span>
                     </div>

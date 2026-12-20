@@ -265,10 +265,20 @@ button.registro:active { transform: none; }
 .pendente-linha > .alvo-toque { margin-top: .55rem; }
 .pendente-linha .corpo { min-width: 0; }
 .pendente-linha .motivo { display: block; font-size: .8125rem; color: var(--texto-2); margin-top: 2px; }
+.pendente-linha.mesmo-tipo .titulo::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--c); margin-right: .45rem; vertical-align: .12em; }
 .pendente-linha .acoes button.confirmar { color: var(--verde); }
 .pendente-linha .acoes button.confirmar:hover { background: var(--verde-suave); color: var(--verde-texto); }
 .pendente-linha .acoes { grid-column: 2 / -1; display: flex; gap: .125rem; flex-wrap: wrap; margin: .35rem 0 0 -.4rem; }
 .pendente-linha .acoes button { padding-inline: .55rem; gap: .3rem; }
+/* Celular: motivo numa linha; Mover e Descartar só com ícone, para as ações caberem numa linha */
+@media (max-width: 899px) {
+  .pendente-linha { padding-block: .7rem .5rem; row-gap: 0; }
+  .pendente-linha .motivo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pendente-linha .acoes { flex-wrap: nowrap; margin-top: .15rem; }
+  .pendente-linha .acoes button:not(.confirmar) { width: 44px; padding: 0; }
+  .pendente-linha .acoes .rotulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 @media (min-width: 900px) {
   .pendente-linha { grid-template-columns: auto 3.25rem 1fr auto; align-items: center; }
   .pendente-linha > .alvo-toque { margin-top: 0; }
