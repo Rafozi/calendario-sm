@@ -155,6 +155,23 @@ export const MODELO_INFO: Record<Modelo, InfoModelo> = {
     ],
     padrao: () => ({ tiposSituacao: [], maximoPorAno: 1 }),
   },
+  uma_sessao_por_dia: {
+    nome: 'Uma sessão por dia',
+    ajuda: 'Vale para todas as sessões: duas no mesmo dia viram alerta. Os tipos com "Dia livre: o próprio dia" já avisam por conta própria.',
+    alvo: 'nenhum',
+    campos: [],
+    padrao: () => ({}),
+  },
+  suspensao_perto: {
+    nome: 'Pode ser suspensa perto de outra',
+    ajuda: 'Quando o tipo cai a poucos dias de uma sessão do outro tipo, o app sugere suspendê-lo. No mesmo dia, suspender vira obrigatório.',
+    alvo: 'obrigatorio',
+    campos: [
+      { chave: 'tipoReferenciaId', rotulo: 'Perto de', tipo: 'tipo' },
+      { chave: 'dias', rotulo: 'Até quantos dias', tipo: 'numero', min: 1, max: 15 },
+    ],
+    padrao: () => ({ dias: 2 }),
+  },
 };
 
 /** O que o formulário edita; `id` ausente = premissa nova. */

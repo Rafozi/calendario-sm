@@ -1,5 +1,6 @@
 import type { DataISO, Registro, Status } from '../tipos';
 import { dataFixaAnual, diaSemana, proximidadeAlvo, recorrenciaMensal } from './modelos/calendario';
+import { suspensaoPerto, umaSessaoPorDia } from './modelos/dia';
 import { condicaoLivre, frequenciaMinima } from './modelos/frequencia';
 import { excecaoLimitada, intervalo, janelaPrimeira, ordemPrimeiras } from './modelos/sequencia';
 import type { Alerta, ContextoAno, Modelo, Premissa, Validador } from './tipos';
@@ -9,6 +10,7 @@ const VALIDADORES: Record<Modelo, Validador> = {
   proximidade_alvo: proximidadeAlvo, intervalo, janela_primeira: janelaPrimeira,
   ordem_primeiras: ordemPrimeiras, excecao_limitada: excecaoLimitada,
   condicao_livre: condicaoLivre, frequencia_minima: frequenciaMinima,
+  uma_sessao_por_dia: umaSessaoPorDia, suspensao_perto: suspensaoPerto,
 };
 
 /** Alertas das premissas obrigatórias e de preferência. As desejáveis nunca viram alerta. */

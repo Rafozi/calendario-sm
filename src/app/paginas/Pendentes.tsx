@@ -2,13 +2,13 @@ import { Check, CalendarClock, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listarTipos } from '../../dados/cadastros';
-import { definirStatus, listarPendentes, voltarParaPendente } from '../../dados/geracao';
-import { DIAS_SEMANA_CURTOS, deISO, diaDaSemana, formatarDataCurta } from '../../dominio/datas';
+import { definirStatus, listarConfirmadosDoTipo, listarPendentes, voltarParaPendente } from '../../dados/geracao';
+import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta } from '../../dominio/datas';
 import { proximos } from '../../dominio/lista';
 import type { Registro, TipoRegistro } from '../../dominio/tipos';
 import { corDoRegistro } from '../../dominio/visual';
 import { plural } from '../../dominio/plural';
-import { motivoSemTitulo } from '../../dominio/pendentes';
+import { NOME_CASAL, escolhasDeCasal, motivoSemTitulo } from '../../dominio/pendentes';
 import { useConfirmacao } from '../componentes/Confirmacao';
 import { filaMudou } from '../componentes/filaPendentes';
 
@@ -27,7 +27,8 @@ export default function Pendentes() {
   const [salvando, setSalvando] = useState(false);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [dialogo, confirmar] = useConfirmacao();
-  const [desfazer, setDesfazer] = useState<{ ids: string[]; status: 'confirmado' | 'descartado' } | null>(null);
+  // o que a última ação mudou, para o Desfazer (a escolha do Casal confirma uma e descarta as outras)
+  const [desfazer, setDesfazer] = useState<{ partes: { ids: string[]; status: 'confirmado' | 'descartado' }[]; rotulo: string } | null>(null);
   const relogio = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(relogio.current), []);
 
@@ -52,6 +53,17 @@ export default function Pendentes() {
 
   // a fila tem datas passadas e futuras: '' fica antes de qualquer data, então entra tudo, por data
   const grupos = useMemo(() => proximos(pendentes, ''), [pendentes]);
+  // semestres com mais de um 5º sábado reservado para a Sessão de Casal: o editor escolhe o mês
+  // as Casais já confirmadas tiram o semestre da pergunta
+  const [casaisConfirmadas, setCasaisConfirmadas] = useState<Registro[]>([]);
+  const idCasal = tipos.find((t) => t.nome === NOME_CASAL)?.id;
+  useEffect(() => {
+    if (!idCasal) return;
+    let vivo = true;
+    listarConfirmadosDoTipo(idCasal).then((l) => { if (vivo) setCasaisConfirmadas(l); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [idCasal, pendentes]);
+  const escolhas = useMemo(() => escolhasDeCasal(pendentes, tipos, casaisConfirmadas), [pendentes, tipos, casaisConfirmadas]);
   const tipoDe = (id: string) => tipos.find((t) => t.id === id);
 
   async function aplicar(ids: string[], status: 'confirmado' | 'descartado') {
@@ -70,9 +82,33 @@ export default function Pendentes() {
       await definirStatus(ids, status);
       setErroSalvar(false);
       setSelecionados((s) => new Set([...s].filter((id) => !ids.includes(id))));
-      clearTimeout(relogio.current);
-      setDesfazer({ ids, status });
-      relogio.current = window.setTimeout(() => setDesfazer(null), DESFAZER_MS);
+      lembrarDesfazer([{ ids, status }], plural(ids.length, status === 'confirmado' ? 'confirmado' : 'descartado'));
+      filaMudou();
+    } catch {
+      setErroSalvar(true);
+    } finally {
+      setSalvando(false);
+      await recarregar();
+    }
+  }
+
+  function lembrarDesfazer(partes: { ids: string[]; status: 'confirmado' | 'descartado' }[], rotulo: string) {
+    clearTimeout(relogio.current);
+    setDesfazer({ partes, rotulo });
+    relogio.current = window.setTimeout(() => setDesfazer(null), DESFAZER_MS);
+  }
+
+  /** Casal: confirma o mês escolhido e descarta os outros 5º sábados do semestre. */
+  async function escolherCasal(escolhida: Registro, opcoes: Registro[]) {
+    const outras = opcoes.filter((r) => r.id !== escolhida.id).map((r) => r.id);
+    setSalvando(true);
+    try {
+      await definirStatus([escolhida.id], 'confirmado');
+      await definirStatus(outras, 'descartado');
+      setErroSalvar(false);
+      setSelecionados((s) => new Set([...s].filter((id) => id !== escolhida.id && !outras.includes(id))));
+      lembrarDesfazer([{ ids: [escolhida.id], status: 'confirmado' }, { ids: outras, status: 'descartado' }],
+        `Casal em ${formatarDataCurta(escolhida.data)}`);
       filaMudou();
     } catch {
       setErroSalvar(true);
@@ -85,10 +121,13 @@ export default function Pendentes() {
   async function desfazerUltima() {
     if (!desfazer) return;
     clearTimeout(relogio.current);
-    const { ids, status } = desfazer;
+    const { partes } = desfazer;
     setDesfazer(null);
     setSalvando(true);
-    try { await voltarParaPendente(ids, status); setErroSalvar(false); filaMudou(); } catch { setErroSalvar(true); }
+    try {
+      for (const p of partes) await voltarParaPendente(p.ids, p.status);
+      setErroSalvar(false); filaMudou();
+    } catch { setErroSalvar(true); }
     finally { setSalvando(false); await recarregar(); }
   }
 
@@ -117,6 +156,19 @@ export default function Pendentes() {
         : erro ? <p className="erro" role="alert">Não foi possível carregar os pendentes. Confira a internet.</p>
         : pendentes.length === 0 ? <p className="vazio">Nenhum registro pendente. Para criar as sugestões do ano, use “Gerar” na aba Premissas.</p>
         : <>
+          {escolhas.map((e) => (
+            <div key={`${e.ano}:${e.semestre}`} className="cartao escolha-casal">
+              <h2>Em qual mês fica a Sessão de Casal do {e.semestre}º semestre de {e.ano}?</h2>
+              <p className="sutil">Há mais de um 5º sábado no semestre. O escolhido fica confirmado e os outros são descartados.</p>
+              <div className="grupo-botoes">
+                {e.opcoes.map((r) => (
+                  <button key={r.id} type="button" className="secundario" disabled={salvando} onClick={() => escolherCasal(r, e.opcoes)}>
+                    {NOMES_MESES[deISO(r.data).mes - 1]} <span className="sutil">({formatarDataCurta(r.data)})</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
           {grupos.map((g) => (
             <section key={g.chave} className="grupo-mes">
               <div className="cabecalho-grupo">
@@ -181,7 +233,7 @@ export default function Pendentes() {
       {/* fora da lista: se confirmar esvaziar a fila, o Desfazer continua na tela */}
       {desfazer && sel.length === 0 && (
         <div className="barra-selecao desfazer" role="status">
-          <span>{plural(desfazer.ids.length, desfazer.status === 'confirmado' ? 'confirmado' : 'descartado')}</span>
+          <span>{desfazer.rotulo}</span>
           <button type="button" className="secundario pequeno" disabled={salvando} onClick={desfazerUltima}>Desfazer</button>
         </div>
       )}

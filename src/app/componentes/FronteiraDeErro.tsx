@@ -36,11 +36,11 @@ export default class FronteiraDeErro extends Component<{ children: ReactNode }, 
   render() {
     if (!this.state.erro) return this.props.children;
     return (
-      <main className="erro-tela" role="alert">
+      <section className="erro-tela" role="alert">
         <h1>Algo deu errado</h1>
         <p>A tela não pôde ser mostrada. Recarregar costuma resolver.</p>
         <button type="button" className="botao" onClick={() => location.reload()}>Recarregar</button>
-      </main>
+      </section>
     );
   }
 }

@@ -2,7 +2,10 @@ import { dataAnual, diaDaSemana, diasNoMes, paraISO } from '../../datas';
 import {
   NOMES_DIAS, NOMES_MESES_MIN, alerta, conta, fmt, mesDe, nEsimoDiaSemana, nomeTipo, ocorrencias, ordemNoMes,
 } from '../contexto';
+import { datasSuspensiveis } from './dia';
+import { periodos } from './frequencia';
 import type {
+  Alerta, ContextoAno, ParamsFrequenciaMinima, Premissa,
   ParamsDataFixaAnual, ParamsDiaSemana, ParamsProximidadeAlvo, ParamsRecorrenciaMensal, Validador,
 } from '../tipos';
 
@@ -11,18 +14,42 @@ const listaOu = (xs: string[]) => xs.length <= 1 ? xs.join('') : `${xs.slice(0, 
 
 export const recorrenciaMensal: Validador = (p, ctx) => {
   const pr = p.parametros as unknown as ParamsRecorrenciaMensal;
-  if (pr.apenasReservar) return [];
+  if (pr.apenasReservar) return reservasSobrando(p, ctx);
   const aceitos = new Set([p.tipo_alvo_id, ...(pr.tiposAceitos ?? [])]);
   const nome = nomeTipo(ctx, p.tipo_alvo_id);
+  // Escala suspensa por estar perto da Escala Anual não falta
+  const suspensivel = datasSuspensiveis(ctx, p.tipo_alvo_id);
   return (pr.meses ?? MESES).flatMap((mes) => pr.ocorrencias.flatMap((n) => {
     const data = nEsimoDiaSemana(ctx.ano, mes, pr.diaSemana, n);
     if (!data) return [];
     const tem = ctx.registros.some((r) => r.data === data && conta(r) && aceitos.has(r.tipo_id));
-    return tem ? [] : [alerta(p, data, [],
+    return tem || suspensivel(data) ? [] : [alerta(p, data, [],
       `Falta ${nome} no ${n}º ${NOMES_DIAS[pr.diaSemana]} de ${NOMES_MESES_MIN[mes - 1]} (${fmt(data)})`,
       `Registrar ${nome} em ${fmt(data)}`)];
   }));
 };
+
+/**
+ * Reservas (ex.: Casal no 5º sábado) com "Frequência mínima" de 1 por período: quando uma do período já está
+ * confirmada, as outras reservas pendentes do mesmo período sobram (preferência, com o botão de suspender).
+ */
+function reservasSobrando(p: Premissa, ctx: ContextoAno): Alerta[] {
+  const freq = ctx.premissas.find((x) => x.ativa && x.modelo === 'frequencia_minima' && x.tipo_alvo_id === p.tipo_alvo_id
+    && (x.parametros as unknown as ParamsFrequenciaMinima).quantidade === 1);
+  if (!freq) return [];
+  const nome = nomeTipo(ctx, p.tipo_alvo_id);
+  return periodos(ctx.ano, (freq.parametros as unknown as ParamsFrequenciaMinima).periodo).flatMap(({ nome: periodo, meses }) => {
+    const doPeriodo = ocorrencias(ctx, p.tipo_alvo_id, ctx.ano).filter((r) => meses.includes(mesDe(r.data)));
+    const confirmada = doPeriodo.find((r) => r.status === 'confirmado');
+    if (!confirmada) return [];
+    return doPeriodo.filter((r) => r.status === 'pendente').map((r) => ({
+      ...alerta(p, `sobra:${r.id}`, [r.id, confirmada.id],
+        `Já há ${nome} confirmada no ${periodo} (${fmt(confirmada.data)}): a reserva de ${fmt(r.data)} pode ser descartada.`,
+        `Descartar a reserva de ${fmt(r.data)}`),
+      forca: 'preferencia' as const, acao: { tipo: 'suspender' as const, registroId: r.id },
+    }));
+  });
+}
 
 export const dataFixaAnual: Validador = (p, ctx) => {
   const pr = p.parametros as unknown as ParamsDataFixaAnual;

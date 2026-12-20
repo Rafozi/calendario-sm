@@ -6,6 +6,7 @@ export const NOMES_FORCA: Record<Forca, string> = { obrigatoria: 'Obrigatória',
 export const MODELOS = [
   'recorrencia_mensal', 'data_fixa_anual', 'intervalo', 'dia_semana', 'condicao_livre',
   'frequencia_minima', 'janela_primeira', 'ordem_primeiras', 'proximidade_alvo', 'excecao_limitada',
+  'uma_sessao_por_dia', 'suspensao_perto',
 ] as const;
 export type Modelo = (typeof MODELOS)[number];
 
@@ -19,6 +20,8 @@ export interface Premissa {
 export interface Alerta {
   chave: string; forca: Forca; premissaId: string;
   registrosIds: string[]; mensagem: string; correcaoSugerida?: string;
+  /** Ação de um toque que a tela pode oferecer junto do alerta (ex.: suspender uma Escala perto da Escala Anual). */
+  acao?: { tipo: 'suspender'; registroId: string };
 }
 
 /** `registros` pode trazer o ano anterior e o seguinte como margem; os alertas são só do `ano`. */
@@ -48,4 +51,6 @@ export interface ParamsFrequenciaMinima {
 export interface ParamsJanelaPrimeira { de: string; ate: string } // 'MM-DD'
 export interface ParamsOrdemPrimeiras { sequencia: string[]; intervaloMin?: number; intervaloMax?: number }
 export interface ParamsProximidadeAlvo { tipoOrigemId: string; dia: number; tolerancia: number; meses: number[] }
+/** O tipo-alvo (ex.: Escala) pode ser suspenso quando cai a até `dias` dias de uma ocorrência de `tipoReferenciaId`. */
+export interface ParamsSuspensaoPerto { tipoReferenciaId: string; dias: number }
 export interface ParamsExcecaoLimitada { tiposSituacao: string[]; maximoPorAno: number }

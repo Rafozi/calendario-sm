@@ -14,6 +14,7 @@ import { validar } from '../../dominio/motor/validar';
 import { useConfirmacao } from '../componentes/Confirmacao';
 import { filaMudou } from '../componentes/filaPendentes';
 import ListaAlertas from '../componentes/ListaAlertas';
+import { useSuspender } from '../componentes/Suspender';
 import { plural } from '../../dominio/plural';
 import { useContextoAnos } from '../useContextoAnos';
 
@@ -30,6 +31,9 @@ export default function Premissas() {
   const [resumo, setResumo] = useState<ResumoGeracao | null>(null);
   const [excluindo, setExcluindo] = useState(false);
   const [aviso, setAviso] = useState('');
+  const [dialogoSuspender, suspender] = useSuspender(() => recarregar());
+  const [erroSuspender, setErroSuspender] = useState(false);
+  const aoSuspender = (id: string) => { setErroSuspender(false); suspender(id).catch(() => setErroSuspender(true)); };
 
   const carregarResumo = useCallback(async () => {
     try { setResumo(await resumoGeracaoDoAno(ano)); } catch { setResumo(null); }
@@ -111,6 +115,7 @@ export default function Premissas() {
   return (
     <section>
       {dialogo}
+      {dialogoSuspender}
       <header className="cabecalho">
         <h1>Premissas</h1>
         <div className="ano-nav">
@@ -166,10 +171,11 @@ export default function Premissas() {
                   <span><TriangleAlert aria-hidden size={16} color="var(--atencao)" /> {alertas.length - obrig} {alertas.length - obrig === 1 ? 'preferência' : 'preferências'}</span>
                 </span>
               </summary>
+              {erroSuspender && <p className="erro" role="alert">Não foi possível suspender. Tente de novo.</p>}
               {grupos.map(({ p, lista }) => (
                 <div key={p.id} className="grupo-tipo">
                   <h3>{p.descricao}</h3>
-                  <ListaAlertas alertas={lista} />
+                  <ListaAlertas alertas={lista} aoSuspender={aoSuspender} />
                 </div>
               ))}
             </details>
@@ -178,7 +184,7 @@ export default function Premissas() {
             <h2>Premissas cadastradas</h2>
             <button type="button" onClick={() => navegar('/premissas/nova')}><Plus aria-hidden /> Nova premissa</button>
           </div>
-          {erroSalvar && <p className="erro">{erroSalvar}</p>}
+          {erroSalvar && <p className="erro" role="alert">{erroSalvar}</p>}
           {porTipo.map((g) => (
             <div key={g.chave} className="grupo-tipo">
               <h3>{g.nome}</h3>

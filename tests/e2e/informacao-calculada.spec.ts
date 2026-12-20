@@ -6,7 +6,7 @@ test.afterAll(async () => {
   await limpar();
 });
 
-test('informação calculada abre só para leitura, sem Salvar, Descartar ou Excluir', async ({ page }) => {
+test('informação calculada abre só para leitura e não se cria à mão', async ({ page }) => {
   test.setTimeout(90_000);
   const { data: tipo } = await admin.from('tipos_registro').select('id').eq('codigo', 'feriado').single();
   const { data: reg, error } = await admin.from('registros').insert({
@@ -30,4 +30,15 @@ test('informação calculada abre só para leitura, sem Salvar, Descartar ou Exc
   for (const nome of ['Salvar', 'Descartar', 'Excluir']) {
     await expect(page.getByRole('button', { name: nome, exact: true })).toHaveCount(0);
   }
+  // um Voltar só, no topo
+  await expect(page.getByRole('button', { name: 'Voltar' })).toHaveCount(1);
+
+  // Novo registro: tipos calculados não aparecem; descartar só pelo botão próprio
+  await page.goto('#/registrar/novo');
+  const tipoSel = page.getByLabel('Tipo');
+  await expect(tipoSel.locator('option', { hasText: 'Sessão de Escala' }).first()).toBeAttached({ timeout: 15_000 });
+  for (const nome of ['Feriado', 'Fase da Lua', 'Data Comemorativa', 'Aniversário de Mestre']) {
+    await expect(tipoSel.locator('option', { hasText: new RegExp(`^${nome}$`) })).toHaveCount(0);
+  }
+  await expect(page.getByLabel('Status').locator('option', { hasText: 'Descartado' })).toHaveCount(0);
 });

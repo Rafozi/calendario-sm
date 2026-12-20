@@ -12,6 +12,9 @@ export default function RegistroItem({ registro: r, tipo, hoje, aoClicar, semDat
   const pendente = ehPendente(r);
   // o motivo do motor aparece na caixa de Pendentes; aqui só a descrição escrita por alguém
   const descricao = r.origem === 'motor' ? null : r.descricao;
+  const nomeTipo = r.origem === 'regional' ? 'Regional' : tipo?.nome;
+  // título igual ao tipo ("Sessão de Escala / Sessão de Escala"): a cor da linha já diz o tipo
+  const mesmoNome = nomeTipo === r.titulo;
   const conteudo = (
     <>
       {!semData && (
@@ -22,17 +25,17 @@ export default function RegistroItem({ registro: r, tipo, hoje, aoClicar, semDat
       )}
       <span>
         <span className="titulo">{r.titulo}</span>
-        {pendente && <> <span className="etiqueta confirmar">a confirmar</span></>}
         <span className="meta">
           {r.hora && <span className="num">{r.hora.slice(0, 5).replace(':', 'h')}</span>}
-          <span className="tipo">{r.origem === 'regional' ? 'Regional' : tipo?.nome}</span>
+          {!mesmoNome && <span className="tipo">{nomeTipo}</span>}
+          {pendente && <span className="etiqueta confirmar">a confirmar</span>}
           {hoje && <span>{rotuloDistancia(hoje, r.data)}</span>}
         </span>
         {descricao && !info && <span className="descricao">{descricao}</span>}
       </span>
     </>
   );
-  const classe = `registro${info ? ' info' : ''}${pendente ? ' pendente' : ''}${semData ? ' sem-data' : ''}`;
+  const classe = `registro${info ? ' info' : ''}${pendente ? ' pendente' : ''}${semData ? ' sem-data' : ''}${mesmoNome ? ' mesmo-tipo' : ''}`;
   const estilo = { '--c': corDoRegistro(r, tipo) } as CSSProperties;
   return aoClicar
     ? <button type="button" className={classe} style={estilo} onClick={aoClicar}>{conteudo}</button>

@@ -319,3 +319,83 @@ describe('Gerar ano após ano (auditoria 2)', () => {
     expect(r.naoSugeridas.map((a) => [a.premissaId, a.forca])).toEqual([['freq', 'preferencia']]);
   });
 });
+
+describe('auditoria 3: descartar é definitivo e Casal por semestre', () => {
+  // ano após ano até 2050, gravando tudo; depois descarta a última ocorrência de cada tipo de intervalo e gera de novo
+  const banco: Registro[] = [];
+  for (let ano = 2026; ano <= 2050; ano++) {
+    const registros = banco.filter((r) => r.data >= `${ano - 1}-01-01` && r.data <= `${ano + 1}-12-31`);
+    banco.push(...comoRegistros(gerar(ctx(registros, premissasIniciais(), ano),
+      new Map(banco.map((x) => [x.chave_geracao!, x.data]))).sugestoes));
+  }
+
+  test.each([T.direcao, T.quad, T.instrutiva])('descartar a última do ano de %s não faz o Gerar sugerir outra (2026–2050)', (tipo) => {
+    for (let ano = 2026; ano <= 2050; ano++) {
+      const doAno = banco.filter((r) => r.tipo_id === tipo && r.data.startsWith(`${ano}-`)).sort((a, b) => a.data.localeCompare(b.data));
+      const ultima = doAno[doAno.length - 1];
+      if (!ultima) continue;
+      const registros = banco.filter((r) => r.id !== ultima.id && r.data >= `${ano - 1}-01-01` && r.data <= `${ano + 1}-12-31`);
+      const r = gerar(ctx(registros, premissasIniciais(), ano), new Map(banco.map((x) => [x.chave_geracao!, x.data])));
+      expect(r.sugestoes.filter((s) => s.tipoId === tipo), `${ano} ${ultima.data}`).toEqual([]);
+    }
+  });
+
+  test('sem a data das chaves (Set antigo) o descarte da última ainda reaparecia: o Map resolve', () => {
+    const ano = 2027;
+    const direcoes = banco.filter((r) => r.tipo_id === T.direcao && r.data.startsWith(`${ano}-`)).sort((a, b) => a.data.localeCompare(b.data));
+    const ultima = direcoes[direcoes.length - 1];
+    const registros = banco.filter((r) => r.id !== ultima.id && r.data >= '2026-01-01' && r.data <= '2028-12-31');
+    const comSet = gerar(ctx(registros, premissasIniciais(), ano), new Set(banco.map((x) => x.chave_geracao!)));
+    const comMap = gerar(ctx(registros, premissasIniciais(), ano), new Map(banco.map((x) => [x.chave_geracao!, x.data])));
+    expect(comSet.sugestoes.some((s) => s.tipoId === T.direcao && s.data === ultima.data)).toBe(true);
+    expect(comMap.sugestoes.filter((s) => s.tipoId === T.direcao)).toEqual([]);
+  });
+
+  test('semestre com um só 5º sábado: Casal nasce confirmada; com vários: todas reservadas, pendentes', () => {
+    // 2026: 5º sábado só em 1º sem. = jan 31 e mai 30; 2º sem. = ago 29 e out 31 → 2 e 2
+    // 2028: 1º sem. = jan 29 e abr 29 → 2; 2º sem. = jul 29 e set 30 e dez 30 → 3
+    // 2030: 1º sem. = mar 30 e jun 29 → 2; 2º sem. = ago 31 e nov 30 → 2
+    for (let ano = 2026; ano <= 2050; ano++) {
+      const casais = banco.filter((r) => r.tipo_id === T.casal && r.data.startsWith(`${ano}-`));
+      for (const sem of [1, 2]) {
+        const doSem = casais.filter((r) => (Number(r.data.slice(5, 7)) <= 6 ? 1 : 2) === sem);
+        expect(doSem.length, `${ano}/${sem}`).toBeGreaterThanOrEqual(1);
+      }
+    }
+    const r = gerar(ctx([], premissasIniciais(), 2027));
+    const casal = r.sugestoes.filter((s) => s.tipoId === T.casal);
+    expect(casal.every((s) => s.status === 'pendente' && s.titulo.endsWith('(reserva)'))).toBe(true);
+  });
+
+  test('único 5º sábado do semestre: confirmada e sem "(reserva)"', () => {
+    // procura um semestre com um só mês de 5 sábados
+    let achou = false;
+    for (let ano = 2026; ano <= 2050 && !achou; ano++) {
+      const r = gerar(ctx([], premissasIniciais(), ano));
+      const casal = r.sugestoes.filter((s) => s.tipoId === T.casal);
+      for (const sem of [1, 2]) {
+        const doSem = casal.filter((s) => (Number(s.data.slice(5, 7)) <= 6 ? 1 : 2) === sem);
+        if (doSem.length === 1) {
+          achou = true;
+          expect(doSem[0].status).toBe('confirmado');
+          expect(doSem[0].titulo).toBe('Sessão de Casal');
+        } else {
+          expect(doSem.every((s) => s.status === 'pendente')).toBe(true);
+        }
+      }
+    }
+    expect(achou).toBe(true);
+  });
+
+  test('semestre com Casal já confirmada: nenhuma reserva nova', () => {
+    const r = gerar(ctx([reg(T.casal, '2027-01-30')], premissasIniciais()));
+    const casal = r.sugestoes.filter((s) => s.tipoId === T.casal).map((s) => s.data);
+    expect(casal).toEqual(['2027-07-31', '2027-10-30']);
+  });
+
+  test('5º sábado com outra sessão (Escala Anual) não é reservado', () => {
+    // 2031-05-31 é 5º sábado; uma Escala Anual à mão no dia ocupa a data
+    const r = gerar(ctx([reg(T.anual, '2031-05-31')], premissasIniciais(), 2031));
+    expect(r.sugestoes.some((s) => s.tipoId === T.casal && s.data === '2031-05-31')).toBe(false);
+  });
+});

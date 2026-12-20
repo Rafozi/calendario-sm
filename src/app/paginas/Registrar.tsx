@@ -13,7 +13,11 @@ import { useContextoAnos } from '../useContextoAnos';
 import { Voltar } from '../componentes/Voltar';
 import { avisar } from '../componentes/Retorno';
 import { useConfirmacao } from '../componentes/Confirmacao';
+import { useSuspender } from '../componentes/Suspender';
 import { filaMudou } from '../componentes/filaPendentes';
+
+/** Tipos que o app calcula (Gerar informações): não se criam à mão. */
+const CALCULADOS = new Set(['lua', 'feriado', 'comemorativa', 'aniversario']);
 
 const VAZIO = (data: string): DadosRegistro => ({ tipo_id: '', data, hora: null, titulo: '', descricao: null, status: 'confirmado' });
 
@@ -44,6 +48,7 @@ function Formulario() {
   // lua, feriado, data comemorativa ou aniversário: calculado, só leitura
   const [calculado, setCalculado] = useState(false);
   const [dialogo, confirmar] = useConfirmacao();
+  const [suspendendo, setSuspendendo] = useState(false);
 
   useEffect(() => {
     listarTipos().then(setTipos).catch(() => setErro('Não foi possível carregar os tipos.'));
@@ -122,6 +127,18 @@ function Formulario() {
     catch { setErro('Não foi possível descartar. Tente de novo.'); }
   }
 
+  // alerta "pode ser suspensa" (ex.: Escala a até 2 dias de uma Escala Anual): suspender este ou outro registro
+  const [dialogoSuspender, suspenderId] = useSuspender(async (alvo) => {
+    if (alvo === id) voltar(); else await contexto.recarregar();
+  });
+  async function suspender(alvo: string) {
+    setSuspendendo(true); setErro('');
+    try { await suspenderId(alvo); } catch { setErro('Não foi possível suspender. Tente de novo.'); }
+    finally { setSuspendendo(false); }
+  }
+  const podeSuspender = !!id && d.status === 'confirmado' && !!comparacao
+    && [...comparacao.novos, ...comparacao.continuam].some((a) => a.acao?.tipo === 'suspender' && a.acao.registroId === id);
+
   const enviar = (e: FormEvent) => { e.preventDefault(); salvar(); };
 
   // editando: espera o registro e os tipos chegarem, senão o formulário aparece vazio e o que for digitado se perde
@@ -143,7 +160,6 @@ function Formulario() {
         <p className="sutil">
           Calculado automaticamente{aniversario ? '. Para mudar ou tirar um aniversário, edite em Mais › Aniversários e rode “Gerar informações” de novo.' : ' a partir do calendário; não pode ser editado.'}
         </p>
-        <div className="acoes-form"><button type="button" className="secundario" onClick={voltar}>Voltar</button></div>
       </section>
     );
   }
@@ -151,6 +167,7 @@ function Formulario() {
   return (
     <section>
       {dialogo}
+      {dialogoSuspender}
       <Voltar para="/registrar" historico />
       <h1>{id ? 'Editar registro' : 'Novo registro'}</h1>
       <form onSubmit={enviar}>
@@ -158,7 +175,7 @@ function Formulario() {
           <select required value={d.tipo_id} onChange={(e) => mudar({ tipo_id: e.target.value })}>
             <option value="" disabled>Escolha…</option>
             <optgroup label="Eventos">{tipos.filter((t) => t.categoria === 'evento').map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</optgroup>
-            <optgroup label="Informações">{tipos.filter((t) => t.categoria === 'informacao').map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</optgroup>
+            <optgroup label="Informações">{tipos.filter((t) => t.categoria === 'informacao' && (!CALCULADOS.has(t.codigo ?? '') || t.id === d.tipo_id)).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</optgroup>
           </select>
         </label>
         <label>Data<input type="date" required value={d.data} onChange={(e) => mudar({ data: e.target.value })} /></label>
@@ -169,7 +186,6 @@ function Formulario() {
           <label>Status
             <select value={d.status ?? 'confirmado'} onChange={(e) => mudar({ status: e.target.value as DadosRegistro['status'] })}>
               <option value="confirmado">Confirmado</option><option value="pendente">Pendente (a confirmar)</option>
-              {id && <option value="descartado">Descartado</option>}
             </select>
           </label>
         )}
@@ -182,12 +198,16 @@ function Formulario() {
           </div>
         )}
         {d.tipo_id && (
-          <PainelAlertas comparacao={comparacao} carregando={dataValida && contexto.carregando} erro={contexto.erro} />
+          <PainelAlertas comparacao={comparacao} carregando={dataValida && contexto.carregando} erro={contexto.erro}
+            aoSuspender={suspendendo ? undefined : suspender} />
         )}
         <div className="acoes-form">
           <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
           <button type="button" className="secundario" onClick={voltar}>Cancelar</button>
           {id && !gerado && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
+          {podeSuspender && (
+            <button type="button" className="secundario" disabled={suspendendo} onClick={() => suspender(id!)}>Suspender</button>
+          )}
           {id && gerado && d.status !== 'descartado' && (
             <button type="button" className="perigo empurra" onClick={descartar}>Descartar</button>
           )}

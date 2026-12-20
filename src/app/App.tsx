@@ -1,4 +1,4 @@
-import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { SessaoProvider, useSessao } from './sessao';
 import Navegacao from './componentes/Navegacao';
@@ -29,11 +29,40 @@ const Exportar = lazy(() => import('./paginas/mais/Exportar'));
 const Informacoes = lazy(() => import('./paginas/mais/Informacoes'));
 
 function RequerLogin({ children }: { children: ReactNode }) {
-  const { carregando, usuario } = useSessao();
+  const { carregando, usuario, falhou, recarregar } = useSessao();
+  // o react-router reaproveita este componente entre as rotas: a chave reinicia a fronteira de erro
+  // ao trocar de tela, senão "Algo deu errado" ficaria preso mesmo depois de sair da tela que quebrou
+  const { pathname } = useLocation();
   if (carregando) return <p className="carregando">Carregando…</p>;
+  if (!usuario && falhou) return <ContaNaoConferida recarregar={recarregar} />;
   if (!usuario) return <Navigate to="/entrar" replace />;
   if (!usuario.ativo) return <p className="aviso">Seu acesso foi desativado. Fale com a coordenação.</p>;
-  return <><DicaInstalar /><main><FronteiraDeErro><Suspense fallback={<p className="carregando">Carregando…</p>}>{children}</Suspense></FronteiraDeErro></main><Navegacao /></>;
+  return (
+    <>
+      <DicaInstalar />
+      <main>
+        {falhou && (
+          <p className="faixa-conta" role="status">
+            Não foi possível conferir sua conta.{' '}
+            <button type="button" className="link" onClick={() => { recarregar(); }}>Tentar de novo</button>
+          </p>
+        )}
+        <FronteiraDeErro key={pathname}><Suspense fallback={<p className="carregando">Carregando…</p>}>{children}</Suspense></FronteiraDeErro>
+      </main>
+      <Navegacao />
+    </>
+  );
+}
+
+/** Há sessão, mas o servidor não respondeu direito e não há cópia no aparelho: entrar de novo não resolveria. */
+function ContaNaoConferida({ recarregar }: { recarregar(): Promise<void> }) {
+  return (
+    <section className="erro-tela" role="alert">
+      <h1>Não foi possível conferir sua conta</h1>
+      <p>Verifique a conexão e tente de novo. Se continuar, fale com a coordenação.</p>
+      <button type="button" className="botao" onClick={() => { recarregar(); }}>Tentar de novo</button>
+    </section>
+  );
 }
 
 function RequerEditor({ children }: { children: ReactNode }) {

@@ -37,10 +37,14 @@ const MODELOS_FIXOS = new Set(['recorrencia_mensal', 'data_fixa_anual', 'proximi
 const MODELOS_FLEXIVEIS = new Set(['intervalo', 'janela_primeira', 'frequencia_minima']);
 
 /**
- * "Gerar ano" (spec §6.3). `chavesExistentes` são as chaves de geração já gravadas no banco,
- * inclusive de registros descartados: nada com essas chaves é sugerido de novo.
+ * Chaves de geração já gravadas no banco, inclusive de registros descartados: nada com essas chaves é sugerido
+ * de novo. Com a data de cada chave (Map), um descartado continua marcando o lugar da sua ocorrência: descartar
+ * a última Direção do ano não faz o Gerar sugerir outra na mesma data com a chave seguinte.
  */
-export function gerar(ctx: ContextoAno, chavesExistentes: Set<string> = new Set()): ResultadoGeracao {
+export type ChavesGeracao = ReadonlySet<string> | ReadonlyMap<string, DataISO>;
+
+/** "Gerar ano" (spec §6.3). */
+export function gerar(ctx: ContextoAno, chavesExistentes: ChavesGeracao = new Set()): ResultadoGeracao {
   const g = new Gerador(ctx, chavesExistentes);
   g.fixos();
   g.flexiveis();
@@ -59,9 +63,9 @@ class Gerador {
   private inicio: DataISO;
   private fim: DataISO;
   private ctx: ContextoAno;
-  private chaves: Set<string>;
+  private chaves: ChavesGeracao;
 
-  constructor(ctx: ContextoAno, chaves: Set<string>) {
+  constructor(ctx: ContextoAno, chaves: ChavesGeracao) {
     this.ctx = ctx;
     this.chaves = chaves;
     this.registros = [...ctx.registros];
@@ -76,6 +80,13 @@ class Gerador {
 
   private existe(chave: string) {
     return this.chaves.has(chave) || this.registros.some((r) => r.chave_geracao === chave);
+  }
+
+  /** Data da ocorrência de uma chave já gravada (mesmo descartada), quando se sabe. */
+  private dataDaChave(chave: string): DataISO | undefined {
+    const r = this.registros.find((x) => x.chave_geracao === chave);
+    if (r) return r.data;
+    return this.chaves instanceof Map ? this.chaves.get(chave) : undefined;
   }
 
   private temNoDia(data: DataISO, tipos: Set<string | null>) {
@@ -195,6 +206,7 @@ class Gerador {
 
   private recorrencia(p: Premissa, convertidas: Map<string, Set<DataISO>>) {
     const pr = p.parametros as unknown as ParamsRecorrenciaMensal;
+    if (pr.apenasReservar) { this.reservas(p, pr); return; }
     const nome = nomeTipo(this.ctx, p.tipo_alvo_id);
     const aceitos = new Set([p.tipo_alvo_id, ...(pr.tiposAceitos ?? [])]);
     const conv = convertidas.get(p.tipo_alvo_id!) ?? new Set<DataISO>();
@@ -206,9 +218,47 @@ class Gerador {
         if (this.existe(chave) || this.temNoDia(data, aceitos)) continue;
         this.adicionar({
           tipoId: p.tipo_alvo_id!, data, hora: null, chaveGeracao: chave, premissaId: p.id,
-          titulo: pr.apenasReservar ? `${nome} (reserva)` : nome,
-          status: p.forca === 'obrigatoria' && !pr.apenasReservar ? 'confirmado' : 'pendente',
-          motivo: `${nome}: ${n}º ${NOMES_DIAS[pr.diaSemana]} de ${NOMES_MESES_MIN[mes - 1]}${pr.apenasReservar ? ' (data reservada)' : ''}.`,
+          titulo: nome,
+          status: p.forca === 'obrigatoria' ? 'confirmado' : 'pendente',
+          motivo: `${nome}: ${n}º ${NOMES_DIAS[pr.diaSemana]} de ${NOMES_MESES_MIN[mes - 1]}.`,
+        });
+      }
+    }
+  }
+
+  /**
+   * Reservas (Sessão de Casal no 5º sábado). Com "Frequência mínima" de 1 por período (Casal: 1 por semestre), as datas
+   * são agrupadas pelo período: se o período só tem uma data possível, ela nasce confirmada; se tem várias, todas ficam
+   * pendentes para o editor escolher; se já há uma confirmada no período, nada é reservado. Dia com outra sessão
+   * (ex.: Escala Anual num 5º sábado) não é reservado.
+   */
+  private reservas(p: Premissa, pr: ParamsRecorrenciaMensal) {
+    const nome = nomeTipo(this.ctx, p.tipo_alvo_id);
+    const freq = this.ativas.find((x) => x.modelo === 'frequencia_minima' && x.tipo_alvo_id === p.tipo_alvo_id
+      && (x.parametros as unknown as ParamsFrequenciaMinima).quantidade === 1);
+    const grupos = freq
+      ? periodos(this.ctx.ano, (freq.parametros as unknown as ParamsFrequenciaMinima).periodo).map((x) => x.meses)
+      : (pr.meses ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).map((m) => [m]);
+    const mesesValidos = new Set(pr.meses ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    for (const meses of grupos) {
+      const datas = meses.filter((m) => mesesValidos.has(m)).flatMap((mes) => pr.ocorrencias.map((n) => ({ mes, n,
+        data: nEsimoDiaSemana(this.ctx.ano, mes, pr.diaSemana, n) })))
+        .filter((x): x is { mes: number; n: number; data: DataISO } => x.data !== null)
+        .filter((x) => !sessoesNoDia(this.ctxAtual(), x.data).some((r) => r.tipo_id !== p.tipo_alvo_id));
+      const doPeriodo = (r: Registro) => r.tipo_id === p.tipo_alvo_id && meses.includes(Number(r.data.slice(5, 7)))
+        && r.data.startsWith(`${this.ctx.ano}-`);
+      if (freq && this.registros.some((r) => doPeriodo(r) && r.status === 'confirmado')) continue;
+      const unica = freq !== undefined && datas.length === 1;
+      for (const { mes, n, data } of datas) {
+        const chave = `${p.tipo_alvo_id}:${data}`;
+        if (this.existe(chave) || this.temNoDia(data, new Set([p.tipo_alvo_id]))) continue;
+        this.adicionar({
+          tipoId: p.tipo_alvo_id!, data, hora: null, chaveGeracao: chave, premissaId: p.id,
+          titulo: unica ? nome : `${nome} (reserva)`,
+          status: unica ? 'confirmado' : 'pendente',
+          motivo: unica
+            ? `${nome}: ${n}º ${NOMES_DIAS[pr.diaSemana]} de ${NOMES_MESES_MIN[mes - 1]}, a única data possível no período.`
+            : `${nome}: ${n}º ${NOMES_DIAS[pr.diaSemana]} de ${NOMES_MESES_MIN[mes - 1]} (data reservada; escolha uma por período).`,
         });
       }
     }
@@ -286,7 +336,10 @@ class Gerador {
       if (de > this.fim) return;
       if (this.existe(chave)) {
         const r = this.registros.find((x) => x.chave_geracao === chave && conta(x));
-        if (r) anterior = r;
+        if (r) { anterior = r; continue; }
+        // descartada: a ocorrência k continua marcando o lugar dela, e a k+1 é contada a partir dessa data
+        const data = this.dataDaChave(chave);
+        if (data) anterior = marcador(tipoId, data, chave);
         continue;
       }
       // ocorrência já existente (manual ou confirmada) depois da anterior: usa-a
@@ -387,6 +440,12 @@ class Gerador {
 /** Ocorrência que o motor não conseguiu sugerir: o alerta tem a força da premissa que pedia a ocorrência. */
 function naoSugerida(p: Premissa, chave: string, mensagem: string): Alerta {
   return { chave: `nao:${chave}`, forca: p.forca, premissaId: p.id, registrosIds: [], mensagem };
+}
+
+/** Registro de mentira só para servir de "anterior" no cálculo do intervalo. */
+function marcador(tipoId: string, data: DataISO, chave: string): Registro {
+  return { id: `descartado:${chave}`, tipo_id: tipoId, data, hora: null, titulo: '', descricao: null,
+    status: 'descartado', origem: 'motor', chave_geracao: chave, atualizado_em: '' };
 }
 
 function diasEntre(de: DataISO, ate: DataISO): DataISO[] {

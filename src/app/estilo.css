@@ -493,3 +493,20 @@ details.encerrados { margin-top: 1.5rem; }
 details.encerrados > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 details.encerrados > .cartao:first-of-type { margin-top: .5rem; }
 label.marcar + button { margin-top: .75rem; }
+
+/* Frente C3 */
+.faixa-conta { margin: 0 0 .75rem; padding: .5rem .75rem; border-radius: 8px; background: var(--atencao-suave);
+  color: #5b3a06; font-size: .875rem; }
+.faixa-conta button.link { min-height: 44px; }
+
+/* Auditoria 3, telas */
+/* Lista e Calendário: título igual ao tipo mostra só a bolinha de cor junto do título */
+.registro.mesmo-tipo:not(.pendente-linha) .titulo::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--c); margin-right: .45rem; vertical-align: .12em; }
+.registro .meta:empty { display: none; }
+/* Suspender, dentro de um alerta */
+.alerta .suspender { grid-column: 2; justify-self: start; margin-top: .35rem; }
+/* Escolha do mês da Sessão de Casal, no topo de Pendentes */
+.escolha-casal { margin-bottom: 1rem; }
+.escolha-casal h2 { font-size: 1rem; margin: 0 0 .25rem; }
+.escolha-casal .grupo-botoes { flex-wrap: wrap; }

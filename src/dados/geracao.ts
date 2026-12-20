@@ -1,16 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Sugestao } from '../dominio/motor/gerar';
 import { anoDaChave } from '../dominio/chaves';
-import type { Registro } from '../dominio/tipos';
+import type { DataISO, Registro } from '../dominio/tipos';
 import { paraLinhasSugestao } from './linhasSugestao';
 import { COLUNAS, normalizar } from './registros';
 import { todasAsPaginas } from './paginas';
 import { supabase } from './supabase';
 
-export async function listarChavesGeracao(ano: number): Promise<Set<string>> {
-  const linhas = await todasAsPaginas<{ chave_geracao: string }>((i, f) => supabase.from('registros').select('chave_geracao')
+/** Chave → data de tudo o que o Gerar já gravou no ano, inclusive descartados (o motor usa a data do descartado). */
+export async function listarChavesGeracao(ano: number): Promise<Map<string, DataISO>> {
+  const linhas = await todasAsPaginas<{ chave_geracao: string; data: DataISO }>((i, f) => supabase.from('registros')
+    .select('chave_geracao, data')
     .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).not('chave_geracao', 'is', null).order('id').range(i, f));
-  return new Set(linhas.map((r) => r.chave_geracao));
+  return new Map(linhas.map((r) => [r.chave_geracao, r.data]));
 }
 
 export async function gravarSugestoes(s: Sugestao[]): Promise<number> {
@@ -25,6 +27,13 @@ export async function gravarSugestoes(s: Sugestao[]): Promise<number> {
 export async function listarPendentes(): Promise<Registro[]> {
   const linhas = await todasAsPaginas<Registro>((i, f) => supabase.from('registros').select(COLUNAS)
     .eq('status', 'pendente').order('data').order('hora', { nullsFirst: true }).order('id').range(i, f));
+  return linhas.map(normalizar);
+}
+
+/** Registros confirmados de um tipo (ex.: Sessão de Casal, para saber quais semestres já têm a sua). */
+export async function listarConfirmadosDoTipo(tipoId: string): Promise<Registro[]> {
+  const linhas = await todasAsPaginas<Registro>((i, f) => supabase.from('registros').select(COLUNAS)
+    .eq('tipo_id', tipoId).eq('status', 'confirmado').order('data').order('id').range(i, f));
   return linhas.map(normalizar);
 }
 

@@ -1,12 +1,14 @@
 import type { Premissa } from '../../../src/dominio/motor/tipos';
 import { T, premissa } from './fixtures';
 
-/** Espelho em TypeScript das premissas cadastradas pela migração 20261219000005 (+ nomes da 000006, Escala Anual aceita na 000008, dia livre do Quadro na 000009 da Instrutiva na 000010 da Transmissão na 000011, Direção sexta ou sábado na 000012, sábado livre da Instrutiva desejável na 000014, primeira Instrutiva desejável na 000015, dia livre obrigatório de Extra, Caráter Instrutivo e Direção na 000017). */
+/** Espelho em TypeScript das premissas cadastradas pela migração 20261219000005 (+ nomes da 000006, Escala Anual aceita na 000008, dia livre do Quadro na 000009 da Instrutiva na 000010 da Transmissão na 000011, Direção sexta ou sábado na 000012, sábado livre da Instrutiva desejável na 000014, primeira Instrutiva desejável na 000015, dia livre obrigatório de Extra, Caráter Instrutivo e Direção na 000017, uma sessão por dia e Escala suspensa perto da Escala Anual na 000018). */
 export function premissasIniciais(): Premissa[] {
   const p = (ordem: number, ...args: Parameters<typeof premissa>): Premissa =>
     ({ ...premissa(args[0], args[1], args[2], args[3], `seed-${ordem}`), ordem, descricao: `premissa ${ordem}` });
   return [
+    p(5, 'uma_sessao_por_dia', null, {}),
     p(10, 'recorrencia_mensal', T.escala, { diaSemana: 6, ocorrencias: [1, 3], tiposAceitos: [T.transmissao, T.anual] }),
+    p(11, 'suspensao_perto', T.escala, { tipoReferenciaId: T.anual, dias: 2 }, 'preferencia'),
     p(20, 'proximidade_alvo', T.transmissao, { tipoOrigemId: T.escala, dia: 22, tolerancia: 3, meses: [1, 3, 5, 7, 9, 11] }),
     p(21, 'condicao_livre', T.transmissao, { exige: 'proprio_dia' }),
     p(30, 'data_fixa_anual', T.anual, { datas: [

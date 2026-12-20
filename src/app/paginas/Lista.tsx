@@ -77,7 +77,7 @@ export default function Lista() {
           <div className="lista-linhas">
             {g.itens.map((r) => (
               <RegistroItem key={r.id} registro={r} tipo={porTipo.get(r.tipo_id)} hoje={hoje}
-                aoClicar={editor ? () => navegar(`/registrar/${r.id}`) : undefined} />
+                aoClicar={editor && r.origem !== 'calculado' ? () => navegar(`/registrar/${r.id}`) : undefined} />
             ))}
           </div>
         </section>

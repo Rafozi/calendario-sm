@@ -145,7 +145,7 @@ export default function Calendario() {
                   <div className="lista-linhas">
                     {doDia.map((r) => (
                       <RegistroItem key={r.id} registro={r} tipo={porTipo.get(r.tipo_id)} semData
-                        aoClicar={editor ? () => navegar(`/registrar/${r.id}`) : undefined} />
+                        aoClicar={editor && r.origem !== 'calculado' ? () => navegar(`/registrar/${r.id}`) : undefined} />
                     ))}
                   </div>
                 )}
