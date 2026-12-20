@@ -8,16 +8,17 @@ import { Voltar } from '../../componentes/Voltar';
 export default function Informacoes() {
   const [ano, setAno] = useState(deISO(hojeBrasil()).ano + 1);
   const [resultado, setResultado] = useState('');
+  const [erro, setErro] = useState('');
   const [gerando, setGerando] = useState(false);
   async function gerar() {
-    setGerando(true); setResultado('');
+    setGerando(true); setResultado(''); setErro('');
     try {
       const [tipos, anivs] = await Promise.all([listarTipos(), listarAniversarios()]);
       const infos = informacoesDoAno(ano, anivs);
       const novas = await gravarInformacoes(infos, tipos);
       setResultado(`${novas} informações adicionadas (${infos.length - novas} já existiam).`);
-    } catch (e) {
-      setResultado(`Erro: ${(e as Error).message}`);
+    } catch {
+      setErro(navigator.onLine ? 'Não foi possível gerar as informações. Tente de novo.' : 'Sem conexão. Tente de novo quando a internet voltar.');
     } finally { setGerando(false); }
   }
   return (
@@ -27,7 +28,8 @@ export default function Informacoes() {
       <p>Cria fases da lua, feriados nacionais, datas comemorativas e aniversários. Pode rodar de novo: nada é duplicado.</p>
       <label>Ano<input type="number" min={2024} max={2100} value={ano} onChange={(e) => setAno(Number(e.target.value))} /></label>
       <button onClick={gerar} disabled={gerando}>{gerando ? 'Gerando…' : `Gerar informações de ${ano}`}</button>
-      {resultado && <p>{resultado}</p>}
+      {resultado && <p className="retorno" role="status">{resultado}</p>}
+      {erro && <p className="erro" role="alert">{erro}</p>}
     </section>
   );
 }

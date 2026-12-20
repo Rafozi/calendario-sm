@@ -62,8 +62,8 @@ export default function Exportar() {
       <p>Todas as tabelas que você vê no app, para guardar ou restaurar.</p>
       <button onClick={baixarBackup} disabled={ocupado}>Baixar backup</button>
 
-      {ocupado && <p>Preparando…</p>}
-      {erro && <p role="alert">Não foi possível exportar. Tente de novo.</p>}
+      {ocupado && <p className="carregando" role="status">Preparando…</p>}
+      {erro && <p className="erro" role="alert">Não foi possível exportar. Confira a internet e tente de novo.</p>}
     </section>
   );
 }

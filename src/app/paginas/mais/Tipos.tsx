@@ -1,24 +1,26 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { excluirTipo, listarTipos, salvarTipo } from '../../../dados/cadastros';
 import type { Categoria, TipoRegistro } from '../../../dominio/tipos';
+import EstadoCarga from '../../componentes/EstadoCarga';
+import { avisar } from '../../componentes/Retorno';
 import { Voltar } from '../../componentes/Voltar';
+import { useCarregar } from '../../useCarregar';
 
 const NOVO = { nome: '', categoria: 'evento' as Categoria, cor: '#2563eb', e_sessao: false, codigo: null };
 
 export default function Tipos() {
-  const [tipos, setTipos] = useState<TipoRegistro[]>([]);
+  const carga = useCarregar(listarTipos);
+  const tipos = carga.dados ?? [];
   const [edit, setEdit] = useState<Omit<TipoRegistro, 'id'> & { id?: string }>(NOVO);
   const [erro, setErro] = useState('');
-  const recarregar = () => listarTipos().then(setTipos);
-  useEffect(() => { recarregar(); }, []);
 
   async function enviar(e: FormEvent) {
     e.preventDefault(); setErro('');
-    try { await salvarTipo(edit); setEdit(NOVO); recarregar(); } catch { setErro('Não foi possível salvar (nome repetido?).'); }
+    try { await salvarTipo(edit); avisar(edit.id ? 'Tipo salvo.' : 'Tipo adicionado.'); setEdit(NOVO); await carga.recarregar(); } catch { setErro('Não foi possível salvar (nome repetido?).'); }
   }
   async function excluir(t: TipoRegistro) {
     if (!confirm(`Excluir o tipo "${t.nome}"?`)) return;
-    try { await excluirTipo(t.id); recarregar(); } catch { setErro('Este tipo tem registros e não pode ser excluído.'); }
+    try { await excluirTipo(t.id); avisar('Tipo excluído.'); await carga.recarregar(); } catch { setErro('Este tipo tem registros e não pode ser excluído.'); }
   }
 
   return (
@@ -44,6 +46,8 @@ export default function Tipos() {
         <button>{edit.id ? 'Salvar' : 'Adicionar'}</button>
         {edit.id && <button type="button" className="secundario" onClick={() => setEdit(NOVO)}>Cancelar</button>}
       </form>
+      <EstadoCarga carregando={carga.carregando} erro={carga.erro} vazio={tipos.length === 0} oQue="os tipos"
+        textoVazio="Nenhum tipo cadastrado." aoTentarDeNovo={carga.tentarDeNovo}>
       <div className="lista-linhas" style={{ marginTop: '1.5rem' }}>
       {tipos.map((t) => (
         <div key={t.id} className="linha">
@@ -54,6 +58,7 @@ export default function Tipos() {
         </div>
       ))}
       </div>
+      </EstadoCarga>
     </section>
   );
 }
