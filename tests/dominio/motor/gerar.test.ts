@@ -157,3 +157,17 @@ describe('Transmissão no dia de uma Escala Anual', () => {
     }
   });
 });
+
+describe('Instrutiva no dia de uma Escala Anual', () => {
+  test('de 2026 a 2032 a Instrutiva muda de dia, continua no domingo e nada deixa de ser sugerido', () => {
+    for (let ano = 2026; ano <= 2032; ano++) {
+      const r = gerar(ctx([], premissasIniciais(), ano));
+      const anuais = new Set(r.sugestoes.filter((x) => x.tipoId === T.anual).map((x) => x.data));
+      const inst = r.sugestoes.filter((x) => x.tipoId === T.instrutiva);
+      expect(inst.length).toBeGreaterThan(0);
+      expect(inst.filter((x) => anuais.has(x.data))).toEqual([]);
+      expect(inst.every((x) => diaDaSemana(x.data) === 0)).toBe(true);
+      expect(r.naoSugeridas.filter((a) => a.mensagem.includes('Instrutiva'))).toEqual([]);
+    }
+  });
+});
