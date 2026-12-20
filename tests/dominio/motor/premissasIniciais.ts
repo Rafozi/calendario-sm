@@ -1,12 +1,12 @@
 import type { Premissa } from '../../../src/dominio/motor/tipos';
 import { T, premissa } from './fixtures';
 
-/** Espelho em TypeScript das premissas cadastradas pela migração 20261219000005 (+ nomes da 000006). */
+/** Espelho em TypeScript das premissas cadastradas pela migração 20261219000005 (+ nomes da 000006, Escala Anual aceita na 000008). */
 export function premissasIniciais(): Premissa[] {
   const p = (ordem: number, ...args: Parameters<typeof premissa>): Premissa =>
     ({ ...premissa(args[0], args[1], args[2], args[3], `seed-${ordem}`), ordem, descricao: `premissa ${ordem}` });
   return [
-    p(10, 'recorrencia_mensal', T.escala, { diaSemana: 6, ocorrencias: [1, 3], tiposAceitos: [T.transmissao] }),
+    p(10, 'recorrencia_mensal', T.escala, { diaSemana: 6, ocorrencias: [1, 3], tiposAceitos: [T.transmissao, T.anual] }),
     p(20, 'proximidade_alvo', T.transmissao, { tipoOrigemId: T.escala, dia: 22, tolerancia: 3, meses: [1, 3, 5, 7, 9, 11] }),
     p(30, 'data_fixa_anual', T.anual, { datas: [
       { dia: 6, mes: 1, nome: 'Sessão de Reis' }, { dia: 10, mes: 2, nome: 'Aniversário Mestre Gabriel' },

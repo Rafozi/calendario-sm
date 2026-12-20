@@ -104,3 +104,21 @@ describe('gerar de novo', () => {
     expect(r.sugestoes.some((s) => s.tipoId === T.escala && s.data === '2027-01-02')).toBe(false);
   });
 });
+
+describe('Escala Anual num sábado de Escala', () => {
+  test.each([[2029, '2029-01-06'], [2031, '2031-11-01']])('em %i fica só a Escala Anual de %s', (ano, data) => {
+    const r = gerar(ctx([], premissasIniciais(), ano));
+    const noDia = r.sugestoes.filter((s) => s.data === data);
+    expect(noDia.map((s) => s.tipoId)).toEqual([T.anual]);
+    expect(noDia[0].status).toBe('confirmado');
+    expect(r.alertas.filter((a) => a.forca === 'obrigatoria')).toEqual([]);
+  });
+
+  test('de 2026 a 2032 nenhuma Escala cai no dia de uma Escala Anual', () => {
+    for (let ano = 2026; ano <= 2032; ano++) {
+      const s = gerar(ctx([], premissasIniciais(), ano)).sugestoes;
+      const anuais = new Set(s.filter((x) => x.tipoId === T.anual).map((x) => x.data));
+      expect(s.filter((x) => x.tipoId === T.escala && anuais.has(x.data))).toEqual([]);
+    }
+  });
+});
