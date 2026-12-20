@@ -3,7 +3,7 @@ import { lerCache, salvarCache } from '../dados/cacheOffline';
 import { listarRegistros } from '../dados/registros';
 import type { DataISO, Registro, TipoRegistro } from '../dominio/tipos';
 import { tiposEmCache } from './cacheTipos';
-import { ehErroDeRede } from './erroDeRede';
+import { chaveDoIntervalo, ehErroDeRede } from './erroDeRede';
 
 /** Ao voltar para o app ou reconectar, busca de novo no máximo uma vez a cada INTERVALO_MS. */
 const INTERVALO_MS = 60_000;
@@ -12,7 +12,6 @@ const INTERVALO_MS = 60_000;
  * Chave da cópia offline: por mês, não por dia. A Lista pede "hoje − 366 até hoje + 800", que muda todo
  * dia; com a chave por mês a cópia de ontem continua valendo offline e o localStorage não enche.
  */
-export const chaveDoIntervalo = (de: DataISO, ate: DataISO) => `dados:${de.slice(0, 7)}:${ate.slice(0, 7)}`;
 
 export function useDadosCalendario(de: DataISO, ate: DataISO) {
   const [tipos, setTipos] = useState<TipoRegistro[]>([]);

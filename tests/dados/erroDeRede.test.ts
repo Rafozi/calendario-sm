@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
-import { ehErroDeRede } from '../../src/app/erroDeRede';
-import { chaveDoIntervalo } from '../../src/app/useDadosCalendario';
+import { chaveDoIntervalo, ehErroDeRede } from '../../src/app/erroDeRede';
 
 test('só falha de rede vira "sem conexão"', () => {
   expect(ehErroDeRede(new TypeError('Failed to fetch'), true)).toBe(true);
