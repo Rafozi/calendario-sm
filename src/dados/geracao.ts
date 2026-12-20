@@ -34,6 +34,13 @@ export async function definirStatus(ids: string[], status: 'confirmado' | 'desca
   if (error) throw error;
 }
 
+/** Desfazer: volta para pendente só os que ainda estão no status aplicado (ninguém mexeu neles depois). */
+export async function voltarParaPendente(ids: string[], statusAplicado: 'confirmado' | 'descartado'): Promise<void> {
+  if (ids.length === 0) return;
+  const { error } = await supabase.from('registros').update({ status: 'pendente' }).in('id', ids).eq('status', statusAplicado);
+  if (error) throw error;
+}
+
 export interface ResumoGeracao { sessoes: number; confirmadas: number; informacoes: number }
 
 /** Quantos registros o "Gerar" criou no ano (sessões do motor e informações calculadas). */

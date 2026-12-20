@@ -1,8 +1,8 @@
 import { Check, CalendarClock, Plus, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listarTipos } from '../../dados/cadastros';
-import { definirStatus, listarPendentes } from '../../dados/geracao';
+import { definirStatus, listarPendentes, voltarParaPendente } from '../../dados/geracao';
 import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta } from '../../dominio/datas';
 import type { Registro, TipoRegistro } from '../../dominio/tipos';
 import { corDoRegistro } from '../../dominio/visual';
@@ -23,15 +23,22 @@ function agruparPorMes(regs: Registro[]): Grupo[] {
   return grupos;
 }
 
+/** Quanto tempo o "Desfazer" fica na tela depois de confirmar ou descartar. */
+const DESFAZER_MS = 8000;
+
 export default function Pendentes() {
   const navegar = useNavigate();
   const [pendentes, setPendentes] = useState<Registro[]>([]);
   const [tipos, setTipos] = useState<TipoRegistro[]>([]);
   const [carregando, setCarregando] = useState(true);
+  const [tiposProntos, setTiposProntos] = useState(false);
   const [erro, setErro] = useState(false);
   const [erroSalvar, setErroSalvar] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const [desfazer, setDesfazer] = useState<{ ids: string[]; status: 'confirmado' | 'descartado' } | null>(null);
+  const relogio = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(relogio.current), []);
 
   const recarregar = useCallback(async () => {
     try {
@@ -47,7 +54,8 @@ export default function Pendentes() {
   }, []);
 
   useEffect(() => {
-    listarTipos().then(setTipos).catch(() => setTipos([]));
+    // espera os tipos para não mostrar "Registro" no lugar do tipo por um instante
+    listarTipos().then(setTipos).catch(() => setTipos([])).finally(() => setTiposProntos(true));
     recarregar();
   }, [recarregar]);
 
@@ -63,12 +71,25 @@ export default function Pendentes() {
       await definirStatus(ids, status);
       setErroSalvar(false);
       setSelecionados((s) => new Set([...s].filter((id) => !ids.includes(id))));
+      clearTimeout(relogio.current);
+      setDesfazer({ ids, status });
+      relogio.current = window.setTimeout(() => setDesfazer(null), DESFAZER_MS);
     } catch {
       setErroSalvar(true);
     } finally {
       setSalvando(false);
       await recarregar();
     }
+  }
+
+  async function desfazerUltima() {
+    if (!desfazer) return;
+    clearTimeout(relogio.current);
+    const { ids, status } = desfazer;
+    setDesfazer(null);
+    setSalvando(true);
+    try { await voltarParaPendente(ids, status); setErroSalvar(false); } catch { setErroSalvar(true); }
+    finally { setSalvando(false); await recarregar(); }
   }
 
   function alternar(id: string) {
@@ -91,7 +112,7 @@ export default function Pendentes() {
       <h2 className="sem-topo">Pendentes <span className="sutil num">{carregando ? '' : pendentes.length}</span></h2>
       <p className="sutil">Sugestões do motor e registros a confirmar. Confirme, mova para outra data ou descarte.</p>
       {erroSalvar && <p className="aviso">Não foi possível salvar. Tente de novo.</p>}
-      {carregando ? <p className="carregando">Carregando…</p>
+      {carregando || !tiposProntos ? <p className="carregando">Carregando…</p>
         : erro ? <p className="aviso">Não foi possível carregar os pendentes.</p>
         : pendentes.length === 0 ? <p className="vazio">Nenhum registro pendente. Para criar as sugestões do ano, use “Gerar” na aba Premissas.</p>
         : <>
@@ -154,6 +175,13 @@ export default function Pendentes() {
             </div>
           )}
         </>}
+      {/* fora da lista: se confirmar esvaziar a fila, o Desfazer continua na tela */}
+      {desfazer && sel.length === 0 && (
+        <div className="barra-selecao desfazer" role="status">
+          <span>{plural(desfazer.ids.length, desfazer.status === 'confirmado' ? 'confirmado' : 'descartado')}</span>
+          <button className="secundario pequeno" disabled={salvando} onClick={desfazerUltima}>Desfazer</button>
+        </div>
+      )}
     </section>
   );
 }
