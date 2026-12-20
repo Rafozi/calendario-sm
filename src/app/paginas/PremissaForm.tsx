@@ -14,6 +14,7 @@ import ListaAlertas from '../componentes/ListaAlertas';
 import { useContextoAnos } from '../useContextoAnos';
 import { plural } from '../../dominio/plural';
 import { Voltar } from '../componentes/Voltar';
+import { avisar } from '../componentes/Retorno';
 
 // A chave força um formulário novo ao ir de /premissas/:id para /premissas/nova.
 export default function PremissaForm() {
@@ -69,6 +70,7 @@ function Formulario({ id }: { id?: string }) {
     try {
       if (id && original) await atualizarPremissa(id, r, original.ordem);
       else await criarPremissa(r, proximaOrdem(premissas));
+      avisar(id ? 'Premissa salva.' : 'Premissa criada.');
       navegar('/premissas');
     } catch {
       setErroSalvar('Não foi possível salvar. Tente de novo.');
@@ -80,7 +82,7 @@ function Formulario({ id }: { id?: string }) {
   async function excluir() {
     if (!id || !confirm('Excluir esta premissa? Os registros que ela já gerou continuam no calendário.')) return;
     setErroSalvar('');
-    try { await excluirPremissa(id); navegar('/premissas'); } catch { setErroSalvar('Não foi possível excluir. Tente de novo.'); }
+    try { await excluirPremissa(id); avisar('Premissa excluída.'); navegar('/premissas'); } catch { setErroSalvar('Não foi possível excluir. Tente de novo.'); }
   }
 
   const titulo = <><Voltar para="/premissas" /><h1>{id ? 'Editar premissa' : 'Nova premissa'}</h1></>;

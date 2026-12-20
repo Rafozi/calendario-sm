@@ -10,6 +10,7 @@ import type { TipoRegistro } from '../../dominio/tipos';
 import PainelAlertas from '../componentes/PainelAlertas';
 import { useContextoAnos } from '../useContextoAnos';
 import { Voltar } from '../componentes/Voltar';
+import { avisar } from '../componentes/Retorno';
 
 const VAZIO = (data: string): DadosRegistro => ({ tipo_id: '', data, hora: null, titulo: '', descricao: null, status: 'confirmado' });
 
@@ -74,6 +75,7 @@ function Formulario() {
     try {
       if (id) await atualizarRegistro(id, dados, sobrescrever ? null : versao);
       else await criarRegistro(dados);
+      avisar(id ? 'Registro salvo.' : 'Registro criado.');
       voltar();
     } catch (e) {
       if (e instanceof ConflitoEdicao) setConflito(true);
@@ -85,10 +87,15 @@ function Formulario() {
 
   async function excluir() {
     if (!id || !confirm('Excluir este registro?')) return;
-    try { await excluirRegistro(id); voltar(); } catch { setErro('Não foi possível excluir.'); }
+    try { await excluirRegistro(id); avisar('Registro excluído.'); voltar(); } catch { setErro('Não foi possível excluir.'); }
   }
 
   const enviar = (e: FormEvent) => { e.preventDefault(); salvar(); };
+
+  // editando: espera o registro e os tipos chegarem, senão o formulário aparece vazio e o que for digitado se perde
+  if (id && (!versao || tipos.length === 0) && !erro) {
+    return <section><Voltar para="/registrar" historico /><h1>Editar registro</h1><p className="carregando">Carregando…</p></section>;
+  }
 
   return (
     <section>

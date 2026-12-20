@@ -4,6 +4,7 @@ import { SessaoProvider, useSessao } from './sessao';
 import Navegacao from './componentes/Navegacao';
 import DicaInstalar from './componentes/DicaInstalar';
 import AvisoNovaVersao from './componentes/AvisoNovaVersao';
+import Retorno from './componentes/Retorno';
 import Entrar from './paginas/Entrar';
 import Convite from './paginas/Convite';
 import Recuperar from './paginas/Recuperar';
@@ -51,6 +52,7 @@ export default function App() {
     <SessaoProvider>
       <HashRouter>
         <AvisoNovaVersao />
+        <Retorno />
         <DesvioRecuperacao />
         <Routes>
           <Route path="/entrar" element={<Entrar />} />

@@ -401,3 +401,14 @@ p.retorno:empty { margin: 0; }
   .faixa.nova-versao { bottom: 1.25rem; }
   body:has(.navegacao) .faixa.nova-versao { left: calc(50% + var(--barra-lateral) / 2); width: min(860px, calc(100% - var(--barra-lateral) - 3rem)); }
 }
+
+/* Retorno depois de salvar ("Registro salvo"): no topo, para não brigar com as barras de baixo */
+.retorno-flutuante { position: fixed; z-index: 40; top: calc(.75rem + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: calc(100% - 2rem); pointer-events: none; }
+.retorno-flutuante p { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .6rem 1rem; border-radius: 999px;
+  background: var(--texto); color: #fff; font-size: .9375rem; font-weight: 550; box-shadow: 0 8px 24px rgb(27 36 32 / .25);
+  animation: retorno-entra .2s ease-out; }
+.retorno-flutuante svg { width: 18px; height: 18px; color: #8fd3ad; flex: none; }
+@keyframes retorno-entra { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .retorno-flutuante p { animation: none; } }
+@media (min-width: 900px) { body:has(.navegacao) .retorno-flutuante { left: calc(50% + var(--barra-lateral) / 2); } }
