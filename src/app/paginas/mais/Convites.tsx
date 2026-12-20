@@ -11,8 +11,20 @@ export default function Convites() {
   const [nivelId, setNivelId] = useState(3);
   const [validade, setValidade] = useState(7);
   const [maxUsos, setMaxUsos] = useState('');
-  const recarregar = () => listarConvites().then(setConvites);
-  useEffect(() => { listarNiveis().then(setNiveis); recarregar(); }, []);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState('');
+  const [aviso, setAviso] = useState('');
+  const recarregar = async () => {
+    try { setConvites(await listarConvites()); setErro(''); }
+    catch { setErro('Não foi possível carregar os convites. Confira a internet.'); }
+    finally { setCarregando(false); }
+  };
+  useEffect(() => { listarNiveis().then(setNiveis).catch(() => {}); recarregar(); }, []);
+  const avisar = (texto: string) => { setAviso(texto); setTimeout(() => setAviso((a) => (a === texto ? '' : a)), 3000); };
+  async function tentar(acao: () => Promise<unknown>, ok: string, falha: string) {
+    setErro('');
+    try { await acao(); avisar(ok); } catch { setErro(falha); }
+  }
 
   const nomeNivel = (id: number) => niveis.find((n) => n.id === id)?.nome ?? '';
   const link = (c: Convite) => linkConvite(c.token, location.origin, import.meta.env.BASE_URL);
@@ -20,8 +32,10 @@ export default function Convites() {
 
   async function gerar(e: FormEvent) {
     e.preventDefault();
-    await criarConvite({ nivel_id: nivelId, validade_dias: validade, max_usos: maxUsos ? Number(maxUsos) : null });
-    setMaxUsos(''); recarregar();
+    await tentar(async () => {
+      await criarConvite({ nivel_id: nivelId, validade_dias: validade, max_usos: maxUsos ? Number(maxUsos) : null });
+      setMaxUsos(''); await recarregar();
+    }, 'Convite gerado.', 'Não foi possível gerar o convite. Tente de novo.');
   }
 
   return (
@@ -40,6 +54,10 @@ export default function Convites() {
         </>}
         <button>Gerar convite</button>
       </form>
+      <p className="sutil retorno" role="status" aria-live="polite">{aviso}</p>
+      {erro && <p className="erro" role="alert">{erro} <button type="button" className="link" onClick={recarregar}>Tentar de novo</button></p>}
+      {carregando && <p className="carregando">Carregando…</p>}
+      {!carregando && !erro && convites.length === 0 && <p className="vazio">Nenhum convite ainda.</p>}
       {convites.map((c) => {
         const st = statusConvite(c, new Date());
         return (
@@ -48,11 +66,11 @@ export default function Convites() {
             expira {new Date(c.expira_em).toLocaleString('pt-BR')}
             {st === 'ativo' && (
               <div className="grupo-botoes" style={{ marginTop: '.75rem' }}>
-                <button className="secundario" onClick={() => navigator.clipboard.writeText(link(c))}>Copiar link</button>
+                <button className="secundario" onClick={() => tentar(() => navigator.clipboard.writeText(link(c)), 'Link copiado.', 'Não foi possível copiar o link.')}>Copiar link</button>
                 <a href={urlWhatsApp(mensagemWhatsApp(link(c), nomeNivel(c.nivel_id)))} target="_blank" rel="noreferrer">
                   <button className="secundario" type="button">Enviar no WhatsApp</button>
                 </a>
-                <button className="secundario" onClick={async () => { await revogarConvite(c.id); recarregar(); }}>Revogar</button>
+                <button className="secundario" onClick={() => tentar(async () => { await revogarConvite(c.id); await recarregar(); }, 'Convite revogado.', 'Não foi possível revogar. Tente de novo.')}>Revogar</button>
               </div>
             )}
           </div>

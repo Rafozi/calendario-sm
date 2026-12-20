@@ -380,3 +380,5 @@ label.alvo-toque { display: inline-flex; align-items: center; justify-content: c
 .aparelhos li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem 1rem; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+p.retorno { color: var(--verde-texto); font-weight: 550; }
+p.retorno:empty { margin: 0; }

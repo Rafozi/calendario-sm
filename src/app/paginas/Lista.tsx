@@ -17,7 +17,7 @@ export default function Lista() {
   const navegar = useNavigate();
   const [filtro, setFiltro] = useState<Filtro>(FILTRO_PADRAO);
   const [verAnteriores, setVerAnteriores] = useState(false);
-  const { tipos, registros, offlineDesde } = useDadosCalendario(somarDias(hoje, -366), somarDias(hoje, 800));
+  const { tipos, registros, carregando, offlineDesde, recarregar } = useDadosCalendario(somarDias(hoje, -366), somarDias(hoje, 800));
   const porTipo = useMemo(() => new Map(tipos.map((t) => [t.id, t])), [tipos]);
   const [termo, setTermo] = useState('');
   const termoAdiado = useDeferredValue(termo);
@@ -54,7 +54,14 @@ export default function Lista() {
         )}
       </div>
       {verFiltros && <Filtros tipos={tipos} filtro={filtro} aoMudar={setFiltro} />}
-      {grupos.length === 0 && (
+      {registros.length === 0 && carregando && <p className="carregando" role="status">Carregando…</p>}
+      {registros.length === 0 && !carregando && offlineDesde && (
+        <p className="vazio">
+          Não foi possível carregar os registros. Confira a internet.{' '}
+          <button type="button" className="link" onClick={recarregar}>Tentar de novo</button>
+        </p>
+      )}
+      {grupos.length === 0 && !(registros.length === 0 && (carregando || offlineDesde)) && (
         <p className="vazio">
           {buscando
             ? <>Nada encontrado para “{termo.trim()}” {verAnteriores ? 'nos anteriores' : 'nos próximos'}.{' '}
