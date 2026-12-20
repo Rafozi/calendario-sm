@@ -147,6 +147,12 @@ describe('Transmissão no dia de uma Escala Anual', () => {
     expect(r.alertas.filter((a) => a.forca === 'obrigatoria' && /julho|Transmiss|Escala/.test(a.mensagem))).toEqual([]);
   });
 
+  test('sem a premissa de dia livre da Transmissão, ela fica em 22/07/2028 junto com a Escala Anual', () => {
+    const premissas = premissasIniciais().filter((p) => !(p.modelo === 'condicao_livre' && p.tipo_alvo_id === T.transmissao));
+    const s = gerar(ctx([], premissas, 2028)).sugestoes.filter((x) => x.data === '2028-07-22');
+    expect(s.map((x) => x.tipoId).sort()).toEqual([T.anual, T.transmissao].sort());
+  });
+
   test('de 2026 a 2032 nenhuma Transmissão cai no dia de uma Escala Anual e todo mês ímpar tem uma', () => {
     for (let ano = 2026; ano <= 2032; ano++) {
       const s = gerar(ctx([], premissasIniciais(), ano)).sugestoes;

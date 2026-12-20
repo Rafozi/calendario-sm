@@ -1,9 +1,9 @@
 import { diaDaSemana, diasNoMes, diferencaDias, formatarDataCurta, paraISO, somarDias } from '../datas';
 import type { DataISO, Registro } from '../tipos';
-import { NOMES_DIAS, NOMES_MESES_MIN, anoDe, conta, fmt, nEsimoDiaSemana, nomeTipo } from './contexto';
+import { NOMES_DIAS, NOMES_MESES_MIN, anoDe, conta, fmt, nEsimoDiaSemana, nomeTipo, sessoesNoDia } from './contexto';
 import { periodos } from './modelos/frequencia';
 import type {
-  Alerta, ContextoAno, ParamsDataFixaAnual, ParamsFrequenciaMinima, ParamsIntervalo, ParamsJanelaPrimeira,
+  Alerta, ContextoAno, ParamsCondicaoLivre, ParamsDataFixaAnual, ParamsFrequenciaMinima, ParamsIntervalo, ParamsJanelaPrimeira,
   ParamsOrdemPrimeiras, ParamsProximidadeAlvo, ParamsRecorrenciaMensal, Premissa,
 } from './tipos';
 import { compararAlertas, validar } from './validar';
@@ -83,8 +83,9 @@ class Gerador {
   // ---------- 1. fixos e derivados ----------
   fixos() {
     const convertidas = new Map<string, Set<DataISO>>(); // tipo de origem → datas que viram outro tipo
-    for (const p of this.ativas.filter((x) => x.modelo === 'proximidade_alvo')) this.proximidade(p, convertidas);
+    // datas fixas primeiro: a Transmissão (proximidade) precisa saber quais dias já estão ocupados
     for (const p of this.ativas.filter((x) => x.modelo === 'data_fixa_anual')) this.dataFixa(p);
+    for (const p of this.ativas.filter((x) => x.modelo === 'proximidade_alvo')) this.proximidade(p, convertidas);
     for (const p of this.ativas.filter((x) => x.modelo === 'recorrencia_mensal')) this.recorrencia(p, convertidas);
   }
 
@@ -100,11 +101,10 @@ class Gerador {
       });
   }
 
-  private datasFixasObrigatorias(): Set<DataISO> {
-    return new Set(this.ativas
-      .filter((p) => p.modelo === 'data_fixa_anual' && p.forca === 'obrigatoria')
-      .flatMap((p) => (p.parametros as unknown as ParamsDataFixaAnual).datas
-        .map(({ dia, mes }) => paraISO(this.ctx.ano, mes, dia))));
+  /** Premissa obrigatória "Dia livre: o próprio dia" do tipo: sessão nenhuma pode ocupar o dia. */
+  private exigeProprioDiaLivre(tipoId: string | null): boolean {
+    return this.ativas.some((p) => p.modelo === 'condicao_livre' && p.forca === 'obrigatoria' && p.tipo_alvo_id === tipoId
+      && (p.parametros as unknown as ParamsCondicaoLivre).exige === 'proprio_dia');
   }
 
   private proximidade(p: Premissa, convertidas: Map<string, Set<DataISO>>) {
@@ -114,8 +114,11 @@ class Gerador {
     const diaSemanaOrigem = origem[0]?.diaSemana ?? 6;
     const conv = convertidas.get(pr.tipoOrigemId) ?? new Set<DataISO>();
     convertidas.set(pr.tipoOrigemId, conv);
-    // dias de Escala Anual (datas fixas obrigatórias): a Transmissão nunca cai neles
-    const fixas = this.datasFixasObrigatorias();
+    // com a premissa "Dia livre: o próprio dia", a Transmissão não cai num dia que já tem outra sessão
+    // (ex.: Escala Anual); a Escala que ela substituiria não conta
+    const exigeLivre = this.exigeProprioDiaLivre(p.tipo_alvo_id);
+    const ocupado = (d: DataISO) => exigeLivre && sessoesNoDia(this.ctxAtual(), d)
+      .some((r) => r.tipo_id !== pr.tipoOrigemId && r.tipo_id !== p.tipo_alvo_id);
     const nomeOri = nomeTipo(this.ctx, pr.tipoOrigemId);
     const datasOrigem = new Set(origem.map((o) => o.data));
     for (const mes of pr.meses) {
@@ -123,22 +126,22 @@ class Gerador {
       const fimMes = paraISO(this.ctx.ano, mes, diasNoMes(this.ctx.ano, mes));
       const de = paraISO(this.ctx.ano, mes, Math.max(1, pr.dia - pr.tolerancia));
       const ate = paraISO(this.ctx.ano, mes, Math.min(diasNoMes(this.ctx.ano, mes), pr.dia + pr.tolerancia));
-      const naJanela = origem.map((o) => o.data).filter((d) => d >= de && d <= ate && !fixas.has(d));
+      const naJanela = origem.map((o) => o.data).filter((d) => d >= de && d <= ate && !ocupado(d));
       let data: DataISO | undefined = naJanela[0];
       let motivo = `${nome}: a ${nomeOri} de ${fmt(data ?? de)} está a até ${pr.tolerancia} dias do dia ${pr.dia}.`;
       if (!data) {
         const perto = (a: DataISO, b: DataISO) => Math.abs(diaDoMes(a) - pr.dia) - Math.abs(diaDoMes(b) - pr.dia);
-        const livres = (d: DataISO) => diaDaSemana(d) === diaSemanaOrigem && !fixas.has(d);
+        const livres = (d: DataISO) => diaDaSemana(d) === diaSemanaOrigem && !ocupado(d);
         data = diasEntre(de, ate).filter(livres).sort(perto)[0];
         motivo = `${nome} extra: nenhuma ${nomeOri} a até ${pr.tolerancia} dias do dia ${pr.dia} em ${NOMES_MESES_MIN[mes - 1]}.`;
         if (!data) {
-          // a janela inteira é dia de Escala Anual: o dia livre mais perto no mês; no empate, converte uma Escala
+          // a janela inteira está ocupada: o dia livre mais perto no mês; no empate, converte uma Escala
           data = diasEntre(inicioMes, fimMes).filter(livres)
             .sort((a, b) => perto(a, b) || Number(datasOrigem.has(b)) - Number(datasOrigem.has(a)) || a.localeCompare(b))[0];
           if (data) {
             motivo = datasOrigem.has(data)
-              ? `${nome}: o dia ${pr.dia} é Escala Anual, então a ${nomeOri} de ${fmt(data)} vira ${nome}.`
-              : `${nome} extra: o dia ${pr.dia} é Escala Anual, então fica para ${fmt(data)}.`;
+              ? `${nome}: o dia ${pr.dia} já tem outra sessão, então a ${nomeOri} de ${fmt(data)} vira ${nome}.`
+              : `${nome} extra: o dia ${pr.dia} já tem outra sessão, então fica para ${fmt(data)}.`;
           }
         }
         if (data && datasOrigem.has(data)) naJanela.push(data);
