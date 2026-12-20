@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { limparCacheDeDados } from '../dados/cacheOffline';
 import { buscarMeuUsuario } from '../dados/cadastros';
 import { supabase } from '../dados/supabase';
+import { ehErroDeRede } from './erroDeRede';
+import { decidirAcesso, esquecerAcesso, lerAcessoSalvo, salvarAcesso, type Consulta } from './sessaoOffline';
 import type { Nivel, Usuario } from '../dominio/tipos';
 
 interface Sessao {
@@ -19,14 +21,33 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   const [recuperandoSenha, setRecuperandoSenha] = useState(
     () => new URLSearchParams(location.search).has('recuperar'));
 
+  // offline: o acesso veio da cópia do aparelho; tenta o servidor de novo quando a rede voltar
+  const [offline, setOffline] = useState(false);
+
   const recarregar = useCallback(async () => {
-    const { data } = await supabase.auth.getSession();
-    const uid = data.session?.user.id;
-    const r = uid ? await buscarMeuUsuario(uid).catch(() => null) : null;
-    setUsuario(r?.usuario ?? null);
-    setNivel(r?.nivel ?? null);
+    const { data, error: erroSessao } = await supabase.auth.getSession();
+    const uid = data.session?.user.id ?? null;
+    let consulta: Consulta = { tipo: 'ok', acesso: null };
+    if (uid) {
+      try { consulta = { tipo: 'ok', acesso: await buscarMeuUsuario(uid) }; }
+      catch (e) { consulta = ehErroDeRede(e) ? { tipo: 'rede' } : { tipo: 'erro' }; }
+    } else if (erroSessao && ehErroDeRede(erroSessao)) {
+      consulta = { tipo: 'rede' }; // token vencido e sem internet para renovar
+    }
+    const r = decidirAcesso(uid, consulta, lerAcessoSalvo(), !uid && consulta.tipo === 'rede');
+    if (consulta.tipo === 'ok') { if (r.acesso) salvarAcesso(r.acesso); else esquecerAcesso(); }
+    setUsuario(r.acesso?.usuario ?? null);
+    setNivel(r.acesso?.nivel ?? null);
+    setOffline(r.offline);
     setCarregando(false);
   }, []);
+
+  useEffect(() => {
+    if (!offline) return;
+    const aoVoltar = () => { recarregar(); };
+    window.addEventListener('online', aoVoltar);
+    return () => window.removeEventListener('online', aoVoltar);
+  }, [offline, recarregar]);
 
   useEffect(() => {
     recarregar();
@@ -40,7 +61,7 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   }, [recarregar]);
 
   // ao sair, apaga a cópia offline dos dados (celular compartilhado); as preferências do aparelho ficam
-  const sair = useCallback(async () => { await supabase.auth.signOut(); limparCacheDeDados(); }, []);
+  const sair = useCallback(async () => { esquecerAcesso(); limparCacheDeDados(); await supabase.auth.signOut(); }, []);
   const editor = nivel?.tipo === 'edicao' && !!usuario?.ativo;
   // mesmo objeto enquanto nada muda: os consumidores não renderizam de novo à toa
   const valor = useMemo(() => ({ carregando, usuario, nivel, editor, recuperandoSenha, sair, recarregar }),

@@ -4,11 +4,18 @@ import {
 } from '../../dados/biometria';
 import { useSessao } from '../sessao';
 import { useConfirmacao } from '../componentes/Confirmacao';
+import { Voltar } from '../componentes/Voltar';
+
+// as mensagens da biometria já vêm em português; falha de rede ou erro inesperado ganha uma frase própria
+const mensagem = (e: unknown, padrao: string) => {
+  if (!navigator.onLine) return 'Sem conexão. Tente de novo quando a internet voltar.';
+  return e instanceof Error && !(e instanceof TypeError) && e.message ? e.message : padrao;
+};
 
 const dataBR = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
 export default function Conta() {
-  const { usuario, nivel, sair } = useSessao();
+  const { usuario, nivel, editor, sair } = useSessao();
   const [suporta, setSuporta] = useState<boolean | null>(null);
   const [aparelhos, setAparelhos] = useState<AparelhoBiometria[]>([]);
   const [erro, setErro] = useState('');
@@ -18,7 +25,7 @@ export default function Conta() {
 
   const carregar = useCallback(async () => {
     try { setAparelhos(await listarBiometrias()); }
-    catch (e) { setErro((e as Error).message); }
+    catch (e) { setErro(mensagem(e, 'Não foi possível carregar os aparelhos com biometria.')); }
   }, []);
 
   useEffect(() => {
@@ -31,7 +38,7 @@ export default function Conta() {
       await ativarBiometria();
       await carregar();
       setOk('Biometria ativada. Da próxima vez toque em "Entrar com biometria".');
-    } catch (e) { setErro((e as Error).message); }
+    } catch (e) { setErro(mensagem(e, 'Não foi possível ativar a biometria. Tente de novo.')); }
     setOcupado(false);
   }
 
@@ -40,12 +47,14 @@ export default function Conta() {
     if (!sim) return;
     setErro(''); setOk('');
     try { await removerBiometria(id); await carregar(); }
-    catch (e) { setErro((e as Error).message); }
+    catch (e) { setErro(mensagem(e, 'Não foi possível remover a biometria. Tente de novo.')); }
   }
 
   return (
     <section className="conta">
       {dialogo}
+      {/* para o editor, Conta é uma subpágina de Mais; para quem só vê, é uma aba */}
+      {editor && <Voltar para="/mais" historico />}
       <h1>Minha conta</h1>
       <dl className="cartao">
         <dt>Nome</dt><dd>{usuario?.nome}</dd>
@@ -70,8 +79,8 @@ export default function Conta() {
           <button type="button" onClick={ativar} disabled={ocupado}>Ativar biometria neste aparelho</button>
         </>
       )}
-      {ok && <p className="ok">{ok}</p>}
-      {erro && <p className="erro">{erro}</p>}
+      {ok && <p className="ok" role="status">{ok}</p>}
+      {erro && <p className="erro" role="alert">{erro}</p>}
 
       <p><button type="button" className="secundario" onClick={sair}>Sair</button></p>
     </section>

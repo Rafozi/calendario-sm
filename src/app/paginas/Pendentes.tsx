@@ -110,8 +110,8 @@ export default function Pendentes() {
         <button type="button" onClick={() => navegar('/registrar/novo')}><Plus aria-hidden /> Novo registro</button>
       </header>
 
-      <h2 className="sem-topo">Pendentes <span className="sutil num">{carregando ? '' : pendentes.length}</span></h2>
-      <p className="sutil">Sugestões do motor e registros a confirmar. Confirme, mova para outra data ou descarte.</p>
+      <h2 className="sem-topo pendentes-titulo">Pendentes <span className="sutil num">{carregando ? '' : pendentes.length}</span></h2>
+      <p className="sutil ajuda-pendentes">Sugestões do motor e registros a confirmar. Confirme, mova para outra data ou descarte.</p>
       {erroSalvar && <p className="erro" role="alert">Não foi possível salvar. Tente de novo.</p>}
       {carregando || !tiposProntos ? <p className="carregando">Carregando…</p>
         : erro ? <p className="erro" role="alert">Não foi possível carregar os pendentes. Confira a internet.</p>
@@ -141,7 +141,9 @@ export default function Pendentes() {
                       <span className="data" aria-hidden>
                         <strong>{deISO(r.data).dia}</strong><span>{DIAS_SEMANA_CURTOS[diaDaSemana(r.data)]}</span>
                       </span>
-                      <span className="corpo">
+                      {/* no celular o item inteiro abre o registro (mover/editar); o botão Mover fica no computador */}
+                      <button type="button" className="corpo" onClick={() => navegar(`/registrar/${r.id}`)}
+                        aria-label={`Abrir ${r.titulo} em ${dataCurta}`}>
                         <span className="titulo">{r.titulo}</span>
                         {(r.hora || !mesmoNome) && (
                           <span className="meta">
@@ -150,12 +152,12 @@ export default function Pendentes() {
                           </span>
                         )}
                         {motivo && <span className="motivo" title={motivo}>{motivo}</span>}
-                      </span>
+                      </button>
                       <span className="acoes">
                         <button type="button" className="fantasma pequeno confirmar" disabled={salvando} onClick={() => aplicar([r.id], 'confirmado')}>
-                          <Check aria-hidden />Confirmar
+                          <Check aria-hidden /><span className="rotulo">Confirmar</span>
                         </button>
-                        <button type="button" className="fantasma pequeno" onClick={() => navegar(`/registrar/${r.id}`)}>
+                        <button type="button" className="fantasma pequeno mover" onClick={() => navegar(`/registrar/${r.id}`)}>
                           <CalendarClock aria-hidden /><span className="rotulo">Mover</span>
                         </button>
                         <button type="button" className="fantasma pequeno" disabled={salvando} onClick={() => aplicar([r.id], 'descartado')}>

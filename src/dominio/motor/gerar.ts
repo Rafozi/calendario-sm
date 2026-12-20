@@ -24,6 +24,15 @@ export interface ResultadoGeracao {
 }
 
 const MAX_OCORRENCIAS = 60;
+/**
+ * Peso de cada ressalva de preferência, para desempatar datas com o mesmo número de ressalvas: sair da janela
+ * preferida da primeira do ano pesa menos que errar o intervalo, que pesa menos que errar o dia da semana ou ocupar
+ * um dia que deveria estar livre (ex.: a Direção prefere uma sexta a 63 dias da anterior a uma quarta a 75 dias).
+ */
+const PESO_RESSALVA: Record<string, number> = {
+  janela_primeira: 1, ordem_primeiras: 1, intervalo: 2, excecao_limitada: 2, frequencia_minima: 2,
+  dia_semana: 3, condicao_livre: 3,
+};
 const MODELOS_FIXOS = new Set(['recorrencia_mensal', 'data_fixa_anual', 'proximidade_alvo']);
 const MODELOS_FLEXIVEIS = new Set(['intervalo', 'janela_primeira', 'frequencia_minima']);
 
@@ -240,9 +249,16 @@ class Gerador {
   }
 
   private porIntervalo(tipoId: string, doTipo: Premissa[]) {
-    const intervalos = doTipo.filter((p) => p.modelo === 'intervalo').map((p) => p.parametros as unknown as ParamsIntervalo);
+    const premissasIntervalo = doTipo.filter((p) => p.modelo === 'intervalo');
+    const intervalos = premissasIntervalo.map((p) => p.parametros as unknown as ParamsIntervalo);
+    // janela das ocorrências seguintes: a mais larga entre todas as premissas de intervalo (o melhor() prefere as datas
+    // que atendem as de preferência)
     const minimo = Math.min(...intervalos.map((i) => i.minimo ?? 1));
     const maximo = Math.max(...intervalos.map((i) => i.maximo ?? i.minimo ?? 90));
+    // limite rígido para a primeira do ano: só os intervalos obrigatórios. Um intervalo de preferência ou desejável
+    // nunca pode deixar o ano sem nenhuma ocorrência (ex.: Direção de 75 a 105 dias depois de uma em 29/12).
+    const minimoObrigatorio = Math.max(1, ...premissasIntervalo.filter((p) => p.forca === 'obrigatoria')
+      .map((p) => (p.parametros as unknown as ParamsIntervalo).minimo ?? 1));
     const janelaObrig = doTipo.find((p) => p.modelo === 'janela_primeira' && p.forca === 'obrigatoria');
     const driver = doTipo.find((p) => p.modelo === 'intervalo')!;
     const ativosDoTipo = () => this.registros.filter((r) => r.tipo_id === tipoId && conta(r))
@@ -258,7 +274,9 @@ class Gerador {
         const jp = janelaObrig?.parametros as unknown as ParamsJanelaPrimeira | undefined;
         de = jp && k === 1 ? `${this.ctx.ano}-${jp.de}` : this.inicio;
         ate = jp && k === 1 ? `${this.ctx.ano}-${jp.ate}` : this.fim;
-        if (anterior) de = maiorData(de, somarDias(anterior.data, minimo));
+        if (anterior) de = maiorData(de, somarDias(anterior.data, minimoObrigatorio));
+        // janela invertida: usa a janela obrigatória inteira e deixa a conferência apontar o que não foi atendido
+        if (de > ate && jp && k === 1) de = `${this.ctx.ano}-${jp.de}`;
       } else {
         de = somarDias(anterior!.data, minimo);
         const ateSemCorte = somarDias(anterior!.data, maximo);
@@ -276,9 +294,10 @@ class Gerador {
         && (primeiraDoAno || r.data <= ate));
       if (existente) { anterior = existente; continue; }
       const escolha = this.melhor(tipoId, diasEntre(de, ate));
+      // a janela continua no ano seguinte: se aqui só sobra data com ressalva (ex.: Direção numa quarta em 30/12),
+      // a próxima ocorrência fica para a geração daquele ano
+      if (cortadaNoFimDoAno && (!escolha || escolha.ressalvas.length > 0)) return;
       if (!escolha) {
-        // a janela continua no ano seguinte: a próxima ocorrência fica para a geração daquele ano
-        if (cortadaNoFimDoAno) return;
         this.naoSugeridas.push(naoSugerida(driver, chave,
           `Não foi possível sugerir ${nomeTipo(this.ctx, tipoId)} entre ${fmt(de)} e ${fmt(ate)}`));
         return;
@@ -319,13 +338,15 @@ class Gerador {
   }
 
   /**
-   * Melhor data: não cria alerta obrigatório novo; menos alertas de preferência novos; depois menos
-   * premissas desejáveis contrariadas; desempate pela mais cedo.
+   * Melhor data: não cria alerta obrigatório novo; menos alertas de preferência novos; no empate, as ressalvas
+   * mais leves (ver PESO_RESSALVA); depois menos premissas desejáveis contrariadas; por fim, a mais cedo.
    */
   private melhor(tipoId: string, candidatas: DataISO[]): { data: DataISO; ressalvas: Alerta[] } | null {
     const base = this.ctxAtual();
     const antes = validarTudo(base);
-    let melhor: { data: DataISO; ressalvas: Alerta[]; desejaveis: number } | null = null;
+    const modelo = new Map(this.ctx.premissas.map((p) => [p.id, p.modelo]));
+    const peso = (as: Alerta[]) => as.reduce((t, a) => t + (PESO_RESSALVA[modelo.get(a.premissaId) ?? ''] ?? 2), 0);
+    let melhor: { data: DataISO; ressalvas: Alerta[]; peso: number; desejaveis: number } | null = null;
     for (const data of candidatas) {
       const teste: Registro = {
         id: '__candidata__', tipo_id: tipoId, data, hora: null, titulo: '', descricao: null,
@@ -336,9 +357,10 @@ class Gerador {
       if (novos.some((a) => a.forca === 'obrigatoria')) continue;
       const ressalvas = novos.filter((a) => a.forca === 'preferencia');
       const desejaveis = novos.length - ressalvas.length;
-      if (!melhor || ressalvas.length < melhor.ressalvas.length
-        || (ressalvas.length === melhor.ressalvas.length && desejaveis < melhor.desejaveis)) {
-        melhor = { data, ressalvas, desejaveis };
+      const p = peso(ressalvas);
+      const n = ressalvas.length; const m = melhor?.ressalvas.length ?? 0;
+      if (!melhor || n < m || (n === m && (p < melhor.peso || (p === melhor.peso && desejaveis < melhor.desejaveis)))) {
+        melhor = { data, ressalvas, peso: p, desejaveis };
       }
       if (melhor.ressalvas.length === 0 && melhor.desejaveis === 0) break;
     }
@@ -362,8 +384,9 @@ class Gerador {
   }
 }
 
+/** Ocorrência que o motor não conseguiu sugerir: o alerta tem a força da premissa que pedia a ocorrência. */
 function naoSugerida(p: Premissa, chave: string, mensagem: string): Alerta {
-  return { chave: `nao:${chave}`, forca: 'obrigatoria', premissaId: p.id, registrosIds: [], mensagem };
+  return { chave: `nao:${chave}`, forca: p.forca, premissaId: p.id, registrosIds: [], mensagem };
 }
 
 function diasEntre(de: DataISO, ate: DataISO): DataISO[] {

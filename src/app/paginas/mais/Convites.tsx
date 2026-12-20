@@ -15,11 +15,13 @@ export default function Convites() {
   const [dialogo, confirmar] = useConfirmacao();
   const [maxUsos, setMaxUsos] = useState('');
   const [carregando, setCarregando] = useState(true);
+  // erro ao carregar a lista (com "Tentar de novo") e erro de uma ação (gerar, copiar, revogar) são separados
+  const [erroCarga, setErroCarga] = useState('');
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const recarregar = async () => {
-    try { setConvites(await listarConvites()); setErro(''); }
-    catch { setErro('Não foi possível carregar os convites. Confira a internet.'); }
+    try { setConvites(await listarConvites()); setErroCarga(''); }
+    catch { setErroCarga('Não foi possível carregar os convites. Confira a internet.'); }
     finally { setCarregando(false); }
   };
   useEffect(() => { listarNiveis().then(setNiveis).catch(() => {}); recarregar(); }, []);
@@ -28,6 +30,10 @@ export default function Convites() {
     setErro('');
     try { await acao(); avisar(ok); } catch { setErro(falha); }
   }
+
+  const [agora] = useState(() => new Date());
+  const ativos = convites.filter((c) => statusConvite(c, agora) === 'ativo');
+  const encerrados = convites.filter((c) => statusConvite(c, agora) !== 'ativo');
 
   const nomeNivel = (id: number) => niveis.find((n) => n.id === id)?.nome ?? '';
   const link = (c: Convite) => linkConvite(c.token, location.origin, import.meta.env.BASE_URL);
@@ -68,30 +74,40 @@ export default function Convites() {
         <button>Gerar convite</button>
       </form>
       <p className="sutil retorno" role="status" aria-live="polite">{aviso}</p>
-      {erro && <p className="erro" role="alert">{erro} <button type="button" className="link" onClick={recarregar}>Tentar de novo</button></p>}
-      {carregando && <p className="carregando">Carregando…</p>}
-      {!carregando && !erro && convites.length === 0 && <p className="vazio">Nenhum convite ainda.</p>}
-      {convites.map((c) => {
-        const st = statusConvite(c, new Date());
-        return (
-          <div key={c.id} className="cartao convite">
-            <p className="convite-topo"><strong>{nomeNivel(c.nivel_id)}</strong> <span className={`etiqueta st-${st}`}>{st}</span></p>
-            <p className="sutil">
-              {c.max_usos ? `${c.usos} de ${plural(c.max_usos, 'cadastro')}` : plural(c.usos, 'cadastro')}
-              {' · '}{st === 'expirado' ? 'expirou' : 'expira'} em {new Date(c.expira_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
-            </p>
-            {st === 'ativo' && (
-              <div className="grupo-botoes mt-1">
-                <button type="button" className="secundario" onClick={() => tentar(() => navigator.clipboard.writeText(link(c)), 'Link copiado.', 'Não foi possível copiar o link.')}>Copiar link</button>
-                <a className="botao secundario" href={urlWhatsApp(mensagemWhatsApp(link(c), nomeNivel(c.nivel_id)))} target="_blank" rel="noreferrer">
-                  Enviar no WhatsApp
-                </a>
-                <button type="button" className="secundario" onClick={() => revogar(c)}>Revogar</button>
-              </div>
-            )}
-          </div>
-        );
-      })}
+      {erro && <p className="erro" role="alert">{erro}</p>}
+      {erroCarga && <p className="erro" role="alert">{erroCarga} <button type="button" className="link" onClick={recarregar}>Tentar de novo</button></p>}
+      {carregando && <p className="carregando" role="status">Carregando…</p>}
+      {!carregando && !erroCarga && convites.length === 0 && <p className="vazio">Nenhum convite ainda.</p>}
+      {ativos.length > 0 && <h2>Ativos</h2>}
+      {ativos.map(cartao)}
+      {encerrados.length > 0 && (
+        <details className="encerrados">
+          <summary>Encerrados ({encerrados.length})</summary>
+          {encerrados.map(cartao)}
+        </details>
+      )}
     </section>
   );
+
+  function cartao(c: Convite) {
+    const st = statusConvite(c, new Date());
+    return (
+      <div key={c.id} className="cartao convite">
+        <p className="convite-topo"><strong>{nomeNivel(c.nivel_id)}</strong> <span className={`etiqueta st-${st}`}>{st}</span></p>
+        <p className="sutil">
+          {c.max_usos ? `${c.usos} de ${plural(c.max_usos, 'cadastro')}` : plural(c.usos, 'cadastro')}
+          {' · '}{st === 'expirado' ? 'expirou' : 'expira'} em {new Date(c.expira_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
+        </p>
+        {st === 'ativo' && (
+          <div className="grupo-botoes mt-1">
+            <button type="button" className="secundario" onClick={() => tentar(() => navigator.clipboard.writeText(link(c)), 'Link copiado.', 'Não foi possível copiar o link.')}>Copiar link</button>
+            <a className="botao secundario" href={urlWhatsApp(mensagemWhatsApp(link(c), nomeNivel(c.nivel_id)))} target="_blank" rel="noreferrer">
+              Enviar no WhatsApp
+            </a>
+            <button type="button" className="secundario" onClick={() => revogar(c)}>Revogar</button>
+          </div>
+        )}
+      </div>
+    );
+  }
 }

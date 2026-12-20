@@ -30,8 +30,14 @@ export const intervalo: Validador = (p, ctx) => {
 export const janelaPrimeira: Validador = (p, ctx) => {
   const pr = p.parametros as unknown as ParamsJanelaPrimeira;
   const primeira = ocorrencias(ctx, p.tipo_alvo_id, ctx.ano)[0];
-  if (!primeira) return [];
   const de = `${ctx.ano}-${pr.de}`; const ate = `${ctx.ano}-${pr.ate}`;
+  if (!primeira) {
+    // janela obrigatória e nenhuma ocorrência no ano: o ano ficou sem esse tipo
+    if (p.forca !== 'obrigatoria') return [];
+    const nome = nomeTipo(ctx, p.tipo_alvo_id);
+    return [alerta(p, 'nenhuma', [], `Nenhuma ${nome} em ${ctx.ano}: a primeira deveria ser entre ${fmt(de)} e ${fmt(ate)}`,
+      `Registrar uma ${nome} entre ${fmt(de)} e ${fmt(ate)}`)];
+  }
   if (primeira.data >= de && primeira.data <= ate) return [];
   return [alerta(p, 'primeira', [primeira.id],
     `Primeira ${nomeTipo(ctx, p.tipo_alvo_id)} do ano em ${fmt(primeira.data)}: esperada entre ${fmt(de)} e ${fmt(ate)}`)];
@@ -40,7 +46,13 @@ export const janelaPrimeira: Validador = (p, ctx) => {
 export const ordemPrimeiras: Validador = (p, ctx) => {
   const pr = p.parametros as unknown as ParamsOrdemPrimeiras;
   const primeiras = pr.sequencia.map((t) => ocorrencias(ctx, t, ctx.ano)[0]);
-  return pr.sequencia.slice(1).flatMap((tb, i) => {
+  // ordem obrigatória com parte da sequência no ano e um tipo sem nenhuma ocorrência: avisa, a menos que outra
+  // premissa obrigatória do tipo (janela da primeira, frequência mínima) já acuse a falta
+  const faltando = p.forca !== 'obrigatoria' || primeiras.every((r) => !r) ? [] : pr.sequencia.filter((t, i) => !primeiras[i]
+    && !ctx.premissas.some((x) => x.ativa && x.forca === 'obrigatoria' && x.tipo_alvo_id === t
+      && (x.modelo === 'janela_primeira' || x.modelo === 'frequencia_minima')));
+  const nenhuma = faltando.map((t) => alerta(p, `nenhuma:${t}`, [], `Nenhuma ${nomeTipo(ctx, t)} em ${ctx.ano}`));
+  return [...nenhuma, ...pr.sequencia.slice(1).flatMap((tb, i) => {
     const a = primeiras[i]; const b = primeiras[i + 1];
     if (!a || !b) return [];
     const nomeA = nomeTipo(ctx, pr.sequencia[i]); const nomeB = nomeTipo(ctx, tb);
@@ -53,7 +65,7 @@ export const ordemPrimeiras: Validador = (p, ctx) => {
     if (!fora(d, pr.intervaloMin, pr.intervaloMax)) return [];
     return [alerta(p, `${i}`, [a.id, b.id],
       `A primeira ${nomeB} (${fmt(b.data)}) está a ${d} dias da primeira ${nomeA} (esperado ${faixa(pr.intervaloMin, pr.intervaloMax)})`)];
-  });
+  })];
 };
 
 export const excecaoLimitada: Validador = (p, ctx) => {

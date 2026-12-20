@@ -258,3 +258,64 @@ describe('decisões de 20/12/2026 e casos que faltavam na auditoria', () => {
     expect(r.naoSugeridas.map((a) => a.premissaId)).toEqual(['orfa']);
   });
 });
+
+describe('Gerar ano após ano (auditoria 2)', () => {
+  // como no app: cada ano é gerado com os registros do ano anterior e do seguinte (useContextoAnos) e as sugestões
+  // são gravadas antes de gerar o próximo ano
+  const banco: Registro[] = [];
+  const porAno = new Map<number, ReturnType<typeof gerar>>();
+  for (let ano = 2026; ano <= 2045; ano++) {
+    const registros = banco.filter((r) => r.data >= `${ano - 1}-01-01` && r.data <= `${ano + 1}-12-31`);
+    const r = gerar(ctx(registros, premissasIniciais(), ano), new Set(banco.map((x) => x.chave_geracao!)));
+    porAno.set(ano, r);
+    banco.push(...comoRegistros(r.sugestoes));
+  }
+  const sessoes = new Set([T.escala, T.transmissao, T.anual, T.casal, T.instrutiva, T.ci, T.direcao, T.quad, T.extra]);
+
+  test('todo ano de 2026 a 2045 tem de 4 a 5 Direções, sempre numa sexta ou sábado', () => {
+    for (let ano = 2026; ano <= 2045; ano++) {
+      const direcoes = banco.filter((r) => r.tipo_id === T.direcao && r.data.startsWith(`${ano}-`));
+      expect(direcoes.length, `Direções em ${ano}`).toBeGreaterThanOrEqual(4);
+      expect(direcoes.length, `Direções em ${ano}`).toBeLessThanOrEqual(5);
+      for (const d of direcoes) expect([5, 6], d.data).toContain(diaDaSemana(d.data));
+    }
+  });
+
+  test('nada deixa de ser sugerido e nenhum dia tem duas sessões', () => {
+    for (const [ano, r] of porAno) expect(r.naoSugeridas, `não sugeridas em ${ano}`).toEqual([]);
+    const porDia = new Map<string, string[]>();
+    for (const r of banco.filter((x) => sessoes.has(x.tipo_id))) porDia.set(r.data, [...(porDia.get(r.data) ?? []), r.tipo_id]);
+    expect([...porDia].filter(([, tipos]) => tipos.length > 1)).toEqual([]);
+  });
+
+  test('a primeira Direção do ano pode ficar a menos de 75 dias da última do ano anterior', () => {
+    const p = premissasIniciais();
+    const r = gerar(ctx([reg(T.quad, '2029-01-04'), reg(T.direcao, '2028-12-29')], p, 2029));
+    const primeira = r.sugestoes.filter((s) => s.tipoId === T.direcao).map((s) => s.data).sort()[0];
+    expect(primeira >= '2029-01-01' && primeira <= '2029-02-28').toBe(true);
+    expect(r.naoSugeridas).toEqual([]);
+  });
+
+  test('intervalo de preferência não bloqueia; o de obrigatória sim', () => {
+    const p = (forca: 'obrigatoria' | 'preferencia') => [
+      premissa('janela_primeira', T.direcao, { de: '01-01', ate: '02-28' }, 'obrigatoria', 'jan'),
+      premissa('intervalo', T.direcao, { minimo: 75, maximo: 105 }, forca, 'int'),
+    ];
+    const dezembro = reg(T.direcao, '2028-12-29');
+    const pref = gerar(ctx([dezembro], p('preferencia'), 2029));
+    expect(pref.sugestoes.length).toBeGreaterThan(0);
+    const obrig = gerar(ctx([dezembro], p('obrigatoria'), 2029));
+    expect(obrig.sugestoes).toEqual([]);
+    expect(obrig.alertas.some((a) => a.forca === 'obrigatoria' && a.mensagem.startsWith('Nenhuma Sessão da Direção em 2029'))).toBe(true);
+  });
+
+  test('"Não foi possível sugerir" tem a força da premissa que pedia a ocorrência', () => {
+    const cheio = Array.from({ length: 365 }, (_, i) => reg(T.anual, somarDias('2027-01-01', i)));
+    const p = [
+      premissa('frequencia_minima', T.extra, { quantidade: 1, periodo: 'ano' }, 'preferencia', 'freq'),
+      premissa('condicao_livre', T.extra, { exige: 'proprio_dia' }, 'obrigatoria', 'livre'),
+    ];
+    const r = gerar(ctx(cheio, p));
+    expect(r.naoSugeridas.map((a) => [a.premissaId, a.forca])).toEqual([['freq', 'preferencia']]);
+  });
+});

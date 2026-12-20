@@ -15,3 +15,14 @@ export function informacoesParaAtualizar(gravadas: InformacaoGravada[], novas: L
     return [{ id: g.id, data: n.data, titulo: n.titulo }];
   });
 }
+
+/**
+ * Aniversários já gravados para o ano cuja pessoa saiu do cadastro: a chave `aniversario:<id>:<ano>` não está
+ * entre as geradas agora. Devolve os ids a apagar. Só olha aniversários do ano informado.
+ */
+export function aniversariosOrfaos(gravados: { id: string; chave_geracao: string }[], chavesNovas: string[], ano: number): string[] {
+  const novas = new Set(chavesNovas);
+  return gravados
+    .filter((g) => g.chave_geracao.startsWith('aniversario:') && g.chave_geracao.endsWith(`:${ano}`) && !novas.has(g.chave_geracao))
+    .map((g) => g.id);
+}

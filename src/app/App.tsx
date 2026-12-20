@@ -5,6 +5,7 @@ import Navegacao from './componentes/Navegacao';
 import DicaInstalar from './componentes/DicaInstalar';
 import AvisoNovaVersao from './componentes/AvisoNovaVersao';
 import Retorno from './componentes/Retorno';
+import FronteiraDeErro from './componentes/FronteiraDeErro';
 import Entrar from './paginas/Entrar';
 import Convite from './paginas/Convite';
 import Recuperar from './paginas/Recuperar';
@@ -32,7 +33,7 @@ function RequerLogin({ children }: { children: ReactNode }) {
   if (carregando) return <p className="carregando">Carregando…</p>;
   if (!usuario) return <Navigate to="/entrar" replace />;
   if (!usuario.ativo) return <p className="aviso">Seu acesso foi desativado. Fale com a coordenação.</p>;
-  return <><DicaInstalar /><main><Suspense fallback={<p className="carregando">Carregando…</p>}>{children}</Suspense></main><Navegacao /></>;
+  return <><DicaInstalar /><main><FronteiraDeErro><Suspense fallback={<p className="carregando">Carregando…</p>}>{children}</Suspense></FronteiraDeErro></main><Navegacao /></>;
 }
 
 function RequerEditor({ children }: { children: ReactNode }) {
@@ -51,6 +52,7 @@ const ed = (el: ReactNode) => <RequerLogin><RequerEditor>{el}</RequerEditor></Re
 
 export default function App() {
   return (
+    <FronteiraDeErro>
     <SessaoProvider>
       <HashRouter>
         <AvisoNovaVersao />
@@ -82,5 +84,6 @@ export default function App() {
         </Routes>
       </HashRouter>
     </SessaoProvider>
+    </FronteiraDeErro>
   );
 }

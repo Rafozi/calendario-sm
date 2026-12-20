@@ -38,7 +38,14 @@ describe('janela_primeira', () => {
   });
   test('dentro da janela ou sem ocorrência: nada', () => {
     expect(janelaPrimeira(p, ctx([reg(T.direcao, '2027-02-06')]))).toEqual([]);
-    expect(janelaPrimeira(p, ctx([]))).toEqual([]);
+    expect(janelaPrimeira({ ...p, forca: 'preferencia' }, ctx([]))).toEqual([]);
+  });
+  test('janela obrigatória e nenhuma ocorrência no ano: avisa que o ano ficou sem o tipo', () => {
+    const p = premissa('janela_primeira', T.direcao, { de: '01-01', ate: '02-28' });
+    const a = janelaPrimeira(p, ctx([reg(T.direcao, '2026-12-29')]));
+    expect(a).toHaveLength(1);
+    expect(a[0].forca).toBe('obrigatoria');
+    expect(a[0].mensagem).toBe('Nenhuma Sessão da Direção em 2027: a primeira deveria ser entre 01/01 e 28/02');
   });
 });
 
@@ -55,7 +62,13 @@ describe('ordem_primeiras', () => {
     const p = premissa('ordem_primeiras', null, { sequencia: [T.ci, T.instrutiva], intervaloMin: 14, intervaloMax: 31 });
     const a = ordemPrimeiras(p, ctx([reg(T.ci, '2027-02-27'), reg(T.instrutiva, '2027-03-07')]));
     expect(a[0].mensagem).toBe('A primeira Sessão Instrutiva (07/03) está a 8 dias da primeira Sessão de Caráter Instrutivo (esperado 14–31)');
-    expect(ordemPrimeiras(p, ctx([reg(T.instrutiva, '2027-03-07')]))).toEqual([]);
+    expect(ordemPrimeiras({ ...p, forca: 'preferencia' }, ctx([reg(T.instrutiva, '2027-03-07')]))).toEqual([]);
+  });
+  test('ordem obrigatória com um tipo ausente no ano: avisa a falta', () => {
+    const p = premissa('ordem_primeiras', null, { sequencia: [T.ci, T.instrutiva] });
+    const a = ordemPrimeiras(p, ctx([reg(T.instrutiva, '2027-03-07')]));
+    expect(a.map((x) => x.mensagem)).toEqual(['Nenhuma Sessão de Caráter Instrutivo em 2027']);
+    expect(ordemPrimeiras(p, ctx([]))).toEqual([]);
   });
 });
 

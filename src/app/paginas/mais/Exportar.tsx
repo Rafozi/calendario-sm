@@ -52,7 +52,7 @@ export default function Exportar() {
           <option value={TODOS}>Todos os anos</option>
         </select>
       </label>
-      <label>
+      <label className="marcar">
         <input type="checkbox" checked={incluirDescartados} onChange={(e) => setIncluirDescartados(e.target.checked)} />
         Incluir descartados
       </label>

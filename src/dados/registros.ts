@@ -1,5 +1,6 @@
 import type { DataISO, InformacaoCalculada, Registro, Status, TipoRegistro } from '../dominio/tipos';
-import { informacoesParaAtualizar, type InformacaoGravada } from '../dominio/calculadoras/atualizacoes';
+import { aniversariosOrfaos, informacoesParaAtualizar, type InformacaoGravada } from '../dominio/calculadoras/atualizacoes';
+import { anoDaChave } from '../dominio/chaves';
 import { todasAsPaginas } from './paginas';
 import { supabase } from './supabase';
 
@@ -59,6 +60,7 @@ export function paraLinhasInformacao(infos: InformacaoCalculada[], tipos: TipoRe
 /**
  * Grava as informações do ano (luas, feriados, comemorativas, aniversários). As novas são criadas; as que já
  * existem e mudaram no cadastro (aniversário com outra data, feriado com outro nome) têm data e título atualizados.
+ * Aniversários de quem saiu do cadastro são apagados do ano gerado.
  * Só mexe em registros calculados; status e registros manuais não mudam. Devolve quantas foram criadas.
  */
 export async function gravarInformacoes(infos: InformacaoCalculada[], tipos: TipoRegistro[]): Promise<number> {
@@ -80,6 +82,19 @@ export async function gravarInformacoes(infos: InformacaoCalculada[], tipos: Tip
     const { error: e } = await supabase.from('registros').update({ data: m.data, titulo: m.titulo })
       .eq('id', m.id).eq('origem', 'calculado');
     if (e) throw e;
+  }
+
+  const ano = linhas.length ? anoDaChave(linhas[0].chave_geracao) : null;
+  if (ano !== null) {
+    const { data: anivs, error: e } = await supabase.from('registros').select('id, chave_geracao')
+      .eq('origem', 'calculado').like('chave_geracao', `aniversario:%:${ano}`);
+    if (e) throw e;
+    const orfaos = aniversariosOrfaos(anivs as { id: string; chave_geracao: string }[], chaves, ano);
+    for (let i = 0; i < orfaos.length; i += LOTE_CHAVES) {
+      const { error: e2 } = await supabase.from('registros').delete()
+        .eq('origem', 'calculado').in('id', orfaos.slice(i, i + LOTE_CHAVES));
+      if (e2) throw e2;
+    }
   }
   return data.length;
 }
