@@ -136,3 +136,24 @@ describe('Quadro de Mestres no dia de uma Escala Anual', () => {
     }
   });
 });
+
+describe('Transmissão no dia de uma Escala Anual', () => {
+  test('em julho de 2028 a Transmissão sai de 22/07 e a Escala de 15/07 vira Transmissão', () => {
+    const r = gerar(ctx([], premissasIniciais(), 2028));
+    const julho = r.sugestoes.filter((s) => s.data.startsWith('2028-07'));
+    expect(julho.filter((s) => s.tipoId === T.transmissao).map((s) => s.data)).toEqual(['2028-07-15']);
+    expect(julho.filter((s) => s.tipoId === T.escala).map((s) => s.data)).toEqual(['2028-07-01']);
+    expect(julho.filter((s) => s.data === '2028-07-22').map((s) => s.tipoId)).toEqual([T.anual]);
+    expect(r.alertas.filter((a) => a.forca === 'obrigatoria' && /julho|Transmiss|Escala/.test(a.mensagem))).toEqual([]);
+  });
+
+  test('de 2026 a 2032 nenhuma Transmissão cai no dia de uma Escala Anual e todo mês ímpar tem uma', () => {
+    for (let ano = 2026; ano <= 2032; ano++) {
+      const s = gerar(ctx([], premissasIniciais(), ano)).sugestoes;
+      const anuais = new Set(s.filter((x) => x.tipoId === T.anual).map((x) => x.data));
+      const trans = s.filter((x) => x.tipoId === T.transmissao);
+      expect(trans.filter((x) => anuais.has(x.data))).toEqual([]);
+      expect(new Set(trans.map((x) => Number(x.data.slice(5, 7))))).toEqual(new Set([1, 3, 5, 7, 9, 11]));
+    }
+  });
+});

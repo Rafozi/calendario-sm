@@ -100,6 +100,13 @@ class Gerador {
       });
   }
 
+  private datasFixasObrigatorias(): Set<DataISO> {
+    return new Set(this.ativas
+      .filter((p) => p.modelo === 'data_fixa_anual' && p.forca === 'obrigatoria')
+      .flatMap((p) => (p.parametros as unknown as ParamsDataFixaAnual).datas
+        .map(({ dia, mes }) => paraISO(this.ctx.ano, mes, dia))));
+  }
+
   private proximidade(p: Premissa, convertidas: Map<string, Set<DataISO>>) {
     const pr = p.parametros as unknown as ParamsProximidadeAlvo;
     const nome = nomeTipo(this.ctx, p.tipo_alvo_id);
@@ -107,22 +114,39 @@ class Gerador {
     const diaSemanaOrigem = origem[0]?.diaSemana ?? 6;
     const conv = convertidas.get(pr.tipoOrigemId) ?? new Set<DataISO>();
     convertidas.set(pr.tipoOrigemId, conv);
+    // dias de Escala Anual (datas fixas obrigatórias): a Transmissão nunca cai neles
+    const fixas = this.datasFixasObrigatorias();
+    const nomeOri = nomeTipo(this.ctx, pr.tipoOrigemId);
+    const datasOrigem = new Set(origem.map((o) => o.data));
     for (const mes of pr.meses) {
+      const inicioMes = paraISO(this.ctx.ano, mes, 1);
+      const fimMes = paraISO(this.ctx.ano, mes, diasNoMes(this.ctx.ano, mes));
       const de = paraISO(this.ctx.ano, mes, Math.max(1, pr.dia - pr.tolerancia));
       const ate = paraISO(this.ctx.ano, mes, Math.min(diasNoMes(this.ctx.ano, mes), pr.dia + pr.tolerancia));
-      const naJanela = origem.map((o) => o.data).filter((d) => d >= de && d <= ate);
+      const naJanela = origem.map((o) => o.data).filter((d) => d >= de && d <= ate && !fixas.has(d));
+      let data: DataISO | undefined = naJanela[0];
+      let motivo = `${nome}: a ${nomeOri} de ${fmt(data ?? de)} está a até ${pr.tolerancia} dias do dia ${pr.dia}.`;
+      if (!data) {
+        const perto = (a: DataISO, b: DataISO) => Math.abs(diaDoMes(a) - pr.dia) - Math.abs(diaDoMes(b) - pr.dia);
+        const livres = (d: DataISO) => diaDaSemana(d) === diaSemanaOrigem && !fixas.has(d);
+        data = diasEntre(de, ate).filter(livres).sort(perto)[0];
+        motivo = `${nome} extra: nenhuma ${nomeOri} a até ${pr.tolerancia} dias do dia ${pr.dia} em ${NOMES_MESES_MIN[mes - 1]}.`;
+        if (!data) {
+          // a janela inteira é dia de Escala Anual: o dia livre mais perto no mês; no empate, converte uma Escala
+          data = diasEntre(inicioMes, fimMes).filter(livres)
+            .sort((a, b) => perto(a, b) || Number(datasOrigem.has(b)) - Number(datasOrigem.has(a)) || a.localeCompare(b))[0];
+          if (data) {
+            motivo = datasOrigem.has(data)
+              ? `${nome}: o dia ${pr.dia} é Escala Anual, então a ${nomeOri} de ${fmt(data)} vira ${nome}.`
+              : `${nome} extra: o dia ${pr.dia} é Escala Anual, então fica para ${fmt(data)}.`;
+          }
+        }
+        if (data && datasOrigem.has(data)) naJanela.push(data);
+      }
       naJanela.forEach((d) => conv.add(d));
       const chave = `${p.tipo_alvo_id}:${this.ctx.ano}-${String(mes).padStart(2, '0')}`;
-      const jaTem = this.registros.some((r) => r.tipo_id === p.tipo_alvo_id && conta(r)
-        && r.data >= paraISO(this.ctx.ano, mes, 1) && r.data <= paraISO(this.ctx.ano, mes, diasNoMes(this.ctx.ano, mes)));
+      const jaTem = this.registros.some((r) => r.tipo_id === p.tipo_alvo_id && conta(r) && r.data >= inicioMes && r.data <= fimMes);
       if (this.existe(chave) || jaTem) continue;
-      let data: DataISO | undefined = naJanela[0];
-      let motivo = `${nome}: a ${nomeTipo(this.ctx, pr.tipoOrigemId)} de ${fmt(data ?? de)} está a até ${pr.tolerancia} dias do dia ${pr.dia}.`;
-      if (!data) {
-        const candidatas = diasEntre(de, ate).filter((d) => diaDaSemana(d) === diaSemanaOrigem);
-        data = candidatas.sort((a, b) => Math.abs(diaDoMes(a) - pr.dia) - Math.abs(diaDoMes(b) - pr.dia))[0];
-        motivo = `${nome} extra: nenhuma ${nomeTipo(this.ctx, pr.tipoOrigemId)} a até ${pr.tolerancia} dias do dia ${pr.dia} em ${NOMES_MESES_MIN[mes - 1]}.`;
-      }
       if (!data) continue;
       this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: p.id, motivo });
     }
