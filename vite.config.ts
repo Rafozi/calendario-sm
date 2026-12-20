@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icone.svg'],
       manifest: {
         name: 'Calendário Samaúma', short_name: 'Samaúma', lang: 'pt-BR',

@@ -369,6 +369,11 @@ label.alvo-toque { display: inline-flex; align-items: center; justify-content: c
 .faixa > svg { width: 20px; height: 20px; flex: none; }
 .faixa > span { flex: 1 1 14rem; }
 .faixa.instalar { max-width: 1080px; margin: 1rem auto 0; width: calc(100% - 2rem); }
+/* Nova versão: fica por cima, logo acima da barra de abas no celular */
+.faixa.nova-versao { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); width: min(1080px, calc(100% - 2rem));
+  bottom: calc(4.75rem + env(safe-area-inset-bottom)); box-shadow: 0 6px 20px rgb(0 0 0 / .14); border: 1px solid rgb(31 90 61 / .18); }
+body:not(:has(.navegacao)) .faixa.nova-versao { bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
+body.com-nova-versao main { padding-bottom: calc(10rem + env(safe-area-inset-bottom)); }
 .faixa .erro { flex-basis: 100%; margin: 0; }
 .faixa button.secundario { background: transparent; border-color: transparent; color: var(--verde-texto); }
 .faixa button.secundario:hover { background: rgb(255 255 255 / .6); }
@@ -382,3 +387,7 @@ label.alvo-toque { display: inline-flex; align-items: center; justify-content: c
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 p.retorno { color: var(--verde-texto); font-weight: 550; }
 p.retorno:empty { margin: 0; }
+@media (min-width: 900px) {
+  .faixa.nova-versao { bottom: 1.25rem; }
+  body:has(.navegacao) .faixa.nova-versao { left: calc(50% + var(--barra-lateral) / 2); width: min(860px, calc(100% - var(--barra-lateral) - 3rem)); }
+}

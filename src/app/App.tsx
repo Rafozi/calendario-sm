@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from 'react';
 import { SessaoProvider, useSessao } from './sessao';
 import Navegacao from './componentes/Navegacao';
 import DicaInstalar from './componentes/DicaInstalar';
+import AvisoNovaVersao from './componentes/AvisoNovaVersao';
 import Entrar from './paginas/Entrar';
 import Convite from './paginas/Convite';
 import Recuperar from './paginas/Recuperar';
@@ -49,6 +50,7 @@ export default function App() {
   return (
     <SessaoProvider>
       <HashRouter>
+        <AvisoNovaVersao />
         <DesvioRecuperacao />
         <Routes>
           <Route path="/entrar" element={<Entrar />} />
