@@ -12,6 +12,7 @@ import OfertaBiometria from '../componentes/OfertaBiometria';
 import RegistroItem from '../componentes/RegistroItem';
 import { useSessao } from '../sessao';
 import { useDadosCalendario } from '../useDadosCalendario';
+import { plural } from '../../dominio/plural';
 
 const ORDEM_SEMANA = [1, 2, 3, 4, 5, 6, 0];
 const cor = (c: string) => ({ '--c': c }) as CSSProperties;
@@ -94,7 +95,7 @@ export default function Calendario() {
                 data === diaAberto && 'aberto'].filter(Boolean).join(' ');
               return (
                 <button type="button" key={data} className={classes} aria-pressed={data === diaAberto}
-                  aria-label={`${formatarDataCurta(data)}${data === hoje ? ', hoje' : ''}${regs.length ? `, ${regs.length} registro(s)` : ''}`}
+                  aria-label={`${formatarDataCurta(data)}${data === hoje ? ', hoje' : ''}${regs.length ? `, ${plural(regs.length, 'registro')}` : ''}`}
                   onClick={() => setDiaAberto(data === diaAberto ? null : data)}>
                   <span className="numero" aria-hidden>{dia}</span>
                   {regs.map((r) => {

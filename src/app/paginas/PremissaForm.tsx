@@ -12,6 +12,7 @@ import { validar } from '../../dominio/motor/validar';
 import CampoPremissa from '../componentes/CampoPremissa';
 import ListaAlertas from '../componentes/ListaAlertas';
 import { useContextoAnos } from '../useContextoAnos';
+import { plural } from '../../dominio/plural';
 
 // A chave força um formulário novo ao ir de /premissas/:id para /premissas/nova.
 export default function PremissaForm() {
@@ -161,7 +162,7 @@ function Formulario({ id }: { id?: string }) {
               <p>
                 {previa.length === 0
                   ? `Esta premissa não geraria alertas em ${ano}.`
-                  : `Esta premissa geraria ${previa.length} alerta(s) em ${ano}.`}
+                  : `Esta premissa geraria ${plural(previa.length, 'alerta')} em ${ano}.`}
               </p>
               <ListaAlertas alertas={previa.slice(0, 10)} />
               {previa.length > 10 && <p>… e mais {previa.length - 10}.</p>}

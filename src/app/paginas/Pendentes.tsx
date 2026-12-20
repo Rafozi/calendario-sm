@@ -6,6 +6,7 @@ import { definirStatus, listarPendentes } from '../../dados/geracao';
 import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta } from '../../dominio/datas';
 import type { Registro, TipoRegistro } from '../../dominio/tipos';
 import { corDoRegistro } from '../../dominio/visual';
+import { plural } from '../../dominio/plural';
 
 interface Grupo { chave: string; rotulo: string; itens: Registro[] }
 
@@ -55,7 +56,7 @@ export default function Pendentes() {
   async function aplicar(ids: string[], status: 'confirmado' | 'descartado') {
     if (ids.length === 0) return;
     if (status === 'descartado'
-      && !confirm(`Descartar ${ids.length} registro(s)? O motor não vai sugerir a mesma data de novo.`)) return;
+      && !confirm(`Descartar ${plural(ids.length, 'registro')}? O motor não vai sugerir a mesma data de novo.`)) return;
     setSalvando(true);
     try {
       await definirStatus(ids, status);
@@ -138,7 +139,7 @@ export default function Pendentes() {
           ))}
           {sel.length > 0 && (
             <div className="barra-selecao" role="region" aria-label="Seleção">
-              <span>{sel.length} selecionado(s)</span>
+              <span>{plural(sel.length, 'selecionado')}</span>
               <button className="pequeno" disabled={salvando} onClick={() => aplicar(sel, 'confirmado')}>Confirmar selecionados ({sel.length})</button>
               <button className="secundario pequeno" disabled={salvando} onClick={() => aplicar(sel, 'descartado')}>Descartar selecionados ({sel.length})</button>
             </div>

@@ -5,6 +5,7 @@ import { NOMES_MESES, deISO, hojeBrasil, somarDias } from '../../dominio/datas';
 import type { Registro } from '../../dominio/tipos';
 import { useDadosCalendario } from '../useDadosCalendario';
 import RegistroItem from './RegistroItem';
+import { plural } from '../../dominio/plural';
 
 interface Grupo { chave: string; titulo: string; itens: Registro[] }
 
@@ -48,7 +49,7 @@ export default function BuscaRegistros({ aoEscolher, aoFechar }: { aoEscolher(r:
           : achados.length === 0 ? <p className="sutil busca-status">Nada encontrado para “{termo.trim()}”.</p>
           : (
             <>
-              <p className="sutil busca-status">{achados.length === 50 ? 'Mostrando os 50 primeiros' : `${achados.length} encontrado(s)`}</p>
+              <p className="sutil busca-status">{achados.length === 50 ? 'Mostrando os 50 primeiros' : plural(achados.length, 'encontrado')}</p>
               {grupos.map((g) => (
                 <section key={g.chave} className="busca-grupo">
                   <h3>{g.titulo}</h3>
