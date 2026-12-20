@@ -163,6 +163,14 @@ a.linha > svg:last-child { color: var(--texto-3); width: 18px; height: 18px; }
 .filtros-painel .origem select { min-height: 36px; padding: .3rem .6rem; }
 
 .busca { margin: -.5rem 0 1.5rem; }
+.busca-lista { position: relative; display: flex; align-items: center; margin: -.25rem 0 1rem; }
+.busca-lista > svg { position: absolute; left: .8rem; width: 18px; height: 18px; color: var(--texto-3); pointer-events: none; }
+.busca-lista input { flex: 1; min-width: 0; padding-left: 2.5rem; padding-right: 2.75rem; }
+.busca-lista input::-webkit-search-cancel-button { display: none; }
+.busca-lista button { position: absolute; right: .25rem; }
+button.link { background: none; border: none; padding: 0; min-height: 0; color: var(--verde); font: inherit; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; display: inline; }
+button.link:hover { background: none; color: var(--verde-forte); }
 .busca-campo { display: flex; gap: .25rem; align-items: center; }
 .busca-campo input { flex: 1; min-width: 0; }
 .busca-campo input::-webkit-search-cancel-button { display: none; }

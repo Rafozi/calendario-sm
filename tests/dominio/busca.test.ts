@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { buscarPorNome, normalizarBusca } from '../../src/dominio/busca';
+import { buscarPorNome, filtrarPorNome, normalizarBusca } from '../../src/dominio/busca';
 import type { Registro } from '../../src/dominio/tipos';
 
 const r = (id: string, titulo: string, data: string): Registro => ({
@@ -31,4 +31,9 @@ test('próximos primeiro (do mais perto ao mais longe), depois os anteriores (do
 test('termo vazio não devolve nada e há limite de resultados', () => {
   expect(buscarPorNome(regs, '   ', '2026-12-19')).toEqual([]);
   expect(buscarPorNome(regs, 'sessao', '2026-12-19', 2)).toHaveLength(2);
+});
+
+test('filtrarPorNome mantém a ordem e, sem termo, devolve tudo', () => {
+  expect(filtrarPorNome(regs, 'SESSÃO de').map((x) => x.id)).toEqual(['a', 'b', 'd']);
+  expect(filtrarPorNome(regs, ' ')).toBe(regs);
 });

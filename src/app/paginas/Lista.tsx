@@ -1,6 +1,7 @@
-import { ListFilter } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ListFilter, Search, X } from 'lucide-react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { filtrarPorNome } from '../../dominio/busca';
 import { hojeBrasil, somarDias } from '../../dominio/datas';
 import { anteriores, proximos } from '../../dominio/lista';
 import { FILTRO_PADRAO, filtrar, type Filtro } from '../../dominio/visual';
@@ -18,7 +19,10 @@ export default function Lista() {
   const [verAnteriores, setVerAnteriores] = useState(false);
   const { tipos, registros, offlineDesde } = useDadosCalendario(somarDias(hoje, -366), somarDias(hoje, 800));
   const porTipo = useMemo(() => new Map(tipos.map((t) => [t.id, t])), [tipos]);
-  const visiveis = useMemo(() => filtrar(registros, filtro), [registros, filtro]);
+  const [termo, setTermo] = useState('');
+  const termoAdiado = useDeferredValue(termo);
+  const visiveis = useMemo(() => filtrarPorNome(filtrar(registros, filtro), termoAdiado), [registros, filtro, termoAdiado]);
+  const buscando = termo.trim() !== '';
   const grupos = verAnteriores ? anteriores(visiveis, hoje) : proximos(visiveis, hoje);
 
   const filtrando = filtro.tiposOcultos.size > 0 || filtro.origem !== 'todos';
@@ -40,8 +44,26 @@ export default function Lista() {
         </div>
       </header>
       <AvisoOffline desde={offlineDesde} />
+      <div className="busca-lista" role="search">
+        <Search aria-hidden />
+        <input type="search" value={termo} onChange={(e) => setTermo(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setTermo(''); }}
+          placeholder="Buscar pelo nome" aria-label="Buscar registro pelo nome" enterKeyHint="search" autoComplete="off" />
+        {buscando && (
+          <button type="button" className="fantasma pequeno icone" onClick={() => setTermo('')} aria-label="Limpar busca"><X aria-hidden /></button>
+        )}
+      </div>
       {verFiltros && <Filtros tipos={tipos} filtro={filtro} aoMudar={setFiltro} />}
-      {grupos.length === 0 && <p className="vazio">Nenhum registro {verAnteriores ? 'anterior' : 'daqui para frente'}.</p>}
+      {grupos.length === 0 && (
+        <p className="vazio">
+          {buscando
+            ? <>Nada encontrado para “{termo.trim()}” {verAnteriores ? 'nos anteriores' : 'nos próximos'}.{' '}
+              <button type="button" className="link" onClick={() => setVerAnteriores((v) => !v)}>
+                Procurar {verAnteriores ? 'nos próximos' : 'nos anteriores'}
+              </button></>
+            : <>Nenhum registro {verAnteriores ? 'anterior' : 'daqui para frente'}.</>}
+        </p>
+      )}
       {grupos.map((g) => (
         <section key={g.chave} className="grupo-mes">
           <div className="cabecalho-grupo"><h2>{g.titulo}</h2></div>

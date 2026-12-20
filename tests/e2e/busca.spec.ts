@@ -28,3 +28,30 @@ test('busca pelo nome (sem acento) e abre o dia no calendário', async ({ page }
   await expect(page.getByRole('heading', { name: formatarDataCurta(data) })).toBeVisible();
   await expect(page.locator(".dia-aberto").getByText(`${RODADA} Sessão Única`)).toBeVisible();
 });
+
+test('busca na Lista filtra pelo nome dentro do período escolhido', async ({ page }) => {
+  const { data: t } = await admin.from('tipos_registro').select('id').eq('nome', 'Sessão de Escala').single();
+  await admin.from('registros').insert([
+    { tipo_id: t!.id, data: somarDias(hojeBrasil(), 20), titulo: `${RODADA} Lista Alvo` },
+    { tipo_id: t!.id, data: somarDias(hojeBrasil(), 21), titulo: `${RODADA} Lista Outro` },
+  ]);
+  const convite = await criarConvite(2);
+  await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
+  await page.getByLabel('Nome').fill('Pessoa Lista');
+  await page.getByLabel('E-mail').fill(`${RODADA}-lista@exemplo.test`);
+  await page.getByLabel(/Senha/).fill('senha-de-teste-123');
+  await page.getByRole('button', { name: 'Criar acesso' }).click();
+  await page.getByRole('link', { name: 'Lista' }).click({ timeout: 20_000 });
+
+  await expect(page.getByText(`${RODADA} Lista Outro`)).toBeVisible({ timeout: 20_000 });
+  await page.getByLabel('Buscar registro pelo nome').fill(`${RODADA} lista ALVO`);
+  await expect(page.getByText(`${RODADA} Lista Alvo`)).toBeVisible();
+  await expect(page.getByText(`${RODADA} Lista Outro`)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Anteriores', exact: true }).click();
+  await expect(page.getByText(/Nada encontrado para .* nos anteriores/)).toBeVisible();
+  await page.getByRole('button', { name: 'Procurar nos próximos' }).click();
+  await expect(page.getByText(`${RODADA} Lista Alvo`)).toBeVisible();
+  await page.getByRole('button', { name: 'Limpar busca' }).click();
+  await expect(page.getByText(`${RODADA} Lista Outro`)).toBeVisible();
+});
