@@ -3,6 +3,7 @@ import {
   ativarBiometria, listarBiometrias, removerBiometria, suportaBiometria, type AparelhoBiometria,
 } from '../../dados/biometria';
 import { useSessao } from '../sessao';
+import { useConfirmacao } from '../componentes/Confirmacao';
 
 const dataBR = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
@@ -12,6 +13,7 @@ export default function Conta() {
   const [aparelhos, setAparelhos] = useState<AparelhoBiometria[]>([]);
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
+  const [dialogo, confirmar] = useConfirmacao();
   const [ocupado, setOcupado] = useState(false);
 
   const carregar = useCallback(async () => {
@@ -34,7 +36,8 @@ export default function Conta() {
   }
 
   async function remover(id: string) {
-    if (!confirm('Remover a biometria deste aparelho da sua conta?')) return;
+    const sim = await confirmar({ titulo: 'Remover a biometria deste aparelho?', texto: 'Para entrar de novo por aqui, use o e-mail e a senha.', acao: 'Remover biometria' });
+    if (!sim) return;
     setErro(''); setOk('');
     try { await removerBiometria(id); await carregar(); }
     catch (e) { setErro((e as Error).message); }
@@ -42,6 +45,7 @@ export default function Conta() {
 
   return (
     <section className="conta">
+      {dialogo}
       <h1>Minha conta</h1>
       <dl className="cartao">
         <dt>Nome</dt><dd>{usuario?.nome}</dd>
@@ -59,17 +63,17 @@ export default function Conta() {
                   <strong>{a.nome || 'Aparelho sem nome'}</strong>
                   <small> · ativada em {dataBR(a.criadaEm)}{a.usadaEm && ` · último uso ${dataBR(a.usadaEm)}`}</small>
                 </span>
-                <button className="secundario" onClick={() => remover(a.id)}>Remover</button>
+                <button type="button" className="secundario" onClick={() => remover(a.id)}>Remover</button>
               </li>
             ))}
           </ul>}
-          <button onClick={ativar} disabled={ocupado}>Ativar biometria neste aparelho</button>
+          <button type="button" onClick={ativar} disabled={ocupado}>Ativar biometria neste aparelho</button>
         </>
       )}
       {ok && <p className="ok">{ok}</p>}
       {erro && <p className="erro">{erro}</p>}
 
-      <p><button className="secundario" onClick={sair}>Sair</button></p>
+      <p><button type="button" className="secundario" onClick={sair}>Sair</button></p>
     </section>
   );
 }

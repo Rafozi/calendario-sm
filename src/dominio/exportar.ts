@@ -4,9 +4,13 @@ import type { DataISO, Registro, TipoRegistro } from './tipos';
 const CABECALHO = ['Data', 'Dia', 'Hora', 'Tipo', 'Título', 'Situação', 'Origem', 'Descrição'];
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Campo de CSV: entre aspas (com aspas dobradas) quando tem `;`, `"` ou quebra de linha. */
+/**
+ * Campo de CSV: entre aspas (com aspas dobradas) quando tem `;`, `"` ou quebra de linha.
+ * Texto que começa com `=`, `+`, `-`, `@`, tab ou CR ganha um `'` na frente, para o Excel não rodar como fórmula.
+ */
 function campo(v: string): string {
-  return /[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  const seguro = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  return /[;"\r\n]/.test(seguro) ? `"${seguro.replace(/"/g, '""')}"` : seguro;
 }
 
 /** CSV para o Excel em português: BOM UTF-8, `;` e `\r\n`. Ordena por data e hora (sem hora primeiro). */

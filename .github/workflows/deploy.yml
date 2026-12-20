@@ -18,6 +18,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      # revisão automática do código (avisos não barram; erros barram) e checagem de tipos antes de publicar
+      - run: npx oxlint src
+      - run: npx tsc --noEmit -p tsconfig.app.json
       - run: npm test
       - run: npm run build
         env:

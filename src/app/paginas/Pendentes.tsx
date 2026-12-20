@@ -3,25 +3,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useNavigate } from 'react-router-dom';
 import { listarTipos } from '../../dados/cadastros';
 import { definirStatus, listarPendentes, voltarParaPendente } from '../../dados/geracao';
-import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta } from '../../dominio/datas';
+import { DIAS_SEMANA_CURTOS, deISO, diaDaSemana, formatarDataCurta } from '../../dominio/datas';
+import { proximos } from '../../dominio/lista';
 import type { Registro, TipoRegistro } from '../../dominio/tipos';
 import { corDoRegistro } from '../../dominio/visual';
 import { plural } from '../../dominio/plural';
 import { motivoSemTitulo } from '../../dominio/pendentes';
+import { useConfirmacao } from '../componentes/Confirmacao';
+import { filaMudou } from '../componentes/filaPendentes';
 
-interface Grupo { chave: string; rotulo: string; itens: Registro[] }
-
-function agruparPorMes(regs: Registro[]): Grupo[] {
-  const grupos: Grupo[] = [];
-  for (const r of regs) {
-    const { ano, mes } = deISO(r.data);
-    const chave = `${ano}-${mes}`;
-    let g = grupos.find((x) => x.chave === chave);
-    if (!g) { g = { chave, rotulo: `${NOMES_MESES[mes - 1]} de ${ano}`, itens: [] }; grupos.push(g); }
-    g.itens.push(r);
-  }
-  return grupos;
-}
 
 /** Quanto tempo o "Desfazer" fica na tela depois de confirmar ou descartar. */
 const DESFAZER_MS = 8000;
@@ -36,6 +26,7 @@ export default function Pendentes() {
   const [erroSalvar, setErroSalvar] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const [dialogo, confirmar] = useConfirmacao();
   const [desfazer, setDesfazer] = useState<{ ids: string[]; status: 'confirmado' | 'descartado' } | null>(null);
   const relogio = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(relogio.current), []);
@@ -59,13 +50,21 @@ export default function Pendentes() {
     recarregar();
   }, [recarregar]);
 
-  const grupos = useMemo(() => agruparPorMes(pendentes), [pendentes]);
+  // a fila tem datas passadas e futuras: '' fica antes de qualquer data, então entra tudo, por data
+  const grupos = useMemo(() => proximos(pendentes, ''), [pendentes]);
   const tipoDe = (id: string) => tipos.find((t) => t.id === id);
 
   async function aplicar(ids: string[], status: 'confirmado' | 'descartado') {
     if (ids.length === 0) return;
-    if (status === 'descartado'
-      && !confirm(`Descartar ${plural(ids.length, 'registro')}? O motor não vai sugerir a mesma data de novo.`)) return;
+    if (status === 'descartado') {
+      const um = ids.length === 1 ? pendentes.find((r) => r.id === ids[0]) : undefined;
+      const ok = await confirmar({
+        titulo: um ? `Descartar ${um.titulo} de ${formatarDataCurta(um.data)}?` : `Descartar ${plural(ids.length, 'registro')}?`,
+        texto: 'Sai do calendário e o Gerar não sugere a mesma data de novo neste ano. Dá para desfazer logo em seguida.',
+        acao: ids.length === 1 ? 'Descartar' : `Descartar ${plural(ids.length, 'registro')}`,
+      });
+      if (!ok) return;
+    }
     setSalvando(true);
     try {
       await definirStatus(ids, status);
@@ -74,6 +73,7 @@ export default function Pendentes() {
       clearTimeout(relogio.current);
       setDesfazer({ ids, status });
       relogio.current = window.setTimeout(() => setDesfazer(null), DESFAZER_MS);
+      filaMudou();
     } catch {
       setErroSalvar(true);
     } finally {
@@ -88,7 +88,7 @@ export default function Pendentes() {
     const { ids, status } = desfazer;
     setDesfazer(null);
     setSalvando(true);
-    try { await voltarParaPendente(ids, status); setErroSalvar(false); } catch { setErroSalvar(true); }
+    try { await voltarParaPendente(ids, status); setErroSalvar(false); filaMudou(); } catch { setErroSalvar(true); }
     finally { setSalvando(false); await recarregar(); }
   }
 
@@ -104,6 +104,7 @@ export default function Pendentes() {
 
   return (
     <section>
+      {dialogo}
       <header className="cabecalho">
         <h1>Registrar</h1>
         <button type="button" onClick={() => navegar('/registrar/novo')}><Plus aria-hidden /> Novo registro</button>
@@ -111,16 +112,16 @@ export default function Pendentes() {
 
       <h2 className="sem-topo">Pendentes <span className="sutil num">{carregando ? '' : pendentes.length}</span></h2>
       <p className="sutil">Sugestões do motor e registros a confirmar. Confirme, mova para outra data ou descarte.</p>
-      {erroSalvar && <p className="aviso">Não foi possível salvar. Tente de novo.</p>}
+      {erroSalvar && <p className="erro" role="alert">Não foi possível salvar. Tente de novo.</p>}
       {carregando || !tiposProntos ? <p className="carregando">Carregando…</p>
-        : erro ? <p className="aviso">Não foi possível carregar os pendentes.</p>
+        : erro ? <p className="erro" role="alert">Não foi possível carregar os pendentes. Confira a internet.</p>
         : pendentes.length === 0 ? <p className="vazio">Nenhum registro pendente. Para criar as sugestões do ano, use “Gerar” na aba Premissas.</p>
         : <>
           {grupos.map((g) => (
             <section key={g.chave} className="grupo-mes">
               <div className="cabecalho-grupo">
-                <h2>{g.rotulo}</h2>
-                <button className="fantasma pequeno" disabled={salvando}
+                <h2>{g.titulo}</h2>
+                <button type="button" className="fantasma pequeno" disabled={salvando}
                   onClick={() => aplicar(g.itens.map((r) => r.id), 'confirmado')}><Check aria-hidden /> Confirmar o mês</button>
               </div>
               <div className="lista-linhas">
@@ -151,13 +152,13 @@ export default function Pendentes() {
                         {motivo && <span className="motivo" title={motivo}>{motivo}</span>}
                       </span>
                       <span className="acoes">
-                        <button className="fantasma pequeno confirmar" disabled={salvando} onClick={() => aplicar([r.id], 'confirmado')}>
+                        <button type="button" className="fantasma pequeno confirmar" disabled={salvando} onClick={() => aplicar([r.id], 'confirmado')}>
                           <Check aria-hidden />Confirmar
                         </button>
                         <button type="button" className="fantasma pequeno" onClick={() => navegar(`/registrar/${r.id}`)}>
                           <CalendarClock aria-hidden /><span className="rotulo">Mover</span>
                         </button>
-                        <button className="fantasma pequeno" disabled={salvando} onClick={() => aplicar([r.id], 'descartado')}>
+                        <button type="button" className="fantasma pequeno" disabled={salvando} onClick={() => aplicar([r.id], 'descartado')}>
                           <X aria-hidden /><span className="rotulo">Descartar</span>
                         </button>
                       </span>
@@ -170,8 +171,8 @@ export default function Pendentes() {
           {sel.length > 0 && (
             <div className="barra-selecao" role="region" aria-label="Seleção">
               <span>{plural(sel.length, 'selecionado')}</span>
-              <button className="pequeno" disabled={salvando} onClick={() => aplicar(sel, 'confirmado')}>Confirmar selecionados ({sel.length})</button>
-              <button className="secundario pequeno" disabled={salvando} onClick={() => aplicar(sel, 'descartado')}>Descartar selecionados ({sel.length})</button>
+              <button type="button" className="pequeno" disabled={salvando} onClick={() => aplicar(sel, 'confirmado')}>Confirmar selecionados ({sel.length})</button>
+              <button type="button" className="secundario pequeno" disabled={salvando} onClick={() => aplicar(sel, 'descartado')}>Descartar selecionados ({sel.length})</button>
             </div>
           )}
         </>}
@@ -179,7 +180,7 @@ export default function Pendentes() {
       {desfazer && sel.length === 0 && (
         <div className="barra-selecao desfazer" role="status">
           <span>{plural(desfazer.ids.length, desfazer.status === 'confirmado' ? 'confirmado' : 'descartado')}</span>
-          <button className="secundario pequeno" disabled={salvando} onClick={desfazerUltima}>Desfazer</button>
+          <button type="button" className="secundario pequeno" disabled={salvando} onClick={desfazerUltima}>Desfazer</button>
         </div>
       )}
     </section>

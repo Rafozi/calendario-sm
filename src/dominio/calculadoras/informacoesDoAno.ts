@@ -11,7 +11,7 @@ export function informacoesDoAno(ano: number, aniversarios: Aniversario[]): Info
     })),
     ...feriadosNacionais(ano).map((f) => ({
       codigoTipo: 'feriado' as const, data: f.data, titulo: f.nome,
-      chave_geracao: `feriado:${f.data}:${f.nome}`,
+      chave_geracao: `feriado:${f.data}:${f.chave}`,
     })),
     ...datasComemorativas(ano).map((c) => ({
       codigoTipo: 'comemorativa' as const, data: c.data, titulo: c.nome,

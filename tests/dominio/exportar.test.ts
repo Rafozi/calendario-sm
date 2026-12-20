@@ -40,6 +40,21 @@ describe('registrosParaCsv', () => {
     expect(csv).toContain(';"diz ""oi""\nfim"');
   });
 
+  test('neutraliza fórmulas: = + - @ no começo ganham um apóstrofo', () => {
+    const csv = registrosParaCsv([
+      reg({ titulo: '=HYPERLINK("http://x")', descricao: '+1+1' }),
+      reg({ titulo: '-2+3', descricao: '@SOMA(A1)', data: '2027-03-11' }),
+      reg({ titulo: 'Normal - com hífen', descricao: '\tcom tab', data: '2027-03-12' }),
+    ], tipos);
+    const [, a, b, c] = linhas(csv);
+    expect(a).toContain(';"\'=HYPERLINK(""http://x"")";');
+    expect(a.endsWith(";'+1+1")).toBe(true);
+    expect(b).toContain(";'-2+3;");
+    expect(b.endsWith(";'@SOMA(A1)")).toBe(true);
+    expect(c).toContain(';Normal - com hífen;');
+    expect(c.endsWith(";'\tcom tab")).toBe(true);
+  });
+
   test('ordena por data e hora, sem hora primeiro', () => {
     const csv = registrosParaCsv([
       reg({ titulo: 'c', data: '2027-03-11', hora: '08:00' }),

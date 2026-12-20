@@ -2,7 +2,7 @@ import type { DataISO, Registro, Status } from '../tipos';
 import { dataFixaAnual, diaSemana, proximidadeAlvo, recorrenciaMensal } from './modelos/calendario';
 import { condicaoLivre, frequenciaMinima } from './modelos/frequencia';
 import { excecaoLimitada, intervalo, janelaPrimeira, ordemPrimeiras } from './modelos/sequencia';
-import type { Alerta, ContextoAno, Modelo, Validador } from './tipos';
+import type { Alerta, ContextoAno, Modelo, Premissa, Validador } from './tipos';
 
 const VALIDADORES: Record<Modelo, Validador> = {
   recorrencia_mensal: recorrenciaMensal, data_fixa_anual: dataFixaAnual, dia_semana: diaSemana,
@@ -21,7 +21,22 @@ export function validarTudo(ctx: ContextoAno): Alerta[] {
   return ctx.premissas
     .filter((p) => p.ativa && VALIDADORES[p.modelo])
     .sort((a, b) => a.ordem - b.ordem)
-    .flatMap((p) => VALIDADORES[p.modelo](p, ctx));
+    .flatMap((p) => {
+      try { return VALIDADORES[p.modelo](p, ctx); }
+      catch { return [alertaPremissaComDefeito(p)]; }
+    });
+}
+
+/**
+ * Premissa com parâmetros que não fazem sentido (ex.: editada à mão no banco, ou apontando para um tipo apagado):
+ * vira um alerta em vez de derrubar a tela ou o "Gerar".
+ */
+export function alertaPremissaComDefeito(p: Premissa): Alerta {
+  const nome = p.descricao?.trim() || p.modelo;
+  return {
+    chave: `${p.id}:defeito`, forca: 'obrigatoria', premissaId: p.id, registrosIds: [],
+    mensagem: `A premissa "${nome}" tem um problema nos parâmetros e não foi aplicada. Abra e salve de novo.`,
+  };
 }
 
 export const NOVO_ID = '__novo__';

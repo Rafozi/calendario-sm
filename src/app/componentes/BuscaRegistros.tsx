@@ -1,13 +1,12 @@
 import { X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { buscarPorNome } from '../../dominio/busca';
-import { NOMES_MESES, deISO, hojeBrasil, somarDias } from '../../dominio/datas';
+import { hojeBrasil, somarDias } from '../../dominio/datas';
+import { anteriores, proximos } from '../../dominio/lista';
 import type { Registro } from '../../dominio/tipos';
 import { useDadosCalendario } from '../useDadosCalendario';
 import RegistroItem from './RegistroItem';
 import { plural } from '../../dominio/plural';
-
-interface Grupo { chave: string; titulo: string; itens: Registro[] }
 
 /** Busca de registros pelo nome, de 3 anos atrás a 2 anos à frente (o banco já limita o que cada nível vê). */
 export default function BuscaRegistros({ aoEscolher, aoFechar }: { aoEscolher(r: Registro): void; aoFechar(): void }) {
@@ -22,17 +21,8 @@ export default function BuscaRegistros({ aoEscolher, aoFechar }: { aoEscolher(r:
   useEffect(() => { campo.current?.focus(); }, []);
 
   const achados = useMemo(() => buscarPorNome(registros, adiado, hoje), [registros, adiado, hoje]);
-  const grupos = useMemo(() => {
-    const gs: Grupo[] = [];
-    for (const r of achados) {
-      const { ano, mes } = deISO(r.data);
-      const chave = `${ano}-${mes}`;
-      let g = gs.find((x) => x.chave === chave);
-      if (!g) { g = { chave, titulo: `${NOMES_MESES[mes - 1]} de ${ano}`, itens: [] }; gs.push(g); }
-      g.itens.push(r);
-    }
-    return gs;
-  }, [achados]);
+  // mesma ordem da busca: próximos do mais perto ao mais longe, depois anteriores do mais recente
+  const grupos = useMemo(() => [...proximos(achados, hoje), ...anteriores(achados, hoje)], [achados, hoje]);
   const buscando = termo.trim().length > 0;
 
   return (
@@ -50,8 +40,9 @@ export default function BuscaRegistros({ aoEscolher, aoFechar }: { aoEscolher(r:
           : (
             <>
               <p className="sutil busca-status">{achados.length === 50 ? 'Mostrando os 50 primeiros' : plural(achados.length, 'encontrado')}</p>
-              {grupos.map((g) => (
-                <section key={g.chave} className="busca-grupo">
+              {/* o mês atual pode aparecer duas vezes (próximos e anteriores): a chave leva a posição */}
+              {grupos.map((g, i) => (
+                <section key={`${i}:${g.chave}`} className="busca-grupo">
                   <h3>{g.titulo}</h3>
                   <div className="lista-linhas">
                     {g.itens.map((r) => (

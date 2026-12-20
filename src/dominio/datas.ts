@@ -27,6 +27,14 @@ export const diaDaSemana = (d: DataISO): number => new Date(paraUtc(d)).getUTCDa
 export const diasNoMes = (ano: number, mes: number): number =>
   new Date(Date.UTC(ano, mes, 0)).getUTCDate();
 
+/**
+ * Dia e mês que se repetem todo ano (data fixa, aniversário). 29/02 cai em 28/02 nos anos não bissextos,
+ * em vez de virar uma data que não existe.
+ */
+export function dataAnual(ano: number, mes: number, dia: number): DataISO {
+  return paraISO(ano, mes, Math.min(dia, diasNoMes(ano, mes)));
+}
+
 export function somarMeses(d: DataISO, n: number): DataISO {
   const { ano, mes, dia } = deISO(d);
   const total = ano * 12 + (mes - 1) + n;

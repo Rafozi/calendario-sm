@@ -3,13 +3,16 @@ import { listarNiveis } from '../../../dados/cadastros';
 import { criarConvite, listarConvites, revogarConvite } from '../../../dados/convites';
 import { linkConvite, mensagemWhatsApp, statusConvite, urlWhatsApp } from '../../../dominio/convites';
 import type { Convite, Nivel } from '../../../dominio/tipos';
+import { useConfirmacao } from '../../componentes/Confirmacao';
 import { Voltar } from '../../componentes/Voltar';
+import { plural } from '../../../dominio/plural';
 
 export default function Convites() {
   const [niveis, setNiveis] = useState<Nivel[]>([]);
   const [convites, setConvites] = useState<Convite[]>([]);
   const [nivelId, setNivelId] = useState(3);
   const [validade, setValidade] = useState(7);
+  const [dialogo, confirmar] = useConfirmacao();
   const [maxUsos, setMaxUsos] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
@@ -30,6 +33,15 @@ export default function Convites() {
   const link = (c: Convite) => linkConvite(c.token, location.origin, import.meta.env.BASE_URL);
   const ehEdicao = niveis.find((n) => n.id === nivelId)?.tipo === 'edicao';
 
+  async function revogar(c: Convite) {
+    const ok = await confirmar({
+      titulo: `Revogar o convite de ${nomeNivel(c.nivel_id)}?`,
+      texto: 'O link deixa de valer na hora. Quem já se cadastrou continua com acesso.',
+      acao: 'Revogar convite',
+    });
+    if (ok) await tentar(async () => { await revogarConvite(c.id); await recarregar(); }, 'Convite revogado.', 'Não foi possível revogar. Tente de novo.');
+  }
+
   async function gerar(e: FormEvent) {
     e.preventDefault();
     await tentar(async () => {
@@ -40,6 +52,7 @@ export default function Convites() {
 
   return (
     <section>
+      {dialogo}
       <Voltar para="/mais" />
       <h1>Convites</h1>
       <form onSubmit={gerar}>
@@ -61,16 +74,19 @@ export default function Convites() {
       {convites.map((c) => {
         const st = statusConvite(c, new Date());
         return (
-          <div key={c.id} className="cartao">
-            <strong>{nomeNivel(c.nivel_id)}</strong> · {st} · {c.usos}{c.max_usos ? `/${c.max_usos}` : ''} cadastros ·
-            expira {new Date(c.expira_em).toLocaleString('pt-BR')}
+          <div key={c.id} className="cartao convite">
+            <p className="convite-topo"><strong>{nomeNivel(c.nivel_id)}</strong> <span className={`etiqueta st-${st}`}>{st}</span></p>
+            <p className="sutil">
+              {c.max_usos ? `${c.usos} de ${plural(c.max_usos, 'cadastro')}` : plural(c.usos, 'cadastro')}
+              {' · '}{st === 'expirado' ? 'expirou' : 'expira'} em {new Date(c.expira_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
+            </p>
             {st === 'ativo' && (
-              <div className="grupo-botoes" style={{ marginTop: '.75rem' }}>
-                <button className="secundario" onClick={() => tentar(() => navigator.clipboard.writeText(link(c)), 'Link copiado.', 'Não foi possível copiar o link.')}>Copiar link</button>
-                <a href={urlWhatsApp(mensagemWhatsApp(link(c), nomeNivel(c.nivel_id)))} target="_blank" rel="noreferrer">
-                  <button className="secundario" type="button">Enviar no WhatsApp</button>
+              <div className="grupo-botoes mt-1">
+                <button type="button" className="secundario" onClick={() => tentar(() => navigator.clipboard.writeText(link(c)), 'Link copiado.', 'Não foi possível copiar o link.')}>Copiar link</button>
+                <a className="botao secundario" href={urlWhatsApp(mensagemWhatsApp(link(c), nomeNivel(c.nivel_id)))} target="_blank" rel="noreferrer">
+                  Enviar no WhatsApp
                 </a>
-                <button className="secundario" onClick={() => tentar(async () => { await revogarConvite(c.id); await recarregar(); }, 'Convite revogado.', 'Não foi possível revogar. Tente de novo.')}>Revogar</button>
+                <button type="button" className="secundario" onClick={() => revogar(c)}>Revogar</button>
               </div>
             )}
           </div>

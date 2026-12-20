@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  MODELO_INFO, exigeTipoAlvo, gravarCampo, lerCampo, proximaOrdem, rascunhoNovo, validarRascunho,
+  MODELO_INFO, exigeTipoAlvo, gravarCampo, lerCampo, premissaUsaTipo, proximaOrdem, rascunhoNovo, validarRascunho,
   type RascunhoPremissa,
 } from '../../../src/dominio/motor/formulario';
 import { MODELOS } from '../../../src/dominio/motor/tipos';
@@ -92,4 +92,17 @@ test('proximaOrdem', () => {
   expect(proximaOrdem([])).toBe(10);
   expect(proximaOrdem([{ ordem: 130 }, { ordem: 42 }])).toBe(140);
   expect(proximaOrdem([{ ordem: 135 }])).toBe(140);
+});
+
+describe('premissaUsaTipo', () => {
+  test('acha o tipo no alvo e dentro dos parâmetros, em qualquer profundidade', () => {
+    const com = (tipo_alvo_id: string | null, parametros: object) => ({ tipo_alvo_id, parametros: parametros as Record<string, unknown> });
+    expect(premissaUsaTipo(com('t1', {}), 't1')).toBe(true);
+    expect(premissaUsaTipo(com(null, { sequencia: ['t0', 't1'] }), 't1')).toBe(true);
+    expect(premissaUsaTipo(com('t2', { tiposAceitos: ['t1'] }), 't1')).toBe(true);
+    expect(premissaUsaTipo(com('t2', { tipoOrigemId: 't1' }), 't1')).toBe(true);
+    expect(premissaUsaTipo(com('t2', { excetoSe: { tipoId: 't1', naoNoSabado: [1] } }), 't1')).toBe(true);
+    expect(premissaUsaTipo(com('t2', { tiposSituacao: ['t3'], maximoPorAno: 1 }), 't1')).toBe(false);
+    expect(premissaUsaTipo(com('t2', { dias: [1] }), 't1')).toBe(false);
+  });
 });

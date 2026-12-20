@@ -49,7 +49,7 @@ export default function Convite() {
   if (!estado.valido && estado.motivo === FALHA) return (
     <TelaEntrada titulo="Convite">
       <p className="aviso">Não foi possível verificar o convite agora. Confira a internet e tente de novo.</p>
-      <button onClick={() => setTentativa((t) => t + 1)}>Tentar de novo</button>
+      <button type="button" onClick={() => setTentativa((t) => t + 1)}>Tentar de novo</button>
     </TelaEntrada>
   );
   if (!estado.valido) return <TelaEntrada titulo="Convite"><p className="aviso">{MOTIVOS[estado.motivo]} Peça um novo link a quem te convidou.</p></TelaEntrada>;

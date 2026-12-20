@@ -30,7 +30,7 @@ export default function Calendario() {
   const painelDia = useRef<HTMLDivElement>(null);
 
   const grade = useMemo(() => gradeDoMes(ano, mes), [ano, mes]);
-  const { tipos, registros, carregando, offlineDesde } = useDadosCalendario(grade[0][0], grade.at(-1)![6]);
+  const { tipos, registros, carregando, offlineDesde, erro, recarregar } = useDadosCalendario(grade[0][0], grade.at(-1)![6]);
   const porTipo = useMemo(() => new Map(tipos.map((t) => [t.id, t])), [tipos]);
   const porDia = useMemo(() => registrosPorDia(filtrar(registros, filtro)), [registros, filtro]);
   const limite = nivel ? limiteVisivel(nivel, hoje) : null;
@@ -76,6 +76,12 @@ export default function Calendario() {
         </div>
       </header>
       <AvisoOffline desde={offlineDesde} />
+      {erro && !carregando && (
+        <p className="erro" role="alert">
+          Não foi possível carregar os registros deste mês.{' '}
+          <button type="button" className="link" onClick={recarregar}>Tentar de novo</button>
+        </p>
+      )}
       {verBusca && <BuscaRegistros aoEscolher={escolherDaBusca} aoFechar={() => setVerBusca(false)} />}
       {verFiltros && <Filtros tipos={tipos} filtro={filtro} aoMudar={setFiltro} />}
       {bloqueado && nivel?.horizonte_meses != null ? (

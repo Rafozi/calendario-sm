@@ -20,7 +20,7 @@ test('premissa criada pela tela gera alerta no Registrar e pode ser excluída', 
 
   // Criar a premissa pela tela
   await page.goto('#/premissas', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: '+ Nova premissa' }).click({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Nova premissa' }).click({ timeout: 20_000 });
   await page.locator('button.modelo').filter({ hasText: 'Dia da semana' }).click();
   await page.getByLabel('Descrição').fill(descricao);
   const tipo = page.getByLabel('Tipo de registro');
@@ -45,9 +45,9 @@ test('premissa criada pela tela gera alerta no Registrar e pode ser excluída', 
   await page.goto('#/premissas', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: `Editar ${descricao}` }).click({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: 'Excluir', exact: true })).toBeVisible({ timeout: 20_000 });
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Excluir', exact: true }).click();
-  await expect(page.getByRole('button', { name: '+ Nova premissa' })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('dialog').getByRole('button', { name: 'Excluir premissa' }).click();
+  await expect(page.getByRole('button', { name: 'Nova premissa' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: `Editar ${descricao}` })).toHaveCount(0);
 
   const { data: restantes, error } = await admin.from('premissas').select('id').eq('descricao', descricao);

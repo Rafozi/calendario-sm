@@ -1,4 +1,4 @@
-import type { RascunhoPremissa } from '../dominio/motor/formulario';
+import { premissaUsaTipo, type RascunhoPremissa } from '../dominio/motor/formulario';
 import type { Premissa } from '../dominio/motor/tipos';
 import { paraLinhaPremissa } from './linhaPremissa';
 import { supabase } from './supabase';
@@ -28,4 +28,12 @@ export async function atualizarPremissa(id: string, r: RascunhoPremissa, ordem: 
 export async function excluirPremissa(id: string): Promise<void> {
   const { error } = await supabase.from('premissas').delete().eq('id', id);
   if (error) throw error;
+}
+
+/**
+ * Premissas que dependem do tipo (como tipo-alvo ou dentro dos parâmetros). Usar antes de excluir um tipo:
+ * apagar o tipo apagaria as premissas dele em silêncio e deixaria as outras apontando para nada.
+ */
+export async function premissasQueUsamTipo(tipoId: string): Promise<Premissa[]> {
+  return (await listarPremissas()).filter((p) => premissaUsaTipo(p, tipoId));
 }

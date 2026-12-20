@@ -1,5 +1,5 @@
 import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
-import { useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { SessaoProvider, useSessao } from './sessao';
 import Navegacao from './componentes/Navegacao';
 import DicaInstalar from './componentes/DicaInstalar';
@@ -12,25 +12,27 @@ import NovaSenha from './paginas/NovaSenha';
 import Conta from './paginas/Conta';
 import Calendario from './paginas/Calendario';
 import Lista from './paginas/Lista';
-import Registrar from './paginas/Registrar';
-import Pendentes from './paginas/Pendentes';
-import Premissas from './paginas/Premissas';
-import PremissaForm from './paginas/PremissaForm';
-import Mais from './paginas/mais/Mais';
-import Usuarios from './paginas/mais/Usuarios';
-import Convites from './paginas/mais/Convites';
-import Niveis from './paginas/mais/Niveis';
-import Tipos from './paginas/mais/Tipos';
-import Aniversarios from './paginas/mais/Aniversarios';
-import Exportar from './paginas/mais/Exportar';
-import Informacoes from './paginas/mais/Informacoes';
+
+// Telas de editor em partes separadas: quem só visualiza não baixa o motor, as fases da lua nem as telas de Mais.
+const Registrar = lazy(() => import('./paginas/Registrar'));
+const Pendentes = lazy(() => import('./paginas/Pendentes'));
+const Premissas = lazy(() => import('./paginas/Premissas'));
+const PremissaForm = lazy(() => import('./paginas/PremissaForm'));
+const Mais = lazy(() => import('./paginas/mais/Mais'));
+const Usuarios = lazy(() => import('./paginas/mais/Usuarios'));
+const Convites = lazy(() => import('./paginas/mais/Convites'));
+const Niveis = lazy(() => import('./paginas/mais/Niveis'));
+const Tipos = lazy(() => import('./paginas/mais/Tipos'));
+const Aniversarios = lazy(() => import('./paginas/mais/Aniversarios'));
+const Exportar = lazy(() => import('./paginas/mais/Exportar'));
+const Informacoes = lazy(() => import('./paginas/mais/Informacoes'));
 
 function RequerLogin({ children }: { children: ReactNode }) {
   const { carregando, usuario } = useSessao();
   if (carregando) return <p className="carregando">Carregando…</p>;
   if (!usuario) return <Navigate to="/entrar" replace />;
   if (!usuario.ativo) return <p className="aviso">Seu acesso foi desativado. Fale com a coordenação.</p>;
-  return <><DicaInstalar /><main>{children}</main><Navegacao /></>;
+  return <><DicaInstalar /><main><Suspense fallback={<p className="carregando">Carregando…</p>}>{children}</Suspense></main><Navegacao /></>;
 }
 
 function RequerEditor({ children }: { children: ReactNode }) {

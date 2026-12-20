@@ -24,8 +24,8 @@ export default function DicaInstalar() {
       <span>
         {ios ? 'Para instalar: toque em Compartilhar e depois em "Adicionar à Tela de Início".' : 'Instale o Calendário Samaúma no seu celular.'}
       </span>
-      {evento && <button className="pequeno" onClick={() => evento.prompt()}>Instalar</button>}
-      <button className="secundario pequeno" onClick={fechar}>Fechar</button>
+      {evento && <button type="button" className="pequeno" onClick={() => evento.prompt()}>Instalar</button>}
+      <button type="button" className="secundario pequeno" onClick={fechar}>Fechar</button>
     </div>
   );
 }

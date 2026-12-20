@@ -55,8 +55,8 @@ describe('excluir o ano gerado', () => {
     const ano = 2042;
     const { data: tipo } = await admin.from('tipos_registro').select('id').eq('nome', 'Sessão de Escala').single();
     await admin.from('registros').insert([
-      { tipo_id: tipo!.id, data: `${ano}-01-04`, titulo: `${RODADA} gerada`, status: 'confirmado', origem: 'motor', chave_geracao: `${RODADA}:x:1` },
-      { tipo_id: tipo!.id, data: `${ano}-01-18`, titulo: `${RODADA} pendente`, status: 'pendente', origem: 'motor', chave_geracao: `${RODADA}:x:2` },
+      { tipo_id: tipo!.id, data: `${ano}-01-04`, titulo: `${RODADA} gerada`, status: 'confirmado', origem: 'motor', chave_geracao: `${RODADA}:${ano}-01-04` },
+      { tipo_id: tipo!.id, data: `${ano}-01-18`, titulo: `${RODADA} pendente`, status: 'pendente', origem: 'motor', chave_geracao: `${RODADA}:${ano}-01-18` },
       { tipo_id: tipo!.id, data: `${ano}-02-01`, titulo: `${RODADA} manual`, status: 'confirmado', origem: 'manual' },
     ]);
     expect(await resumoGeracaoDoAno(ano, editor)).toEqual({ sessoes: 2, confirmadas: 1, informacoes: 0 });
@@ -65,5 +65,22 @@ describe('excluir o ano gerado', () => {
     expect(await excluirGeracaoDoAno(ano, editor)).toBe(2);
     const { data } = await admin.from('registros').select('titulo').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
     expect(data!.map((r) => r.titulo)).toEqual([`${RODADA} manual`]);
+  });
+});
+
+describe('excluir o ano gerado usa o ano da chave, não a data atual', () => {
+  test('registro gerado para o ano e movido para o seguinte sai; o do ano seguinte que veio para cá fica', async () => {
+    const ano = 2043;
+    const { data: tipo } = await admin.from('tipos_registro').select('id').eq('nome', 'Sessão de Escala').single();
+    await admin.from('registros').insert([
+      { tipo_id: tipo!.id, data: `${ano + 1}-01-02`, titulo: `${RODADA} movida para frente`, status: 'confirmado', origem: 'motor',
+        chave_geracao: `${RODADA}:${ano}-12-26` },
+      { tipo_id: tipo!.id, data: `${ano}-12-30`, titulo: `${RODADA} do ano seguinte`, status: 'confirmado', origem: 'motor',
+        chave_geracao: `${RODADA}:${ano + 1}-01-06` },
+    ]);
+    expect(await excluirGeracaoDoAno(ano, editor)).toBe(1);
+    const { data } = await admin.from('registros').select('titulo').like('chave_geracao', `${RODADA}:%`)
+      .gte('data', `${ano}-01-01`).lte('data', `${ano + 1}-12-31`);
+    expect(data!.map((r) => r.titulo)).toEqual([`${RODADA} do ano seguinte`]);
   });
 });

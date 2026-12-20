@@ -37,8 +37,8 @@ export default function OfertaBiometria() {
     <div className="faixa" role="region" aria-label="Biometria">
       <Fingerprint aria-hidden />
       <span>Entrar mais rápido? Ative o Face ID ou a digital neste aparelho.</span>
-      <button className="pequeno" onClick={ativar} disabled={ocupado}>Ativar</button>
-      <button className="secundario pequeno" onClick={dispensar}>Agora não</button>
+      <button type="button" className="pequeno" onClick={ativar} disabled={ocupado}>Ativar</button>
+      <button type="button" className="secundario pequeno" onClick={dispensar}>Agora não</button>
       {erro && <p className="erro">{erro}</p>}
     </div>
   );

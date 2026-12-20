@@ -4,6 +4,19 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   base: '/calendario-sm/',
+  build: {
+    rolldownOptions: {
+      output: {
+        // bibliotecas em arquivos próprios: mudam pouco, então ficam no cache do aparelho entre uma publicação e outra
+        codeSplitting: {
+          groups: [
+            { name: 'supabase', test: /node_modules[\\/]@supabase[\\/]/ },
+            { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({

@@ -24,7 +24,7 @@ export default function Mais() {
           <ChevronRight aria-hidden />
         </Link>
       </nav>
-      <nav className="lista-linhas" aria-label="Cadastros" style={{ marginTop: '1rem' }}>
+      <nav className="lista-linhas mt-1" aria-label="Cadastros">
         {ITENS.map(([para, rotulo, Icone]) => (
           <Link key={para} className="linha" to={para}>
             <Icone aria-hidden size={20} />
@@ -33,7 +33,7 @@ export default function Mais() {
           </Link>
         ))}
       </nav>
-      <p style={{ marginTop: '1.5rem' }}><button className="secundario" onClick={sair}><LogOut aria-hidden /> Sair</button></p>
+      <p className="mt-2"><button type="button" className="secundario" onClick={sair}><LogOut aria-hidden /> Sair</button></p>
     </section>
   );
 }

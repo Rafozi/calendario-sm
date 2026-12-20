@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { limparCacheDeDados } from '../dados/cacheOffline';
 import { buscarMeuUsuario } from '../dados/cadastros';
 import { supabase } from '../dados/supabase';
 import type { Nivel, Usuario } from '../dominio/tipos';
@@ -38,11 +39,15 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
     return () => data.subscription.unsubscribe();
   }, [recarregar]);
 
-  const sair = async () => { await supabase.auth.signOut(); };
+  // ao sair, apaga a cópia offline dos dados (celular compartilhado); as preferências do aparelho ficam
+  const sair = useCallback(async () => { await supabase.auth.signOut(); limparCacheDeDados(); }, []);
   const editor = nivel?.tipo === 'edicao' && !!usuario?.ativo;
+  // mesmo objeto enquanto nada muda: os consumidores não renderizam de novo à toa
+  const valor = useMemo(() => ({ carregando, usuario, nivel, editor, recuperandoSenha, sair, recarregar }),
+    [carregando, usuario, nivel, editor, recuperandoSenha, sair, recarregar]);
 
   return (
-    <Ctx.Provider value={{ carregando, usuario, nivel, editor, recuperandoSenha, sair, recarregar }}>
+    <Ctx.Provider value={valor}>
       {children}
     </Ctx.Provider>
   );

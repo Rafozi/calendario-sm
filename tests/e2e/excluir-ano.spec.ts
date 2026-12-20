@@ -20,7 +20,6 @@ test('gera um ano com Escalas confirmadas e depois exclui o ano', async ({ page 
 
   await page.getByRole('link', { name: 'Premissas' }).click();
   for (let a = anoDePlanejamento(); a < ANO; a++) await page.getByRole('button', { name: 'Próximo ano' }).click();
-  page.on('dialog', (d) => d.accept());
   await page.getByRole('button', { name: `Gerar ${ANO}`, exact: true }).click();
   await expect(page.getByText(/sessões criadas \(\d+ já confirmadas/)).toBeVisible({ timeout: 60_000 });
 
@@ -30,6 +29,10 @@ test('gera um ano com Escalas confirmadas e depois exclui o ano', async ({ page 
   expect(new Set(escalas!.map((r) => r.status))).toEqual(new Set(['confirmado']));
 
   await page.getByRole('button', { name: `Excluir ${ANO}` }).click();
+  // diálogo do app: foco começa em Cancelar; o botão vermelho diz quantos registros saem
+  const dialogo = page.getByRole('dialog', { name: new RegExp(`Excluir o que o Gerar criou em ${ANO}`) });
+  await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  await dialogo.getByRole('button', { name: /^Excluir \d+ registros$/ }).click();
   await expect(page.getByText(new RegExp(`registros de ${ANO} excluídos`))).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: `Excluir ${ANO}` })).toHaveCount(0);
   const { count } = await admin.from('registros').select('id', { count: 'exact', head: true })

@@ -1,4 +1,4 @@
-import { diaDaSemana, diasNoMes, paraISO } from '../../datas';
+import { dataAnual, diaDaSemana, diasNoMes, paraISO } from '../../datas';
 import {
   NOMES_DIAS, NOMES_MESES_MIN, alerta, conta, fmt, mesDe, nEsimoDiaSemana, nomeTipo, ocorrencias, ordemNoMes,
 } from '../contexto';
@@ -28,7 +28,7 @@ export const dataFixaAnual: Validador = (p, ctx) => {
   const pr = p.parametros as unknown as ParamsDataFixaAnual;
   const nome = nomeTipo(ctx, p.tipo_alvo_id);
   return pr.datas.flatMap(({ dia, mes, nome: n }) => {
-    const data = paraISO(ctx.ano, mes, dia);
+    const data = dataAnual(ctx.ano, mes, dia);
     const tem = ctx.registros.some((r) => r.data === data && conta(r) && r.tipo_id === p.tipo_alvo_id);
     return tem ? [] : [alerta(p, data, [], `Falta ${nome} "${n}" em ${fmt(data)}`, `Registrar ${nome} em ${fmt(data)}`)];
   });

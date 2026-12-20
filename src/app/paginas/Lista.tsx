@@ -17,7 +17,7 @@ export default function Lista() {
   const navegar = useNavigate();
   const [filtro, setFiltro] = useState<Filtro>(FILTRO_PADRAO);
   const [verAnteriores, setVerAnteriores] = useState(false);
-  const { tipos, registros, carregando, offlineDesde, recarregar } = useDadosCalendario(somarDias(hoje, -366), somarDias(hoje, 800));
+  const { tipos, registros, carregando, offlineDesde, erro, recarregar } = useDadosCalendario(somarDias(hoje, -366), somarDias(hoje, 800));
   const porTipo = useMemo(() => new Map(tipos.map((t) => [t.id, t])), [tipos]);
   const [termo, setTermo] = useState('');
   const termoAdiado = useDeferredValue(termo);
@@ -31,7 +31,7 @@ export default function Lista() {
   return (
     <section>
       <header className="cabecalho">
-        <h1>{verAnteriores ? 'Anteriores' : 'Próximos'}</h1>
+        <h1>Lista</h1>
         <div className="acoes">
           <button type="button" className={`secundario pequeno${filtrando ? ' ativo' : ''}`} aria-expanded={verFiltros}
             onClick={() => setVerFiltros((v) => !v)}>
@@ -55,13 +55,13 @@ export default function Lista() {
       </div>
       {verFiltros && <Filtros tipos={tipos} filtro={filtro} aoMudar={setFiltro} />}
       {registros.length === 0 && carregando && <p className="carregando" role="status">Carregando…</p>}
-      {registros.length === 0 && !carregando && offlineDesde && (
+      {registros.length === 0 && !carregando && (offlineDesde || erro) && (
         <p className="vazio">
-          Não foi possível carregar os registros. Confira a internet.{' '}
+          {offlineDesde ? 'Não foi possível carregar os registros. Confira a internet.' : 'Não foi possível carregar os registros.'}{' '}
           <button type="button" className="link" onClick={recarregar}>Tentar de novo</button>
         </p>
       )}
-      {grupos.length === 0 && !(registros.length === 0 && (carregando || offlineDesde)) && (
+      {grupos.length === 0 && !(registros.length === 0 && (carregando || offlineDesde || erro)) && (
         <p className="vazio">
           {buscando
             ? <>Nada encontrado para “{termo.trim()}” {verAnteriores ? 'nos anteriores' : 'nos próximos'}.{' '}

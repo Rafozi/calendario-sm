@@ -11,12 +11,16 @@ import { gerar } from '../../dominio/motor/gerar';
 import { MODELO_INFO } from '../../dominio/motor/formulario';
 import { NOMES_FORCA, type Alerta, type Premissa } from '../../dominio/motor/tipos';
 import { validar } from '../../dominio/motor/validar';
+import { useConfirmacao } from '../componentes/Confirmacao';
+import { filaMudou } from '../componentes/filaPendentes';
 import ListaAlertas from '../componentes/ListaAlertas';
+import { plural } from '../../dominio/plural';
 import { useContextoAnos } from '../useContextoAnos';
 
 export default function Premissas() {
   const navegar = useNavigate();
   const [ano, setAno] = useState(() => anoDePlanejamento());
+  const [dialogo, confirmar] = useConfirmacao();
   const anos = useMemo(() => [ano], [ano]);
   const { premissas, tipos, registros, carregando, erro, recarregar } = useContextoAnos(anos);
   const [erroSalvar, setErroSalvar] = useState('');
@@ -57,7 +61,6 @@ export default function Premissas() {
   }
 
   async function gerarAno() {
-    if (!confirm(`Gerar as sugestões de ${ano}?`)) return;
     setGerando(true); setErroGerar(''); setResultado(null);
     try {
       const [anivs, chaves] = await Promise.all([listarAniversarios(), listarChavesGeracao(ano)]);
@@ -65,6 +68,7 @@ export default function Premissas() {
       const novasInfos = await gravarInformacoes(infos, tipos);
       const r = gerar({ ano, premissas, tipos, registros }, chaves);
       const novas = await gravarSugestoes(r.sugestoes);
+      filaMudou();
       await Promise.all([recarregar(), carregarResumo()]);
       setAviso('');
       setResultado({ ano, novas, novasInfos, naoSugeridas: r.naoSugeridas,
@@ -78,12 +82,20 @@ export default function Premissas() {
 
   async function excluirAno() {
     if (!resumo) return;
-    const partes = [`${resumo.sessoes} sessões (${resumo.confirmadas} confirmadas)`, `${resumo.informacoes} informações`];
-    if (!confirm(`Excluir tudo o que o Gerar criou em ${ano}: ${partes.join(' e ')}?\n\n`
-      + 'Isso inclui o que você já confirmou, moveu ou descartou. Registros criados à mão continuam. Não dá para desfazer.')) return;
+    const total = resumo.sessoes + resumo.informacoes;
+    const ok = await confirmar({
+      titulo: `Excluir o que o Gerar criou em ${ano}?`,
+      texto: <>
+        <p>{plural(resumo.sessoes, 'sessão', 'sessões')} ({plural(resumo.confirmadas, 'confirmada')}) e {plural(resumo.informacoes, 'informação', 'informações')}.</p>
+        <p>Inclui o que você já confirmou, moveu ou descartou. Registros criados à mão continuam. Não dá para desfazer.</p>
+      </>,
+      acao: `Excluir ${plural(total, 'registro')}`,
+    });
+    if (!ok) return;
     setExcluindo(true); setErroGerar(''); setResultado(null);
     try {
       const n = await excluirGeracaoDoAno(ano);
+      filaMudou();
       await Promise.all([recarregar(), carregarResumo()]);
       setAviso(`${n} registros de ${ano} excluídos. Você pode gerar de novo quando quiser.`);
     } catch {
@@ -98,12 +110,13 @@ export default function Premissas() {
 
   return (
     <section>
+      {dialogo}
       <header className="cabecalho">
         <h1>Premissas</h1>
         <div className="ano-nav">
-          <button className="fantasma pequeno icone" onClick={() => setAno((a) => a - 1)} aria-label="Ano anterior"><ChevronLeft aria-hidden /></button>
+          <button type="button" className="fantasma pequeno icone" onClick={() => setAno((a) => a - 1)} aria-label="Ano anterior"><ChevronLeft aria-hidden /></button>
           <strong>{ano}</strong>
-          <button className="fantasma pequeno icone" onClick={() => setAno((a) => a + 1)} aria-label="Próximo ano"><ChevronRight aria-hidden /></button>
+          <button type="button" className="fantasma pequeno icone" onClick={() => setAno((a) => a + 1)} aria-label="Próximo ano"><ChevronRight aria-hidden /></button>
         </div>
       </header>
       {erro && <p className="erro">{erro}</p>}
@@ -111,12 +124,12 @@ export default function Premissas() {
         <>
           <div className="cartao">
             <h2>Gerar {ano}</h2>
-            <p className="sutil">Cria as sessões do ano pelas premissas, mais luas, feriados, datas comemorativas e aniversários. Escalas e Escalas Anuais já nascem confirmadas; as outras ficam a confirmar. Pode rodar de novo: nada é duplicado e o que você confirmou, moveu ou descartou não muda.</p>
+            <p className="sutil">Cria as sessões do ano pelas premissas, mais luas, feriados, datas comemorativas e aniversários. Escalas, Escalas Anuais e Transmissões já nascem confirmadas; as outras ficam a confirmar. Pode rodar de novo: nada é duplicado e o que você confirmou, moveu ou descartou não muda.</p>
             {temGerado && (
               <p className="sutil">Já gerado em {ano}: {resumo.sessoes} sessões ({resumo.confirmadas} confirmadas) e {resumo.informacoes} informações.</p>
             )}
             <div className="grupo-botoes">
-              <button onClick={gerarAno} disabled={gerando || excluindo}>{gerando ? 'Gerando…' : `Gerar ${ano}`}</button>
+              <button type="button" onClick={gerarAno} disabled={gerando || excluindo}>{gerando ? 'Gerando…' : `Gerar ${ano}`}</button>
               {temGerado && (
                 <button type="button" className="perigo" onClick={excluirAno} disabled={gerando || excluindo}>
                   <Trash2 aria-hidden />{excluindo ? 'Excluindo…' : `Excluir ${ano}`}
@@ -140,24 +153,30 @@ export default function Premissas() {
               </>
             )}
           </div>
-          <h2>Alertas de {ano}</h2>
-          {alertas.length === 0
-            ? <p className="vazio">Nenhum alerta em {ano}.</p>
-            : (
-              <p className="resumo-alertas">
-                <span><CircleAlert aria-hidden size={16} color="var(--erro)" /> {obrig} {obrig === 1 ? 'obrigatório' : 'obrigatórios'}</span>
-                <span><TriangleAlert aria-hidden size={16} color="var(--atencao)" /> {alertas.length - obrig} {alertas.length - obrig === 1 ? 'preferência' : 'preferências'}</span>
-              </p>
-            )}
-          {grupos.map(({ p, lista }) => (
-            <div key={p.id} className="grupo-tipo">
-              <h3>{p.descricao}</h3>
-              <ListaAlertas alertas={lista} />
-            </div>
-          ))}
+          {alertas.length === 0 ? <>
+            <h2>Alertas de {ano}</h2>
+            <p className="vazio">Nenhum alerta em {ano}.</p>
+          </> : (
+            // fechado quando só há preferências, para a lista de premissas não ficar lá embaixo
+            <details key={`${ano}:${obrig > 0}`} className="alertas-ano" open={obrig > 0}>
+              <summary>
+                <h2>Alertas de {ano} <span className="sutil num">({alertas.length})</span></h2>
+                <span className="resumo-alertas">
+                  <span><CircleAlert aria-hidden size={16} color="var(--erro)" /> {obrig} {obrig === 1 ? 'obrigatório' : 'obrigatórios'}</span>
+                  <span><TriangleAlert aria-hidden size={16} color="var(--atencao)" /> {alertas.length - obrig} {alertas.length - obrig === 1 ? 'preferência' : 'preferências'}</span>
+                </span>
+              </summary>
+              {grupos.map(({ p, lista }) => (
+                <div key={p.id} className="grupo-tipo">
+                  <h3>{p.descricao}</h3>
+                  <ListaAlertas alertas={lista} />
+                </div>
+              ))}
+            </details>
+          )}
           <div className="titulo-secao">
             <h2>Premissas cadastradas</h2>
-            <button type="button" onClick={() => navegar('/premissas/nova')} aria-label="+ Nova premissa"><Plus aria-hidden /> Nova premissa</button>
+            <button type="button" onClick={() => navegar('/premissas/nova')}><Plus aria-hidden /> Nova premissa</button>
           </div>
           {erroSalvar && <p className="erro">{erroSalvar}</p>}
           {porTipo.map((g) => (

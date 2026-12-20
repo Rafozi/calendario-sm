@@ -271,3 +271,18 @@ export function validarRascunho(r: RascunhoPremissa, tiposExistentes: string[]):
 /** Próxima `ordem` livre: depois da maior existente, em passos de 10. */
 export const proximaOrdem = (premissas: Pick<Premissa, 'ordem'>[]): number =>
   Math.floor(Math.max(0, ...premissas.map((p) => p.ordem)) / 10) * 10 + 10;
+
+/**
+ * A premissa depende do tipo? Procura o id no tipo-alvo e em qualquer lugar dos parâmetros
+ * (sequencia, tiposAceitos, tipoOrigemId, excetoSe.tipoId, tiposSituacao...).
+ */
+export function premissaUsaTipo(p: Pick<Premissa, 'tipo_alvo_id' | 'parametros'>, tipoId: string): boolean {
+  if (p.tipo_alvo_id === tipoId) return true;
+  const procurar = (v: unknown): boolean => {
+    if (v === tipoId) return true;
+    if (Array.isArray(v)) return v.some(procurar);
+    if (v && typeof v === 'object') return Object.values(v).some(procurar);
+    return false;
+  };
+  return procurar(p.parametros);
+}

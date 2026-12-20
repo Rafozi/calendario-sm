@@ -32,7 +32,7 @@ export default function Usuarios() {
         {usuarios.map((u) => (
           <div key={u.id} className="cartao">
             <strong>{u.nome}</strong> · {u.email} · <small>{origem(u)}</small>
-            <div className="grupo-botoes" style={{ marginTop: '.75rem' }}>
+            <div className="grupo-botoes mt-1">
               <select value={u.nivel_id} disabled={u.id === eu?.id || acao.ocupado} aria-label={`Perfil de ${u.nome}`}
                 onChange={(e) => salvar(u, { nivel_id: Number(e.target.value), ativo: u.ativo }, 'Perfil alterado.')}>
                 {niveis.map((n) => <option key={n.id} value={n.id}>{n.nome}</option>)}

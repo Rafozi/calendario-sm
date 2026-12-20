@@ -15,6 +15,7 @@ import { useContextoAnos } from '../useContextoAnos';
 import { plural } from '../../dominio/plural';
 import { Voltar } from '../componentes/Voltar';
 import { avisar } from '../componentes/Retorno';
+import { useConfirmacao } from '../componentes/Confirmacao';
 
 // A chave força um formulário novo ao ir de /premissas/:id para /premissas/nova.
 export default function PremissaForm() {
@@ -25,6 +26,7 @@ export default function PremissaForm() {
 function Formulario({ id }: { id?: string }) {
   const navegar = useNavigate();
   const [ano, setAno] = useState(() => anoDePlanejamento());
+  const [dialogo, confirmar] = useConfirmacao();
   const anos = useMemo(() => [ano], [ano]);
   const { premissas, tipos, registros, carregando, erro } = useContextoAnos(anos);
   const [r, setR] = useState<RascunhoPremissa | null>(null);
@@ -80,12 +82,18 @@ function Formulario({ id }: { id?: string }) {
   }
 
   async function excluir() {
-    if (!id || !confirm('Excluir esta premissa? Os registros que ela já gerou continuam no calendário.')) return;
+    if (!id) return;
+    const ok = await confirmar({
+      titulo: 'Excluir esta premissa?',
+      texto: 'Os registros que ela já gerou continuam no calendário. Não dá para desfazer; para só parar de usar, desligue a premissa.',
+      acao: 'Excluir premissa',
+    });
+    if (!ok) return;
     setErroSalvar('');
     try { await excluirPremissa(id); avisar('Premissa excluída.'); navegar('/premissas'); } catch { setErroSalvar('Não foi possível excluir. Tente de novo.'); }
   }
 
-  const titulo = <><Voltar para="/premissas" /><h1>{id ? 'Editar premissa' : 'Nova premissa'}</h1></>;
+  const titulo = <>{dialogo}<Voltar para="/premissas" /><h1>{id ? 'Editar premissa' : 'Nova premissa'}</h1></>;
 
   if (erro) return <section>{titulo}<p className="erro">{erro}</p><Link to="/premissas">Voltar</Link></section>;
   if (id && !r) {

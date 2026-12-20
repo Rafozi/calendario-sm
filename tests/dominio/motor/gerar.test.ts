@@ -40,12 +40,12 @@ describe('gerar 2027 do zero com as premissas iniciais', () => {
     expect(r2027.sugestoes.filter((s) => s.tipoId === T.casal).every((s) => s.titulo.endsWith('(reserva)'))).toBe(true);
   });
 
-  test('Escalas e Escalas Anuais nascem confirmadas; reservas, Transmissões e flexíveis ficam pendentes', () => {
+  test('Escalas, Escalas Anuais e Transmissões nascem confirmadas; reservas e flexíveis ficam pendentes', () => {
     const status = (tipo: string) => new Set(r2027.sugestoes.filter((s) => s.tipoId === tipo).map((s) => s.status));
     expect(status(T.escala)).toEqual(new Set(['confirmado']));
     expect(status(T.anual)).toEqual(new Set(['confirmado']));
     expect(status(T.casal)).toEqual(new Set(['pendente']));
-    expect(status(T.transmissao)).toEqual(new Set(['pendente']));
+    expect(status(T.transmissao)).toEqual(new Set(['confirmado']));
     expect(status(T.instrutiva)).toEqual(new Set(['pendente']));
   });
 
@@ -196,5 +196,65 @@ describe('premissa desejável no Gerar', () => {
     expect(r.sugestoes).toHaveLength(1);
     expect(diaDaSemana(r.sugestoes[0].data)).not.toBe(4);
     expect(r.alertas).toEqual([]);
+  });
+});
+
+describe('decisões de 20/12/2026 e casos que faltavam na auditoria', () => {
+  test('Transmissão nasce confirmada também quando é extra (sem Escala na janela)', () => {
+    const r = gerar(ctx([], premissasIniciais(), 2028));
+    const transmissoes = r.sugestoes.filter((s) => s.tipoId === T.transmissao);
+    expect(transmissoes.length).toBeGreaterThan(0);
+    expect(transmissoes.some((s) => s.motivo.includes('extra'))).toBe(true);
+    expect(transmissoes.every((s) => s.status === 'confirmado')).toBe(true);
+  });
+
+  test('data fixa em 29/02: 28/02 em ano não bissexto, 29/02 em ano bissexto, sem quebrar o Gerar', () => {
+    const p = [premissa('data_fixa_anual', T.anual, { datas: [{ dia: 29, mes: 2, nome: 'Bissexta' }] })];
+    const em = (ano: number) => gerar(ctx([], p, ano));
+    expect(em(2027).sugestoes.map((s) => s.data)).toEqual(['2027-02-28']);
+    expect(em(2028).sugestoes.map((s) => s.data)).toEqual(['2028-02-29']);
+    expect(em(2027).alertas).toEqual([]);
+    expect(em(2028).alertas).toEqual([]);
+  });
+
+  test('descartado no ano não volta no mesmo ano; no ano seguinte é sugerido de novo', () => {
+    const p = [premissa('data_fixa_anual', T.anual, { datas: [{ dia: 6, mes: 1, nome: 'Sessão de Reis' }] }, 'preferencia')];
+    const primeira = gerar(ctx([], p, 2027)).sugestoes[0];
+    const descartado = reg(T.anual, primeira.data, { status: 'descartado', origem: 'motor', chave_geracao: primeira.chaveGeracao });
+    const chaves = new Set([primeira.chaveGeracao]);
+    expect(gerar(ctx([descartado], p, 2027), chaves).sugestoes).toEqual([]);
+    expect(gerar(ctx([descartado], p, 2028), chaves).sugestoes.map((s) => s.data)).toEqual(['2028-01-06']);
+  });
+
+  test('intervalo atravessando o ano: a primeira Instrutiva do ano respeita a distância da de dezembro', () => {
+    const p = [
+      premissa('intervalo', T.instrutiva, { minimo: 60, maximo: 80 }, 'obrigatoria', 'int'),
+      premissa('dia_semana', T.instrutiva, { dias: [0] }, 'obrigatoria', 'dom'),
+    ];
+    const dezembro = reg(T.instrutiva, '2027-12-19');
+    const r = gerar(ctx([dezembro], p, 2028));
+    const datas = r.sugestoes.map((s) => s.data).sort();
+    expect(datas.length).toBeGreaterThan(0);
+    const d = diferencaDias('2027-12-19', datas[0]);
+    expect(d).toBeGreaterThanOrEqual(60);
+    expect(d).toBeLessThanOrEqual(80);
+    expect(r.alertas.filter((a) => a.forca === 'obrigatoria')).toEqual([]);
+  });
+
+  test('premissa com parâmetros malformados não derruba o Gerar nem o validar: vira aviso', () => {
+    const quebrada = premissa('recorrencia_mensal', T.escala, { diaSemana: 6 }, 'obrigatoria', 'quebrada'); // sem ocorrencias
+    const intervaloQuebrado = premissa('intervalo', T.instrutiva, { minimo: 'x' }, 'obrigatoria', 'int-quebrado');
+    const boa = premissa('data_fixa_anual', T.anual, { datas: [{ dia: 6, mes: 1, nome: 'Reis' }] }, 'obrigatoria', 'boa');
+    const r = gerar(ctx([], [quebrada, intervaloQuebrado, boa]));
+    expect(r.sugestoes.map((s) => s.data)).toContain('2027-01-06');
+    expect(r.naoSugeridas.some((a) => a.premissaId === 'quebrada' && a.mensagem.includes('problema'))).toBe(true);
+    expect(r.alertas.some((a) => a.premissaId === 'quebrada' && a.forca === 'obrigatoria')).toBe(true);
+  });
+
+  test('premissa de um tipo apagado: não sugere registro com tipo inexistente', () => {
+    const orfa = premissa('data_fixa_anual', 't-apagado', { datas: [{ dia: 6, mes: 1, nome: 'X' }] }, 'obrigatoria', 'orfa');
+    const r = gerar(ctx([], [orfa]));
+    expect(r.sugestoes).toEqual([]);
+    expect(r.naoSugeridas.map((a) => a.premissaId)).toEqual(['orfa']);
   });
 });

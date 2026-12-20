@@ -16,3 +16,17 @@ test('2027 tem 49 fases e confere com a planilha', () => {
   expect(por['2027-11-20']).toBe('minguante');
   expect(f.at(-1)).toEqual({ data: '2027-12-27', fase: 'nova', nome: 'Lua Nova' });
 });
+
+test('virada do ano: as fases continuam na ordem, sem buraco nem repetição, de 2026 a 2032', () => {
+  const ORDEM = ['nova', 'crescente', 'cheia', 'minguante'];
+  const todas = [2026, 2027, 2028, 2029, 2030, 2031, 2032].flatMap((a) => fasesDaLua(a));
+  for (let i = 1; i < todas.length; i++) {
+    const [a, b] = [todas[i - 1], todas[i]];
+    expect(b.data > a.data, `${a.data} → ${b.data}`).toBe(true);
+    const dias = (Date.parse(b.data) - Date.parse(a.data)) / 86_400_000;
+    expect(dias, `${a.data} → ${b.data}`).toBeGreaterThanOrEqual(5);
+    expect(dias, `${a.data} → ${b.data}`).toBeLessThanOrEqual(9);
+    expect(ORDEM.indexOf(b.fase), `${a.data} → ${b.data}`).toBe((ORDEM.indexOf(a.fase) + 1) % 4);
+  }
+  expect(fasesDaLua(2027).every((f) => f.data.startsWith('2027'))).toBe(true);
+});

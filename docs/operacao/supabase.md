@@ -32,7 +32,7 @@ values (1, now() + interval '24 hours', 1) returning token;
 Abrir `https://<usuario>.github.io/calendario-sm/#/convite/<token>` e se cadastrar.
 
 ## Deploy
-O workflow `.github/workflows/deploy.yml` roda testes, build e publica no GitHub Pages a cada push em `main` (ou manualmente via `workflow_dispatch`). O build usa os segredos `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` do projeto de **produção**.
+O workflow `.github/workflows/deploy.yml` roda lint, checagem de tipos, testes, build e publica (detalhes e como ligar integração/e2e/migrações no CI em `ci.md`) no GitHub Pages a cada push em `main` (ou manualmente via `workflow_dispatch`). O build usa os segredos `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` do projeto de **produção**.
 
 ### Criar repositório, segredos e Pages (uma vez; publica o código, repositório público)
 ```bash

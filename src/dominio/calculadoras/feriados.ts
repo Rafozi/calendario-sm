@@ -12,7 +12,11 @@ export function pascoa(ano: number): DataISO {
   return paraISO(ano, mes, dia);
 }
 
-export function feriadosNacionais(ano: number): { data: DataISO; nome: string }[] {
+/**
+ * Feriados nacionais e pontos facultativos (Carnaval, Corpus Christi). `nome` é o que aparece no calendário;
+ * `chave` não muda quando o nome muda, para o registro já gerado ser atualizado em vez de duplicado.
+ */
+export function feriadosNacionais(ano: number): { data: DataISO; nome: string; chave: string }[] {
   const p = pascoa(ano);
   const fixos: [number, number, string][] = [
     [1, 1, 'Confraternização Universal'], [4, 21, 'Tiradentes'], [5, 1, 'Dia do Trabalho'],
@@ -20,11 +24,11 @@ export function feriadosNacionais(ano: number): { data: DataISO; nome: string }[
     [11, 15, 'Proclamação da República'], [11, 20, 'Dia da Consciência Negra'], [12, 25, 'Natal'],
   ];
   const lista = [
-    ...fixos.map(([m, d, nome]) => ({ data: paraISO(ano, m, d), nome })),
-    { data: somarDias(p, -48), nome: 'Carnaval (segunda)' },
-    { data: somarDias(p, -47), nome: 'Carnaval' },
-    { data: somarDias(p, -2), nome: 'Sexta-feira Santa' },
-    { data: somarDias(p, 60), nome: 'Corpus Christi' },
+    ...fixos.map(([m, d, nome]) => ({ data: paraISO(ano, m, d), nome, chave: nome })),
+    { data: somarDias(p, -48), nome: 'Segunda de Carnaval (ponto facultativo)', chave: 'Carnaval (segunda)' },
+    { data: somarDias(p, -47), nome: 'Carnaval (ponto facultativo)', chave: 'Carnaval' },
+    { data: somarDias(p, -2), nome: 'Sexta-feira Santa', chave: 'Sexta-feira Santa' },
+    { data: somarDias(p, 60), nome: 'Corpus Christi (ponto facultativo)', chave: 'Corpus Christi' },
   ];
   return lista.sort((x, y) => x.data.localeCompare(y.data));
 }

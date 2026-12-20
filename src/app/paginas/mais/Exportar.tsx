@@ -56,11 +56,11 @@ export default function Exportar() {
         <input type="checkbox" checked={incluirDescartados} onChange={(e) => setIncluirDescartados(e.target.checked)} />
         Incluir descartados
       </label>
-      <button onClick={baixarCsv} disabled={ocupado}>Baixar CSV</button>
+      <button type="button" onClick={baixarCsv} disabled={ocupado}>Baixar CSV</button>
 
       <h2>Backup completo (JSON)</h2>
       <p>Todas as tabelas que você vê no app, para guardar ou restaurar.</p>
-      <button onClick={baixarBackup} disabled={ocupado}>Baixar backup</button>
+      <button type="button" onClick={baixarBackup} disabled={ocupado}>Baixar backup</button>
 
       {ocupado && <p className="carregando" role="status">Preparando…</p>}
       {erro && <p className="erro" role="alert">Não foi possível exportar. Confira a internet e tente de novo.</p>}

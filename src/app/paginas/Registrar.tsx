@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { listarTipos } from '../../dados/cadastros';
+import { definirStatus } from '../../dados/geracao';
 import {
   ConflitoEdicao, atualizarRegistro, buscarRegistro, criarRegistro, excluirRegistro, type DadosRegistro,
 } from '../../dados/registros';
@@ -11,6 +12,8 @@ import PainelAlertas from '../componentes/PainelAlertas';
 import { useContextoAnos } from '../useContextoAnos';
 import { Voltar } from '../componentes/Voltar';
 import { avisar } from '../componentes/Retorno';
+import { useConfirmacao } from '../componentes/Confirmacao';
+import { filaMudou } from '../componentes/filaPendentes';
 
 const VAZIO = (data: string): DadosRegistro => ({ tipo_id: '', data, hora: null, titulo: '', descricao: null, status: 'confirmado' });
 
@@ -36,6 +39,9 @@ function Formulario() {
   const [salvando, setSalvando] = useState(false);
   // data com que o registro foi aberto: se a edição mudar o ano, o ano antigo também é validado
   const [dataOriginal, setDataOriginal] = useState<string | null>(null);
+  // criado pelo Gerar: excluir faria o Gerar sugerir de novo, então vira "Descartar"
+  const [gerado, setGerado] = useState(false);
+  const [dialogo, confirmar] = useConfirmacao();
 
   useEffect(() => {
     listarTipos().then(setTipos).catch(() => setErro('Não foi possível carregar os tipos.'));
@@ -43,6 +49,7 @@ function Formulario() {
       setD({ tipo_id: r.tipo_id, data: r.data, hora: r.hora, titulo: r.titulo, descricao: r.descricao, status: r.status });
       setVersao(r.atualizado_em);
       setDataOriginal(r.data);
+      setGerado(r.chave_geracao !== null);
     }).catch(() => setErro('Registro não encontrado.'));
   }, [id]);
 
@@ -76,6 +83,7 @@ function Formulario() {
       if (id) await atualizarRegistro(id, dados, sobrescrever ? null : versao);
       else await criarRegistro(dados);
       avisar(id ? 'Registro salvo.' : 'Registro criado.');
+      filaMudou();
       voltar();
     } catch (e) {
       if (e instanceof ConflitoEdicao) setConflito(true);
@@ -86,19 +94,41 @@ function Formulario() {
   }
 
   async function excluir() {
-    if (!id || !confirm('Excluir este registro?')) return;
-    try { await excluirRegistro(id); avisar('Registro excluído.'); voltar(); } catch { setErro('Não foi possível excluir.'); }
+    if (!id) return;
+    const ok = await confirmar({
+      titulo: `Excluir ${d.titulo || 'este registro'}?`,
+      texto: 'O registro sai do calendário. Não dá para desfazer.',
+      acao: 'Excluir',
+    });
+    if (!ok) return;
+    try { await excluirRegistro(id); avisar('Registro excluído.'); filaMudou(); voltar(); } catch { setErro('Não foi possível excluir.'); }
+  }
+
+  async function descartar() {
+    if (!id) return;
+    const ok = await confirmar({
+      titulo: `Descartar ${d.titulo || 'este registro'}?`,
+      texto: <>
+        <p>Foi criado pelo Gerar. Descartado, ele sai do calendário e o Gerar não sugere de novo neste ano.</p>
+        <p>No ano que vem o Gerar segue as premissas normalmente. Para trazer de volta, abra o registro e mude o status.</p>
+      </>,
+      acao: 'Descartar',
+    });
+    if (!ok) return;
+    try { await definirStatus([id], 'descartado'); avisar('Registro descartado.'); filaMudou(); voltar(); }
+    catch { setErro('Não foi possível descartar. Tente de novo.'); }
   }
 
   const enviar = (e: FormEvent) => { e.preventDefault(); salvar(); };
 
   // editando: espera o registro e os tipos chegarem, senão o formulário aparece vazio e o que for digitado se perde
   if (id && (!versao || tipos.length === 0) && !erro) {
-    return <section><Voltar para="/registrar" historico /><h1>Editar registro</h1><p className="carregando">Carregando…</p></section>;
+    return <section><Voltar para="/registrar" historico /><h1>Editar registro</h1><p className="carregando" role="status">Carregando…</p></section>;
   }
 
   return (
     <section>
+      {dialogo}
       <Voltar para="/registrar" historico />
       <h1>{id ? 'Editar registro' : 'Novo registro'}</h1>
       <form onSubmit={enviar}>
@@ -121,7 +151,7 @@ function Formulario() {
             </select>
           </label>
         )}
-        {erro && <p className="erro">{erro}</p>}
+        {erro && <p className="erro" role="alert">{erro}</p>}
         {conflito && (
           <div className="aviso">
             <span>Este registro foi alterado por outra pessoa.</span>
@@ -135,8 +165,14 @@ function Formulario() {
         <div className="acoes-form">
           <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
           <button type="button" className="secundario" onClick={voltar}>Cancelar</button>
-          {id && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
+          {id && !gerado && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
+          {id && gerado && d.status !== 'descartado' && (
+            <button type="button" className="perigo empurra" onClick={descartar}>Descartar</button>
+          )}
         </div>
+        {id && gerado && (
+          <p className="sutil">Criado pelo Gerar: em vez de excluir, descarte. Assim ele não volta no próximo Gerar deste ano.</p>
+        )}
       </form>
     </section>
   );

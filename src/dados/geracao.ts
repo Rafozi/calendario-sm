@@ -1,15 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Sugestao } from '../dominio/motor/gerar';
+import { anoDaChave } from '../dominio/chaves';
 import type { Registro } from '../dominio/tipos';
 import { paraLinhasSugestao } from './linhasSugestao';
 import { COLUNAS, normalizar } from './registros';
+import { todasAsPaginas } from './paginas';
 import { supabase } from './supabase';
 
 export async function listarChavesGeracao(ano: number): Promise<Set<string>> {
-  const { data, error } = await supabase.from('registros').select('chave_geracao')
-    .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).not('chave_geracao', 'is', null);
-  if (error) throw error;
-  return new Set(data.map((r) => r.chave_geracao as string));
+  const linhas = await todasAsPaginas<{ chave_geracao: string }>((i, f) => supabase.from('registros').select('chave_geracao')
+    .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).not('chave_geracao', 'is', null).order('id').range(i, f));
+  return new Set(linhas.map((r) => r.chave_geracao));
 }
 
 export async function gravarSugestoes(s: Sugestao[]): Promise<number> {
@@ -22,10 +23,9 @@ export async function gravarSugestoes(s: Sugestao[]): Promise<number> {
 }
 
 export async function listarPendentes(): Promise<Registro[]> {
-  const { data, error } = await supabase.from('registros').select(COLUNAS)
-    .eq('status', 'pendente').order('data').order('hora', { nullsFirst: true });
-  if (error) throw error;
-  return data.map(normalizar);
+  const linhas = await todasAsPaginas<Registro>((i, f) => supabase.from('registros').select(COLUNAS)
+    .eq('status', 'pendente').order('data').order('hora', { nullsFirst: true }).order('id').range(i, f));
+  return linhas.map(normalizar);
 }
 
 export async function definirStatus(ids: string[], status: 'confirmado' | 'descartado'): Promise<void> {
@@ -45,9 +45,9 @@ export interface ResumoGeracao { sessoes: number; confirmadas: number; informaco
 
 /** Quantos registros o "Gerar" criou no ano (sessões do motor e informações calculadas). */
 export async function resumoGeracaoDoAno(ano: number, cliente: SupabaseClient = supabase): Promise<ResumoGeracao> {
-  const { data, error } = await cliente.from('registros').select('origem, status')
-    .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).not('chave_geracao', 'is', null);
-  if (error) throw error;
+  const data = await todasAsPaginas<{ origem: string; status: string | null }>((i, f) => cliente.from('registros')
+    .select('origem, status').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).not('chave_geracao', 'is', null)
+    .order('id').range(i, f));
   const sessoes = data.filter((r) => r.origem === 'motor');
   return {
     sessoes: sessoes.filter((r) => r.status !== 'descartado').length,
@@ -61,8 +61,18 @@ export async function resumoGeracaoDoAno(ano: number, cliente: SupabaseClient = 
  * Registros criados à mão não têm chave de geração e ficam.
  */
 export async function excluirGeracaoDoAno(ano: number, cliente: SupabaseClient = supabase): Promise<number> {
-  const { data, error } = await cliente.from('registros').delete()
-    .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).not('chave_geracao', 'is', null).select('id');
-  if (error) throw error;
-  return data.length;
+  // pelo ano da chave, não pela data atual: um registro gerado para este ano e movido para o seguinte também sai,
+  // e um gerado para o ano seguinte que veio para este fica
+  const candidatos = await todasAsPaginas<{ id: string; chave_geracao: string }>((i, f) => cliente.from('registros')
+    .select('id, chave_geracao').like('chave_geracao', `%:${ano}%`).order('id').range(i, f));
+  const ids = candidatos.filter((r) => anoDaChave(r.chave_geracao) === ano).map((r) => r.id);
+  let apagados = 0;
+  for (let i = 0; i < ids.length; i += LOTE_IDS) {
+    const { data, error } = await cliente.from('registros').delete().in('id', ids.slice(i, i + LOTE_IDS)).select('id');
+    if (error) throw error;
+    apagados += data.length;
+  }
+  return apagados;
 }
+
+const LOTE_IDS = 150;

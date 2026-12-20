@@ -1,4 +1,6 @@
 import type { DataISO, InformacaoCalculada, Registro, Status, TipoRegistro } from '../dominio/tipos';
+import { informacoesParaAtualizar, type InformacaoGravada } from '../dominio/calculadoras/atualizacoes';
+import { todasAsPaginas } from './paginas';
 import { supabase } from './supabase';
 
 export const COLUNAS = 'id, tipo_id, data, hora, titulo, descricao, status, origem, chave_geracao, atualizado_em';
@@ -14,11 +16,10 @@ export class ConflitoEdicao extends Error {
 export const normalizar = (r: Registro): Registro => ({ ...r, hora: r.hora ? r.hora.slice(0, 5) : null });
 
 export async function listarRegistros(de: DataISO, ate: DataISO): Promise<Registro[]> {
-  // informações têm status nulo; `neq` sozinho as excluiria
-  const { data, error } = await supabase.from('registros').select(COLUNAS)
-    .gte('data', de).lte('data', ate).or('status.is.null,status.neq.descartado').order('data');
-  if (error) throw error;
-  return data.map(normalizar);
+  // informações têm status nulo; `neq` sozinho as excluiria. Paginado: a API corta em 1000 linhas.
+  const linhas = await todasAsPaginas<Registro>((i, f) => supabase.from('registros').select(COLUNAS)
+    .gte('data', de).lte('data', ate).or('status.is.null,status.neq.descartado').order('data').order('id').range(i, f));
+  return linhas.map(normalizar);
 }
 
 export async function buscarRegistro(id: string): Promise<Registro> {
@@ -55,10 +56,33 @@ export function paraLinhasInformacao(infos: InformacaoCalculada[], tipos: TipoRe
   });
 }
 
+/**
+ * Grava as informações do ano (luas, feriados, comemorativas, aniversários). As novas são criadas; as que já
+ * existem e mudaram no cadastro (aniversário com outra data, feriado com outro nome) têm data e título atualizados.
+ * Só mexe em registros calculados; status e registros manuais não mudam. Devolve quantas foram criadas.
+ */
 export async function gravarInformacoes(infos: InformacaoCalculada[], tipos: TipoRegistro[]): Promise<number> {
+  const linhas = paraLinhasInformacao(infos, tipos);
   const { data, error } = await supabase.from('registros')
-    .upsert(paraLinhasInformacao(infos, tipos), { onConflict: 'chave_geracao', ignoreDuplicates: true })
+    .upsert(linhas, { onConflict: 'chave_geracao', ignoreDuplicates: true })
     .select('id');
   if (error) throw error;
+
+  const chaves = linhas.map((l) => l.chave_geracao);
+  const gravadas: InformacaoGravada[] = [];
+  for (let i = 0; i < chaves.length; i += LOTE_CHAVES) {
+    const { data: g, error: e } = await supabase.from('registros').select('id, chave_geracao, data, titulo')
+      .eq('origem', 'calculado').in('chave_geracao', chaves.slice(i, i + LOTE_CHAVES));
+    if (e) throw e;
+    gravadas.push(...(g as InformacaoGravada[]));
+  }
+  for (const m of informacoesParaAtualizar(gravadas, linhas)) {
+    const { error: e } = await supabase.from('registros').update({ data: m.data, titulo: m.titulo })
+      .eq('id', m.id).eq('origem', 'calculado');
+    if (e) throw e;
+  }
   return data.length;
 }
+
+/** Chaves por consulta `in(...)`: mantém a URL curta. */
+const LOTE_CHAVES = 150;

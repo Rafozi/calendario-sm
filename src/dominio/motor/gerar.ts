@@ -1,4 +1,4 @@
-import { diaDaSemana, diasNoMes, diferencaDias, formatarDataCurta, paraISO, somarDias } from '../datas';
+import { dataAnual, diaDaSemana, diasNoMes, diferencaDias, formatarDataCurta, paraISO, somarDias } from '../datas';
 import type { DataISO, Registro } from '../tipos';
 import { NOMES_DIAS, NOMES_MESES_MIN, anoDe, conta, fmt, nEsimoDiaSemana, nomeTipo, sessoesNoDia } from './contexto';
 import { periodos } from './modelos/frequencia';
@@ -6,12 +6,12 @@ import type {
   Alerta, ContextoAno, ParamsCondicaoLivre, ParamsDataFixaAnual, ParamsFrequenciaMinima, ParamsIntervalo, ParamsJanelaPrimeira,
   ParamsOrdemPrimeiras, ParamsProximidadeAlvo, ParamsRecorrenciaMensal, Premissa,
 } from './tipos';
-import { compararAlertas, validar, validarTudo } from './validar';
+import { alertaPremissaComDefeito, compararAlertas, validar, validarTudo } from './validar';
 
 export interface Sugestao {
   tipoId: string; data: DataISO; hora: string | null; titulo: string;
   chaveGeracao: string; premissaId: string; motivo: string;
-  /** confirmado: data certa por premissa obrigatória (Escala, Escala Anual); pendente: o resto */
+  /** confirmado: data certa por premissa obrigatória (Escala, Escala Anual, Transmissão); pendente: o resto */
   status: 'pendente' | 'confirmado';
 }
 export interface ResultadoGeracao {
@@ -56,7 +56,11 @@ class Gerador {
     this.ctx = ctx;
     this.chaves = chaves;
     this.registros = [...ctx.registros];
-    this.ativas = ctx.premissas.filter((p) => p.ativa).sort((a, b) => a.ordem - b.ordem);
+    const tipos = new Set(ctx.tipos.map((t) => t.id));
+    const ativas = ctx.premissas.filter((p) => p.ativa).sort((a, b) => a.ordem - b.ordem);
+    // premissa de um tipo que não existe mais: não gera nada (o banco recusaria o registro), só avisa
+    this.ativas = ativas.filter((p) => p.tipo_alvo_id === null || tipos.has(p.tipo_alvo_id));
+    for (const p of ativas) if (!this.ativas.includes(p)) this.comDefeito(p);
     this.inicio = paraISO(ctx.ano, 1, 1);
     this.fim = paraISO(ctx.ano, 12, 31);
   }
@@ -84,9 +88,20 @@ class Gerador {
   fixos() {
     const convertidas = new Map<string, Set<DataISO>>(); // tipo de origem → datas que viram outro tipo
     // datas fixas primeiro: a Transmissão (proximidade) precisa saber quais dias já estão ocupados
-    for (const p of this.ativas.filter((x) => x.modelo === 'data_fixa_anual')) this.dataFixa(p);
-    for (const p of this.ativas.filter((x) => x.modelo === 'proximidade_alvo')) this.proximidade(p, convertidas);
-    for (const p of this.ativas.filter((x) => x.modelo === 'recorrencia_mensal')) this.recorrencia(p, convertidas);
+    for (const p of this.ativas.filter((x) => x.modelo === 'data_fixa_anual')) this.seguro(p, () => this.dataFixa(p));
+    for (const p of this.ativas.filter((x) => x.modelo === 'proximidade_alvo')) this.seguro(p, () => this.proximidade(p, convertidas));
+    for (const p of this.ativas.filter((x) => x.modelo === 'recorrencia_mensal')) this.seguro(p, () => this.recorrencia(p, convertidas));
+  }
+
+  /** Uma premissa com parâmetros malformados não derruba o "Gerar": vira um aviso e as outras seguem. */
+  private seguro(p: Premissa, passo: () => void) {
+    try { passo(); } catch { this.comDefeito(p); }
+  }
+
+  private comDefeito(p: Premissa) {
+    if (!this.naoSugeridas.some((a) => a.premissaId === p.id && a.chave.endsWith(':defeito'))) {
+      this.naoSugeridas.push(alertaPremissaComDefeito(p));
+    }
   }
 
   private datasDaRecorrencia(tipoId: string | null): { data: DataISO; diaSemana: number }[] {
@@ -151,14 +166,16 @@ class Gerador {
       const jaTem = this.registros.some((r) => r.tipo_id === p.tipo_alvo_id && conta(r) && r.data >= inicioMes && r.data <= fimMes);
       if (this.existe(chave) || jaTem) continue;
       if (!data) continue;
-      this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: p.id, motivo });
+      // Transmissão é obrigatória: nasce confirmada, convertida de uma Escala ou extra (decisão do núcleo, 20/12/2026)
+      this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: p.id, motivo,
+        status: p.forca === 'obrigatoria' ? 'confirmado' : 'pendente' });
     }
   }
 
   private dataFixa(p: Premissa) {
     const pr = p.parametros as unknown as ParamsDataFixaAnual;
     for (const { dia, mes, nome } of pr.datas) {
-      const data = paraISO(this.ctx.ano, mes, dia);
+      const data = dataAnual(this.ctx.ano, mes, dia); // 29/02 vira 28/02 em ano não bissexto
       const chave = `${p.tipo_alvo_id}:${data}`;
       if (this.existe(chave) || this.temNoDia(data, new Set([p.tipo_alvo_id]))) continue;
       this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: p.id,
@@ -190,10 +207,18 @@ class Gerador {
 
   // ---------- 2. flexíveis ----------
   flexiveis() {
-    for (const tipoId of this.ordemFlexiveis()) {
+    let ordem: string[];
+    try { ordem = this.ordemFlexiveis(); } catch {
+      this.ativas.filter((p) => p.modelo === 'ordem_primeiras').forEach((p) => this.comDefeito(p));
+      ordem = [...new Set(this.ativas.filter((p) => p.tipo_alvo_id && MODELOS_FLEXIVEIS.has(p.modelo)).map((p) => p.tipo_alvo_id!))];
+    }
+    for (const tipoId of ordem) {
       const doTipo = this.ativas.filter((p) => p.tipo_alvo_id === tipoId);
-      if (doTipo.some((p) => p.modelo === 'intervalo')) this.porIntervalo(tipoId, doTipo);
-      else this.porFrequencia(tipoId, doTipo);
+      const driver = doTipo.find((p) => MODELOS_FLEXIVEIS.has(p.modelo)) ?? doTipo[0];
+      this.seguro(driver, () => {
+        if (doTipo.some((p) => p.modelo === 'intervalo')) this.porIntervalo(tipoId, doTipo);
+        else this.porFrequencia(tipoId, doTipo);
+      });
     }
   }
 

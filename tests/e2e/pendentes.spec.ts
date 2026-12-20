@@ -35,8 +35,10 @@ test('confirmar e descartar pendentes na caixa do Registrar', async ({ page }) =
   await expect(linhaA).toHaveCount(0, { timeout: 20_000 });
 
   await linhaB.getByRole('checkbox').check();
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Descartar selecionados (1)' }).click();
+  const dialogo = page.getByRole('dialog');
+  await expect(dialogo).toContainText(tituloB);
+  await dialogo.getByRole('button', { name: 'Descartar', exact: true }).click();
   await expect(linhaB).toHaveCount(0, { timeout: 20_000 });
 
   const { data: regs, error: erroSel } = await admin

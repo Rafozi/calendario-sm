@@ -31,8 +31,8 @@ export default function AvisoNovaVersao() {
     <div className="faixa nova-versao" role="status">
       <RefreshCw aria-hidden />
       <span>Nova versão do app disponível.</span>
-      <button className="pequeno" onClick={() => updateServiceWorker(true)}>Atualizar</button>
-      <button className="secundario pequeno" onClick={() => setNovaVersao(false)}>Agora não</button>
+      <button type="button" className="pequeno" onClick={() => updateServiceWorker(true)}>Atualizar</button>
+      <button type="button" className="secundario pequeno" onClick={() => setNovaVersao(false)}>Agora não</button>
     </div>
   );
 }
