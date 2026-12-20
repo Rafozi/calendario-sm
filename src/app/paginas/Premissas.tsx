@@ -166,8 +166,10 @@ export default function Premissas() {
               <div className="lista-linhas">
               {g.lista.map((p) => (
                 <div key={p.id} className={`premissa${p.ativa ? '' : ' inativa'}`}>
-                  <input type="checkbox" role="switch" className="interruptor" checked={p.ativa} aria-label={p.descricao}
-                    onChange={(e) => alternar(p.id, e.target.checked)} />
+                  <label className="alvo-toque">
+                    <input type="checkbox" role="switch" className="interruptor" checked={p.ativa} aria-label={p.descricao}
+                      onChange={(e) => alternar(p.id, e.target.checked)} />
+                  </label>
                   <span className="descricao">{p.descricao}
                     <small>
                       <span className={`etiqueta ${p.forca}`}>{NOMES_FORCA[p.forca]}</span>

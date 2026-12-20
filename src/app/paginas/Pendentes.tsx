@@ -107,8 +107,10 @@ export default function Pendentes() {
                   const estilo = { '--c': corDoRegistro(r, tipoDe(r.tipo_id)) } as CSSProperties;
                   return (
                     <div key={r.id} className="pendente-linha registro" style={estilo}>
-                      <input type="checkbox" checked={selecionados.has(r.id)} onChange={() => alternar(r.id)}
-                        aria-label={`Selecionar ${r.titulo} em ${dataCurta}`} />
+                      <label className="alvo-toque">
+                        <input type="checkbox" checked={selecionados.has(r.id)} onChange={() => alternar(r.id)}
+                          aria-label={`Selecionar ${r.titulo} em ${dataCurta}`} />
+                      </label>
                       <span className="data" aria-hidden>
                         <strong>{deISO(r.data).dia}</strong><span>{DIAS_SEMANA_CURTOS[diaDaSemana(r.data)]}</span>
                       </span>

@@ -104,7 +104,7 @@ function Formulario({ id }: { id?: string }) {
             </button>
           ))}
         </div>
-        <p><Link to="/premissas">Cancelar</Link></p>
+        <p><Link className="link-cancelar" to="/premissas">Cancelar</Link></p>
       </section>
     );
   }

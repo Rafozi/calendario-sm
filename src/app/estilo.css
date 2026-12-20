@@ -262,7 +262,7 @@ button.registro:active { transform: none; }
 
 /* Pendentes */
 .pendente-linha { display: grid; grid-template-columns: auto 3.25rem 1fr; gap: .25rem .875rem; align-items: start; padding: .875rem 1rem; }
-.pendente-linha > input { margin-top: .55rem; }
+.pendente-linha > .alvo-toque { margin-top: .55rem; }
 .pendente-linha .corpo { min-width: 0; }
 .pendente-linha .motivo { display: block; font-size: .8125rem; color: var(--texto-2); margin-top: 2px; }
 .pendente-linha .acoes button.confirmar { color: var(--verde); }
@@ -271,7 +271,7 @@ button.registro:active { transform: none; }
 .pendente-linha .acoes button { padding-inline: .55rem; gap: .3rem; }
 @media (min-width: 900px) {
   .pendente-linha { grid-template-columns: auto 3.25rem 1fr auto; align-items: center; }
-  .pendente-linha > input { margin-top: 0; }
+  .pendente-linha > .alvo-toque { margin-top: 0; }
   .pendente-linha .acoes { grid-column: 4; margin: 0; }
 }
 .barra-selecao { position: sticky; bottom: calc(4.25rem + env(safe-area-inset-bottom)); z-index: 5; display: flex; align-items: center;
@@ -322,6 +322,28 @@ button.registro:active { transform: none; }
 .modelos .modelo strong { font-weight: 600; }
 .modelos .modelo small { font-weight: 400; }
 label.marcar { display: flex; align-items: center; gap: .6rem; font-weight: 500; }
+
+/*
+ * Alvos de toque de 44px no celular (pointer: coarse). No computador os controles continuam compactos.
+ * .alvo-toque: label em volta de checkbox/interruptor; a margem negativa amplia a área sem mexer no layout.
+ */
+label.alvo-toque { display: inline-flex; align-items: center; justify-content: center; flex: none; cursor: pointer; }
+@media (pointer: coarse) {
+  button.pequeno, .mes-nav button.hoje-btn, .alternador button { min-height: 44px; }
+  button.pequeno.icone { width: 44px; }
+  .alternador { padding: 2px; }
+  label.marcar { min-height: 44px; }
+  label.alvo-toque { min-width: 44px; min-height: 44px; margin: -12px; }
+  .premissa label.alvo-toque { margin: -12px -4px; }
+  .pendente-linha > .alvo-toque { margin: calc(.55rem - 13.5px) -13.5px -13.5px; }
+  /* links pequenos: área invisível de 44px em volta, o desenho não muda */
+  .alerta a.abrir, .link-cancelar { position: relative; }
+  .alerta a.abrir::after, .link-cancelar::after { content: ''; position: absolute; inset: -13px -6px; }
+  .filtros-painel .tipos label { min-height: 44px; }
+}
+@media (pointer: coarse) and (min-width: 900px) {
+  .pendente-linha > .alvo-toque { margin: -13.5px; }
+}
 .acoes-form { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .acoes-form .empurra { margin-left: auto; }
 .titulo-secao { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin: 2.25rem 0 .75rem; }
