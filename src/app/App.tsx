@@ -4,6 +4,7 @@ import { SessaoProvider, useSessao } from './sessao';
 import Navegacao from './componentes/Navegacao';
 import DicaInstalar from './componentes/DicaInstalar';
 import AvisoNovaVersao from './componentes/AvisoNovaVersao';
+import AvisoVersao from './componentes/AvisoVersao';
 import Retorno from './componentes/Retorno';
 import FronteiraDeErro from './componentes/FronteiraDeErro';
 import Entrar from './paginas/Entrar';
@@ -41,6 +42,7 @@ function RequerLogin({ children }: { children: ReactNode }) {
     <>
       <DicaInstalar />
       <main>
+        <AvisoVersao />
         {falhou && (
           <p className="faixa-conta" role="status">
             Não foi possível conferir sua conta.{' '}

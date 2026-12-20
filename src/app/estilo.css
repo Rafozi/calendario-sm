@@ -46,7 +46,7 @@ h3 { font-size: .95rem; font-weight: 620; margin: 1.5rem 0 .5rem; color: var(--t
 p { margin: 0 0 .75rem; }
 small, .sutil { color: var(--texto-2); font-size: .8125rem; }
 a { color: var(--verde); text-underline-offset: 3px; text-decoration-thickness: 1px; }
-a:hover { color: var(--verde-forte); }
+@media (hover: hover) { a:hover { color: var(--verde-forte); } }
 .num { font-variant-numeric: tabular-nums; }
 
 /* ---------- Estrutura ---------- */
@@ -82,7 +82,7 @@ h1 .ano { color: var(--texto-3); font-weight: 450; }
   .navegacao a { flex: none; display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem; min-height: 0;
     font-size: .9375rem; font-weight: 500; color: var(--texto-2); }
   .navegacao a svg { width: 19px; height: 19px; }
-  .navegacao a:hover { background: var(--superficie-2); color: var(--texto); }
+  @media (hover: hover) { .navegacao a:hover { background: var(--superficie-2); color: var(--texto); } }
   .navegacao a.active { background: var(--verde-suave); color: var(--verde-texto); font-weight: 600; }
   main { padding: 2rem 2.5rem 3rem; }
 }
@@ -94,7 +94,7 @@ input, select, textarea { font: inherit; font-size: 1rem; font-weight: 400; colo
   padding: .6rem .75rem; min-height: 44px; border: 1px solid var(--borda-forte); border-radius: var(--r-controle);
   transition: border-color .15s, box-shadow .15s; }
 textarea { min-height: 0; resize: vertical; }
-input:hover, select:hover, textarea:hover { border-color: var(--texto-3); }
+@media (hover: hover) { input:hover, select:hover, textarea:hover { border-color: var(--texto-3); } }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--verde); box-shadow: var(--foco); }
 input[type='checkbox'], input[type='radio'] { min-height: 0; width: 1.05rem; height: 1.05rem; margin: 0; padding: 0; }
 input::placeholder { color: var(--texto-3); }
@@ -102,19 +102,19 @@ input::placeholder { color: var(--texto-3); }
 button { font: inherit; font-size: .9375rem; font-weight: 600; display: inline-flex; align-items: center; justify-content: center;
   gap: .45rem; min-height: 44px; padding: .55rem 1rem; border-radius: var(--r-controle); cursor: pointer;
   background: var(--verde); color: #fff; border: 1px solid var(--verde); transition: background .15s, border-color .15s, color .15s; }
-button:hover { background: var(--verde-forte); border-color: var(--verde-forte); }
+@media (hover: hover) { button:hover { background: var(--verde-forte); border-color: var(--verde-forte); } }
 button:active { transform: translateY(1px); }
 button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 button svg { width: 18px; height: 18px; stroke-width: 2; flex: none; }
 button.secundario { background: var(--superficie); color: var(--texto); border-color: var(--borda-forte); }
-button.secundario:hover { background: var(--superficie-2); border-color: var(--texto-3); }
+@media (hover: hover) { button.secundario:hover { background: var(--superficie-2); border-color: var(--texto-3); } }
 button.fantasma { background: transparent; color: var(--texto-2); border-color: transparent; padding-inline: .7rem; }
-button.fantasma:hover { background: var(--superficie-2); color: var(--texto); }
+@media (hover: hover) { button.fantasma:hover { background: var(--superficie-2); color: var(--texto); } }
 /* Voltar no topo das subpáginas: alvo de 44px, chevron alinhado com o título */
 button.voltar { min-height: 44px; margin: -.5rem 0 .25rem -.7rem; padding: 0 .9rem 0 .45rem; gap: .15rem; color: var(--verde-texto); }
 button.voltar svg { width: 22px; height: 22px; }
 button.perigo { background: var(--superficie); color: var(--erro); border-color: var(--borda-forte); }
-button.perigo:hover { background: var(--erro-suave); border-color: var(--erro); }
+@media (hover: hover) { button.perigo:hover { background: var(--erro-suave); border-color: var(--erro); } }
 button.icone { padding: 0; width: 44px; }
 button.pequeno { min-height: 36px; font-size: .875rem; padding: .35rem .75rem; }
 button.pequeno.icone { width: 36px; }
@@ -152,7 +152,7 @@ ul.erro { margin: 0; padding: .75rem 1rem .75rem 2rem; background: var(--erro-su
 .linha .cresce { flex: 1; min-width: 0; }
 .linha small { display: block; }
 a.linha { color: var(--texto); text-decoration: none; }
-a.linha:hover { background: var(--superficie-2); }
+@media (hover: hover) { a.linha:hover { background: var(--superficie-2); } }
 a.linha > svg:last-child { color: var(--texto-3); width: 18px; height: 18px; }
 .ponto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
 
@@ -179,7 +179,7 @@ a.linha > svg:last-child { color: var(--texto-3); width: 18px; height: 18px; }
 .busca-lista button { position: absolute; right: .25rem; }
 button.link { background: none; border: none; padding: 0; min-height: 0; color: var(--verde); font: inherit; font-weight: 600;
   text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; display: inline; }
-button.link:hover { background: none; color: var(--verde-forte); }
+@media (hover: hover) { button.link:hover { background: none; color: var(--verde-forte); } }
 .busca-campo { display: flex; gap: .25rem; align-items: center; }
 .busca-campo input { flex: 1; min-width: 0; }
 .busca-campo input::-webkit-search-cancel-button { display: none; }
@@ -193,7 +193,7 @@ button.link:hover { background: none; color: var(--verde-forte); }
 .dia { background: var(--superficie); min-height: 104px; padding: .375rem; display: flex; flex-direction: column; gap: 3px;
   cursor: pointer; min-width: 0; text-align: left; border: none; border-radius: 0; font: inherit; color: inherit; font-weight: 400;
   align-items: stretch; justify-content: flex-start; }
-.dia:hover { background: #fafbf9; }
+@media (hover: hover) { .dia:hover { background: #fafbf9; } }
 .dia.fim-de-semana { background: #fbfcfa; }
 .dia.fora { background: var(--fundo); }
 .dia.fora .numero { color: var(--texto-3); }
@@ -236,7 +236,7 @@ button.link:hover { background: none; color: var(--verde-forte); }
 .registro { --c: var(--texto-3); display: grid; grid-template-columns: 3.25rem 1fr; gap: .875rem; align-items: start;
   padding: .875rem 1rem; color: inherit; text-decoration: none; background: var(--superficie); width: 100%;
   border: none; border-radius: 0; font: inherit; font-weight: 400; text-align: left; min-height: 0; }
-button.registro:hover, .registro.clicavel:hover { background: #fafbf9; }
+@media (hover: hover) { button.registro:hover, .registro.clicavel:hover { background: #fafbf9; } }
 button.registro:active { transform: none; }
 .registro.sem-data { grid-template-columns: 1fr; }
 .registro .data { text-align: center; line-height: 1.1; padding-top: 2px; }
@@ -263,7 +263,7 @@ button.registro:active { transform: none; }
 .alternador { display: inline-flex; background: var(--superficie-2); border-radius: var(--r-controle); padding: 3px; gap: 2px; }
 .alternador button { min-height: 34px; padding: .3rem .85rem; font-size: .875rem; font-weight: 550; background: transparent;
   color: var(--texto-2); border: none; border-radius: 8px; }
-.alternador button:hover { background: rgb(255 255 255 / .6); color: var(--texto); }
+@media (hover: hover) { .alternador button:hover { background: rgb(255 255 255 / .6); color: var(--texto); } }
 .alternador button[aria-pressed='true'] { background: var(--superficie); color: var(--texto); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
 
 /* Pendentes */
@@ -271,15 +271,15 @@ button.registro:active { transform: none; }
 .pendente-linha > .alvo-toque { margin-top: .55rem; }
 .pendente-linha .corpo { min-width: 0; display: block; background: none; border: none; padding: 0; margin: 0; min-height: 0;
   font: inherit; font-weight: 400; color: inherit; text-align: left; cursor: pointer; }
-.pendente-linha .corpo:hover { background: none; }
+@media (hover: hover) { .pendente-linha .corpo:hover { background: none; } }
 .pendente-linha .corpo:active { transform: none; }
-.pendente-linha .corpo:hover .titulo { text-decoration: underline; text-underline-offset: 2px; }
+@media (hover: hover) { .pendente-linha .corpo:hover .titulo { text-decoration: underline; text-underline-offset: 2px; } }
 .pendente-linha .titulo { overflow-wrap: anywhere; }
 .pendente-linha .motivo { display: block; font-size: .8125rem; color: var(--texto-2); margin-top: 2px; }
 .pendente-linha.mesmo-tipo .titulo::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
   background: var(--c); margin-right: .45rem; vertical-align: .12em; }
 .pendente-linha .acoes button.confirmar { color: var(--verde); }
-.pendente-linha .acoes button.confirmar:hover { background: var(--verde-suave); color: var(--verde-texto); }
+@media (hover: hover) { .pendente-linha .acoes button.confirmar:hover { background: var(--verde-suave); color: var(--verde-texto); } }
 .pendente-linha .acoes { grid-column: 2 / -1; display: flex; gap: .125rem; flex-wrap: wrap; margin: .35rem 0 0 -.4rem; }
 .pendente-linha .acoes button { padding-inline: .55rem; gap: .3rem; }
 /* Celular: uma linha por item. Ações só com ícone (44px) na coluna da direita, na altura do título;
@@ -307,7 +307,7 @@ button.registro:active { transform: none; }
   border-radius: var(--r-cartao); box-shadow: 0 8px 24px rgb(27 36 32 / .25); }
 .barra-selecao > span { flex: 1; font-size: .875rem; font-weight: 550; padding-left: .25rem; }
 .barra-selecao button.secundario { background: transparent; color: #fff; border-color: rgb(255 255 255 / .35); }
-.barra-selecao button.secundario:hover { background: rgb(255 255 255 / .1); }
+@media (hover: hover) { .barra-selecao button.secundario:hover { background: rgb(255 255 255 / .1); } }
 /* no fundo grafite o anel verde some: anel claro */
 .barra-selecao button:focus-visible { box-shadow: 0 0 0 3px rgb(255 255 255 / .55); outline: none; }
 @media (min-width: 900px) { .barra-selecao { bottom: 1rem; } }
@@ -400,6 +400,7 @@ label.alvo-toque { display: inline-flex; align-items: center; justify-content: c
   padding: .75rem 1rem; border-radius: var(--r-cartao); margin-bottom: 1.25rem; font-size: .9rem; }
 .faixa > svg { width: 20px; height: 20px; flex: none; }
 .faixa > span { flex: 1 1 14rem; }
+.faixa.versao-exigida { margin: 0 0 .75rem; background: var(--atencao-suave); color: inherit; }
 .faixa.instalar { max-width: 1080px; margin: 1rem auto 0; width: calc(100% - 2rem); }
 /* Nova versão: fica por cima, logo acima da barra de abas no celular */
 .faixa.nova-versao { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); width: min(1080px, calc(100% - 2rem));
@@ -408,7 +409,7 @@ body:not(:has(.navegacao)) .faixa.nova-versao { bottom: calc(1.25rem + env(safe-
 body.com-nova-versao main { padding-bottom: calc(10rem + env(safe-area-inset-bottom)); }
 .faixa .erro { flex-basis: 100%; margin: 0; }
 .faixa button.secundario { background: transparent; border-color: transparent; color: var(--verde-texto); }
-.faixa button.secundario:hover { background: rgb(255 255 255 / .6); }
+@media (hover: hover) { .faixa button.secundario:hover { background: rgb(255 255 255 / .6); } }
 
 /* Conta */
 .conta dl { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1.5rem; margin: 0; }
@@ -445,7 +446,7 @@ dialog.confirmacao .texto p { margin: 0 0 .5rem; }
 dialog.confirmacao .botoes { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: .5rem; margin-top: 1.25rem; }
 dialog.confirmacao .botoes button { flex: 1 1 9rem; }
 button.perigo-cheio { background: var(--erro); border-color: var(--erro); color: #fff; }
-button.perigo-cheio:hover { background: #8f1c13; border-color: #8f1c13; }
+@media (hover: hover) { button.perigo-cheio:hover { background: #8f1c13; border-color: #8f1c13; } }
 
 /* Alertas do ano recolhíveis (Premissas) */
 details.alertas-ano > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem;
@@ -462,9 +463,9 @@ details.alertas-ano > summary:focus-visible { box-shadow: var(--foco); outline: 
 a.botao { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 44px; padding: .55rem 1rem;
   border-radius: var(--r-controle); border: 1px solid var(--verde); background: var(--verde); color: #fff;
   font-size: .9375rem; font-weight: 600; text-decoration: none; transition: background .15s, border-color .15s; }
-a.botao:hover { background: var(--verde-forte); border-color: var(--verde-forte); color: #fff; }
+@media (hover: hover) { a.botao:hover { background: var(--verde-forte); border-color: var(--verde-forte); color: #fff; } }
 a.botao.secundario { background: var(--superficie); color: var(--texto); border-color: var(--borda-forte); }
-a.botao.secundario:hover { background: var(--superficie-2); border-color: var(--texto-3); }
+@media (hover: hover) { a.botao.secundario:hover { background: var(--superficie-2); border-color: var(--texto-3); } }
 a.botao:focus-visible { box-shadow: var(--foco); outline: none; }
 
 /* Cartão de convite em duas linhas */
@@ -512,8 +513,6 @@ label.marcar + button { margin-top: .75rem; }
 .escolha-casal .grupo-botoes { flex-wrap: wrap; }
 
 /* Auditoria 4, telas */
-/* Regra fixa (uma sessão por dia): cadeado no lugar do interruptor, com a mesma largura */
-.premissa .alvo-toque.fixa { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.25rem; color: var(--texto-3); }
 /* Cartões de escolha do Casal: botões lado a lado quando cabem */
 .escolha-casal .grupo-botoes button { flex: 1 1 9rem; }
 /* Busca e filtros do Calendário: no computador ficam no fluxo; no celular abrem por cima da grade */
@@ -530,4 +529,24 @@ label.marcar + button { margin-top: .75rem; }
   /* busca: tela cheia, para o teclado não cobrir os resultados */
   .folha.cheia { top: 0; max-height: none; border-radius: 0; box-shadow: none;
     padding: calc(.75rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)); }
+}
+
+/* Auditoria 5, telas */
+/* Premissas: a linha inteira (menos o interruptor) abre a edição, com chevron; a etiqueta e o modelo quebram linha */
+.premissa .abrir-premissa { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; min-height: 44px;
+  margin: -.75rem -1rem -.75rem 0; padding: .75rem 1rem .75rem 0; color: inherit; text-decoration: none; }
+.premissa .abrir-premissa:focus-visible { box-shadow: var(--foco); outline: none; border-radius: var(--r-controle); }
+@media (hover: hover) { .premissa .abrir-premissa:hover { background: var(--superficie-2); } }
+.premissa .abrir-premissa .chevron { flex: none; width: 18px; height: 18px; color: var(--texto-3); }
+.premissa .descricao small { flex-wrap: wrap; row-gap: .15rem; }
+/* "Alertas de 2027" com respiro depois do cartão Gerar */
+details.alertas-ano { margin-top: 1.5rem; }
+/* Cartões de Casal: mês em cima, dia embaixo; nenhum dos dois quebra */
+.escolha-casal .grupo-botoes button { flex-direction: column; gap: 0; line-height: 1.2; padding-block: .45rem; }
+.escolha-casal .grupo-botoes button > span { white-space: nowrap; }
+.escolha-casal .grupo-botoes button .num { font-size: .8125rem; font-weight: 500; }
+/* PremissaForm no celular: rádios e caixas (força, 1º–5º, meses, dias) com alvo de 44px */
+@media (pointer: coarse) {
+  .campo-premissa .opcoes { row-gap: 0; }
+  .campo-premissa .opcoes label { min-height: 44px; min-width: 44px; }
 }

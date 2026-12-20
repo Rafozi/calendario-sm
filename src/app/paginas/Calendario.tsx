@@ -7,7 +7,7 @@ import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta,
 import { FILTRO_PADRAO, corDoRegistro, ehPendente, filtrar, registrosPorDia, type Filtro } from '../../dominio/visual';
 import AvisoOffline from '../componentes/AvisoOffline';
 import BuscaRegistros from '../componentes/BuscaRegistros';
-import Filtros from '../componentes/Filtros';
+import FolhaFiltros from '../componentes/FolhaFiltros';
 import OfertaBiometria from '../componentes/OfertaBiometria';
 import RegistroItem from '../componentes/RegistroItem';
 import { useSessao } from '../sessao';
@@ -83,21 +83,13 @@ export default function Calendario() {
         </p>
       )}
       {/* no celular, busca e filtros abrem por cima da grade (tela cheia e folha inferior) em vez de empurrá-la */}
-      {(verBusca || verFiltros) && <div className="folha-fundo" aria-hidden onClick={() => { setVerBusca(false); setVerFiltros(false); }} />}
+      {verBusca && <div className="folha-fundo" aria-hidden onClick={() => setVerBusca(false)} />}
       {verBusca && (
         <div className="folha cheia">
           <BuscaRegistros aoEscolher={escolherDaBusca} aoFechar={() => setVerBusca(false)} />
         </div>
       )}
-      {verFiltros && (
-        <div className="folha" role="dialog" aria-label="Filtros" onKeyDown={(e) => { if (e.key === 'Escape') setVerFiltros(false); }}>
-          <div className="folha-topo">
-            <strong>Filtros</strong>
-            <button type="button" className="fantasma pequeno" onClick={() => setVerFiltros(false)}>Pronto</button>
-          </div>
-          <Filtros tipos={tipos} filtro={filtro} aoMudar={setFiltro} />
-        </div>
-      )}
+      {verFiltros && <FolhaFiltros tipos={tipos} filtro={filtro} aoMudar={setFiltro} aoFechar={() => setVerFiltros(false)} />}
       {bloqueado && nivel?.horizonte_meses != null ? (
         <div className="vazio">
           <Lock aria-hidden size={20} />

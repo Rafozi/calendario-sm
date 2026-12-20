@@ -6,7 +6,7 @@ import { hojeBrasil, somarDias } from '../../dominio/datas';
 import { anteriores, proximos } from '../../dominio/lista';
 import { FILTRO_PADRAO, filtrar, type Filtro } from '../../dominio/visual';
 import AvisoOffline from '../componentes/AvisoOffline';
-import Filtros from '../componentes/Filtros';
+import FolhaFiltros from '../componentes/FolhaFiltros';
 import RegistroItem from '../componentes/RegistroItem';
 import { useSessao } from '../sessao';
 import { useDadosCalendario } from '../useDadosCalendario';
@@ -53,7 +53,8 @@ export default function Lista() {
           <button type="button" className="fantasma pequeno icone" onClick={() => setTermo('')} aria-label="Limpar busca"><X aria-hidden /></button>
         )}
       </div>
-      {verFiltros && <Filtros tipos={tipos} filtro={filtro} aoMudar={setFiltro} />}
+      {/* no celular abre numa folha por cima da lista, como no Calendário */}
+      {verFiltros && <FolhaFiltros tipos={tipos} filtro={filtro} aoMudar={setFiltro} aoFechar={() => setVerFiltros(false)} />}
       {registros.length === 0 && carregando && <p className="carregando" role="status">Carregando…</p>}
       {registros.length === 0 && !carregando && (offlineDesde || erro) && (
         <p className="vazio">

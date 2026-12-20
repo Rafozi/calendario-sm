@@ -44,6 +44,8 @@ function Formulario() {
   const [salvando, setSalvando] = useState(false);
   // data com que o registro foi aberto: se a edição mudar o ano, o ano antigo também é validado
   const [dataOriginal, setDataOriginal] = useState<string | null>(null);
+  // como o registro estava gravado: com o formulário alterado, suspender este registro perderia a edição
+  const [gravado, setGravado] = useState<DadosRegistro | null>(null);
   // sessão criada pelo Gerar: excluir faria o Gerar sugerir de novo, então vira "Descartar"
   const [gerado, setGerado] = useState(false);
   // lua, feriado, data comemorativa ou aniversário: calculado, só leitura
@@ -54,7 +56,9 @@ function Formulario() {
   useEffect(() => {
     listarTipos().then(setTipos).catch(() => setErro('Não foi possível carregar os tipos.'));
     if (id) buscarRegistro(id).then((r) => {
-      setD({ tipo_id: r.tipo_id, data: r.data, hora: r.hora, titulo: r.titulo, descricao: r.descricao, status: r.status });
+      const lido = { tipo_id: r.tipo_id, data: r.data, hora: r.hora, titulo: r.titulo, descricao: r.descricao, status: r.status };
+      setD(lido);
+      setGravado(lido);
       setVersao(r.atualizado_em);
       setDataOriginal(r.data);
       setGerado(r.origem === 'motor' && r.chave_geracao !== null);
@@ -137,8 +141,10 @@ function Formulario() {
     try { await suspenderId(pedido); } catch { setErro('Não foi possível suspender. Tente de novo.'); }
     finally { setSuspendendo(false); }
   }
-  // datas dos registros do contexto, para os links dos alertas ("Abrir 07/01")
-  const datas = useMemo(() => new Map(contexto.registros.map((r) => [r.id, r.data])), [contexto.registros]);
+  // registros do contexto, para os links dos alertas ("Abrir 07/01") e o nome da sessão no diálogo de Suspender
+  const registros = useMemo(() => new Map(contexto.registros.map((r) => [r.id, r])), [contexto.registros]);
+  const alterado = !!id && !!gravado && (Object.keys(gravado) as (keyof DadosRegistro)[])
+    .some((k) => (gravado[k] ?? null) !== (d[k] ?? null));
 
   const enviar = (e: FormEvent) => { e.preventDefault(); salvar(); };
   // informações que se criam à mão (as calculadas vêm do Gerar informações); o tipo atual fica, se for o caso
@@ -204,7 +210,8 @@ function Formulario() {
         )}
         {d.tipo_id && (
           <PainelAlertas comparacao={comparacao} carregando={dataValida && contexto.carregando} erro={contexto.erro}
-            aoSuspender={suspendendo ? undefined : suspender} datas={datas} atual={id} />
+            aoSuspender={suspendendo ? undefined : suspender} registros={registros} atual={id}
+            salvarAntes={alterado ? id : undefined} />
         )}
         <div className="acoes-form">
           <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>

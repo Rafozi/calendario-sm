@@ -8,7 +8,10 @@ test.afterAll(async () => {
 
 test('semestre com dois 5º sábados: escolher o mês da Sessão de Casal confirma um, descarta o outro e dá para desfazer', async ({ page }) => {
   test.setTimeout(90_000);
-  const { data: tipo } = await admin.from('tipos_registro').select('id').eq('nome', 'Sessão de Casal').single();
+  // a tela acha a Casal pela premissa que só reserva datas (não pelo nome do tipo): o teste usa o mesmo caminho
+  const { data: reserva } = await admin.from('premissas').select('tipo_alvo_id')
+    .eq('modelo', 'recorrencia_mensal').contains('parametros', { apenasReservar: true }).limit(1).single();
+  const tipo = { id: reserva!.tipo_alvo_id as string };
   // 2047: março e junho têm 5 sábados (30/03 e 29/06), os dois no 1º semestre
   const { data: regs, error } = await admin.from('registros').insert([
     { tipo_id: tipo!.id, data: '2047-03-30', titulo: `${RODADA} casal março`, status: 'pendente', origem: 'motor', chave_geracao: `${RODADA}:casal:2047:1` },

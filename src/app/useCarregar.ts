@@ -13,7 +13,10 @@ export function useCarregar<T>(buscar: () => Promise<T>) {
 
   const recarregar = useCallback(async () => {
     const meu = ++pedido.current;
-    try { const d = await ref.current(); if (meu === pedido.current) { setDados(d); setErro(false); } }
+    try {
+      // sem internet, falha na hora: com o token vencido, a renovação do login tentaria por ~25 s antes de falhar
+      if (!navigator.onLine) throw new Error('sem internet');
+      const d = await ref.current(); if (meu === pedido.current) { setDados(d); setErro(false); } }
     catch { if (meu === pedido.current) setErro(true); }
     finally { if (meu === pedido.current) setCarregando(false); }
   }, []);
@@ -35,7 +38,10 @@ export function useAcao() {
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const executar = useCallback(async (acao: () => Promise<unknown>, ok: string, falha: string) => {
-    setErro(''); setOcupado(true);
+    setErro('');
+    // sem internet nem tenta: a renovação do login (token vencido) esperaria ~25 s antes de falhar
+    if (!navigator.onLine) { setErro('Sem conexão. Tente de novo quando a internet voltar.'); return false; }
+    setOcupado(true);
     try { await acao(); if (ok) avisar(ok); return true; }
     catch { setErro(navigator.onLine ? falha : 'Sem conexão. Tente de novo quando a internet voltar.'); return false; }
     finally { setOcupado(false); }

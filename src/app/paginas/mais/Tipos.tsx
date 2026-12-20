@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { excluirTipo, listarTipos, salvarTipo } from '../../../dados/cadastros';
 import { premissasQueUsamTipo } from '../../../dados/premissas';
 import type { Premissa } from '../../../dominio/motor/tipos';
@@ -36,13 +36,25 @@ export default function Tipos() {
     try { await excluirTipo(t.id); esquecerTipos(); avisar('Tipo excluído.'); await carga.recarregar(); } catch { setErro('Este tipo tem registros e não pode ser excluído.'); }
   }
 
+  // Editar fica na lista, longe do formulário: leva até ele e põe o cursor no Nome
+  const formulario = useRef<HTMLFormElement>(null);
+  const campoNome = useRef<HTMLInputElement>(null);
+  function editar(t: TipoRegistro) {
+    setEdit(t); setErro('');
+    requestAnimationFrame(() => {
+      const suave = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      formulario.current?.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'start' });
+      campoNome.current?.focus({ preventScroll: true });
+    });
+  }
+
   return (
     <section>
       {dialogo}
       <Voltar para="/mais" />
       <h1>Tipos de registro</h1>
-      <form onSubmit={enviar}>
-        <label>Nome<input required value={edit.nome} onChange={(e) => setEdit({ ...edit, nome: e.target.value })} /></label>
+      <form ref={formulario} onSubmit={enviar}>
+        <label>Nome<input ref={campoNome} required value={edit.nome} onChange={(e) => setEdit({ ...edit, nome: e.target.value })} /></label>
         <label>Categoria
           <select value={edit.categoria} disabled={!!edit.codigo}
             onChange={(e) => setEdit({ ...edit, categoria: e.target.value as Categoria })}>
@@ -67,7 +79,7 @@ export default function Tipos() {
         <div key={t.id} className="linha">
           <span className="ponto grande" style={{ background: t.cor }} aria-hidden />
           <span className="cresce">{t.nome}<small>{t.categoria === 'evento' ? 'Evento' : 'Informação'}{t.e_sessao ? ' · sessão' : ''}</small></span>
-          <button type="button" className="fantasma pequeno" onClick={() => { setEdit(t); setErro(''); }}>Editar</button>
+          <button type="button" className="fantasma pequeno" onClick={() => editar(t)}>Editar</button>
           {!t.codigo && <button type="button" className="fantasma pequeno" onClick={() => excluir(t)}>Excluir</button>}
         </div>
       ))}

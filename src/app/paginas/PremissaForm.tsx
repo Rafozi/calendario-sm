@@ -11,7 +11,6 @@ import { MODELOS, NOMES_FORCA, type Forca } from '../../dominio/motor/tipos';
 import { validar } from '../../dominio/motor/validar';
 import CampoPremissa from '../componentes/CampoPremissa';
 import ListaAlertas from '../componentes/ListaAlertas';
-import { regraFixa } from '../componentes/regraFixa';
 import { useContextoAnos } from '../useContextoAnos';
 import { plural } from '../../dominio/plural';
 import { Voltar } from '../componentes/Voltar';
@@ -54,6 +53,9 @@ function Formulario({ id }: { id?: string }) {
     if (!r || erros.length > 0) return null;
     return validar({ ano, premissas: [{ ...r, id: '__previa__', ordem: 0, ativa: true }], tipos, registros });
   }, [r, erros, ano, tipos, registros]);
+
+  // registros por id, para os links da prévia dizerem a data ("Abrir qua, 06/01")
+  const porId = useMemo(() => new Map(registros.map((x) => [x.id, x])), [registros]);
 
   function mudar(p: Partial<RascunhoPremissa>) {
     setR((x) => {
@@ -130,7 +132,9 @@ function Formulario({ id }: { id?: string }) {
     );
   }
   const info = MODELO_INFO[r.modelo];
-  const fixa = regraFixa(r);
+  // "Uma sessão por dia" é parâmetro editável como as outras (ativa, força, descrição), mas não se exclui:
+  // o banco também recusa a exclusão. Para parar de usar, desliga-se.
+  const semExcluir = (r.modelo as string) === 'uma_sessao_por_dia';
   const tiposAlvo = tipos.filter((t) => t.categoria !== 'informacao');
   const soReserva = r.modelo === 'recorrencia_mensal' && r.parametros.apenasReservar === true;
 
@@ -164,10 +168,9 @@ function Formulario({ id }: { id?: string }) {
           <small>Obrigatória: alerta vermelho. Preferência: aviso amarelo. Desejável: o Gerar tenta atender, mas nunca vira aviso.</small>
         </fieldset>
         <label className="marcar">
-          <input type="checkbox" checked={r.ativa} disabled={fixa} onChange={(e) => mudar({ ativa: e.target.checked })} />
+          <input type="checkbox" role="switch" className="interruptor" checked={r.ativa} onChange={(e) => mudar({ ativa: e.target.checked })} />
           Ativa
         </label>
-        {fixa && <p className="sutil">Regra fixa do núcleo: vale sempre, não pode ser desligada nem excluída.</p>}
         {info.campos.map((c) => (
           <CampoPremissa key={c.chave} campo={c} valor={lerCampo(r.parametros, c.chave)} tipos={tipos}
             aoMudar={(v) => mudar({ parametros: gravarCampo(r.parametros, c.chave, v) })} />
@@ -187,7 +190,7 @@ function Formulario({ id }: { id?: string }) {
                   ? `Esta premissa não geraria alertas em ${ano}.`
                   : `Esta premissa geraria ${plural(previa.length, 'alerta')} em ${ano}.`}
               </p>
-              <ListaAlertas alertas={previa.slice(0, 10)} />
+              <ListaAlertas alertas={previa.slice(0, 10)} registros={porId} />
               {previa.length > 10 && <p>… e mais {previa.length - 10}.</p>}
             </>
           )}
@@ -201,7 +204,7 @@ function Formulario({ id }: { id?: string }) {
         <div className="acoes-form">
           <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
           <button type="button" className="secundario" onClick={() => navegar('/premissas')}>Cancelar</button>
-          {id && !fixa && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
+          {id && !semExcluir && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
         </div>
       </form>
     </section>

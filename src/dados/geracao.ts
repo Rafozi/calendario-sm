@@ -7,12 +7,20 @@ import { COLUNAS, normalizar } from './registros';
 import { todasAsPaginas } from './paginas';
 import { supabase } from './supabase';
 
-/** Chave → data de tudo o que o Gerar já gravou no ano, inclusive descartados (o motor usa a data do descartado). */
+/**
+ * Chave → data de tudo o que o Gerar já gravou para o ano, inclusive descartados (o motor usa a data do descartado).
+ * Pelo ano da chave, não pela data atual, como em `excluirGeracaoDoAno`: uma sessão gerada para este ano, movida para
+ * o outro e descartada continua marcando a sua ocorrência, e o Gerar não a sugere de novo (auditoria 5, B1).
+ */
 export async function listarChavesGeracao(ano: number): Promise<Map<string, DataISO>> {
   const linhas = await todasAsPaginas<{ chave_geracao: string; data: DataISO }>((i, f) => supabase.from('registros')
-    .select('chave_geracao, data')
-    .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).not('chave_geracao', 'is', null).order('id').range(i, f));
-  return new Map(linhas.map((r) => [r.chave_geracao, r.data]));
+    .select('chave_geracao, data').like('chave_geracao', `%:${ano}%`).order('id').range(i, f));
+  return chavesDoAno(linhas, ano);
+}
+
+/** O `like` do banco também pega chaves de outro ano que tenham o número no meio (ex.: um id); aqui fica só o ano certo. */
+export function chavesDoAno(linhas: { chave_geracao: string; data: DataISO }[], ano: number): Map<string, DataISO> {
+  return new Map(linhas.filter((r) => anoDaChave(r.chave_geracao) === ano).map((r) => [r.chave_geracao, r.data]));
 }
 
 export async function gravarSugestoes(s: Sugestao[]): Promise<number> {

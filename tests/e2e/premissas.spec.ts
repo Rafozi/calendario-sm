@@ -31,7 +31,7 @@ test('premissa criada pela tela gera alerta no Registrar e pode ser excluída', 
   await expect(page.getByText(/Prévia em \d{4}/)).toBeVisible();
   await expect(page.getByText(/Esta premissa (não )?gerari/)).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await expect(page.getByRole('button', { name: `Editar ${descricao}` })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('link', { name: `Editar ${descricao}` })).toBeVisible({ timeout: 20_000 });
 
   // O alerta aparece ao registrar um Casamento numa segunda-feira (sem salvar)
   await page.goto('#/registrar/novo?data=2031-06-02', { waitUntil: 'domcontentloaded' });
@@ -43,12 +43,12 @@ test('premissa criada pela tela gera alerta no Registrar e pode ser excluída', 
 
   // Excluir pela tela
   await page.goto('#/premissas', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: `Editar ${descricao}` }).click({ timeout: 20_000 });
+  await page.getByRole('link', { name: `Editar ${descricao}` }).click({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: 'Excluir', exact: true })).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Excluir', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Excluir premissa' }).click();
   await expect(page.getByRole('button', { name: 'Nova premissa' })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('button', { name: `Editar ${descricao}` })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: `Editar ${descricao}` })).toHaveCount(0);
 
   const { data: restantes, error } = await admin.from('premissas').select('id').eq('descricao', descricao);
   if (error) throw error;

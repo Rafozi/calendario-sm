@@ -28,12 +28,26 @@ test('Escala a 2 dias da Escala Anual pode ser suspensa pelo formulário', async
   await page.getByRole('button', { name: 'Criar acesso' }).click();
   await expect(page.getByRole('link', { name: 'Calendário' })).toBeVisible({ timeout: 20_000 });
 
+  // registro ainda não salvo: o alerta aparece, mas não há o que suspender
+  await page.goto('#/registrar/novo?data=2049-01-07');
+  await page.getByLabel('Tipo').selectOption({ label: 'Sessão de Escala' });
+  await expect(page.getByText(/pode ser suspensa/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Suspender', exact: true })).toHaveCount(0);
+
   await page.goto(`#/registrar/${escala!.id}`);
   await expect(page.getByText(/pode ser suspensa/).first()).toBeVisible({ timeout: 20_000 });
-  // um botão só (o do alerta), e o diálogo traz o motivo do próprio alerta
-  await expect(page.getByRole('button', { name: 'Suspender', exact: true })).toHaveCount(1);
+  // com a data mudada e não salva, suspender gravaria a versão antiga: pede para salvar antes
+  await page.getByLabel('Data', { exact: true }).fill('2049-01-07');
+  await expect(page.getByText('Salve antes de suspender.').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Suspender', exact: true })).toHaveCount(0);
+  await page.getByLabel('Data', { exact: true }).fill('2049-01-08');
+  // um botão só (o do alerta), e o diálogo nomeia a sessão e diz o porquê numa frase
+  await expect(page.getByRole('button', { name: 'Suspender', exact: true })).toHaveCount(1, { timeout: 20_000 });
   await page.getByRole('button', { name: 'Suspender', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /Suspender/ }).click();
+  const dialogo = page.getByRole('dialog');
+  await expect(dialogo.getByRole('heading', { name: `Suspender ${RODADA} escala de sex, 08/01?` })).toBeVisible();
+  await expect(dialogo.getByText(/^Para privilegiar a Sessão de Escala Anual de 06\/01\.$/)).toBeVisible();
+  await dialogo.getByRole('button', { name: /Suspender/ }).click();
   await expect(page.getByText('Sessão suspensa.')).toBeVisible({ timeout: 15_000 });
   const { data } = await admin.from('registros').select('status').eq('id', escala!.id).single();
   expect(data!.status).toBe('descartado');

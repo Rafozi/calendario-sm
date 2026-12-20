@@ -8,7 +8,8 @@ import { proximos } from '../../dominio/lista';
 import type { Registro, TipoRegistro } from '../../dominio/tipos';
 import { corDoRegistro } from '../../dominio/visual';
 import { plural } from '../../dominio/plural';
-import { NOME_CASAL, escolhasDeCasal, motivoSemTitulo } from '../../dominio/pendentes';
+import { listarPremissas } from '../../dados/premissas';
+import { escolhasDeCasal, motivoSemTitulo, tipoCasal } from '../../dominio/pendentes';
 import { useConfirmacao } from '../componentes/Confirmacao';
 import { filaMudou } from '../componentes/filaPendentes';
 
@@ -53,15 +54,21 @@ export default function Pendentes() {
 
   // semestres com mais de um 5º sábado reservado para a Sessão de Casal: o editor escolhe o mês
   // as Casais já confirmadas tiram o semestre da pergunta
+  // o tipo da Casal vem da premissa que só reserva datas (não do nome, que pode ser trocado em Mais › Tipos)
   const [casaisConfirmadas, setCasaisConfirmadas] = useState<Registro[]>([]);
-  const idCasal = tipos.find((t) => t.nome === NOME_CASAL)?.id;
+  const [idCasal, setIdCasal] = useState<string | undefined>();
+  useEffect(() => {
+    let vivo = true;
+    listarPremissas().then((ps) => { if (vivo) setIdCasal(tipoCasal(ps)); }).catch(() => {});
+    return () => { vivo = false; };
+  }, []);
   useEffect(() => {
     if (!idCasal) return;
     let vivo = true;
     listarConfirmadosDoTipo(idCasal).then((l) => { if (vivo) setCasaisConfirmadas(l); }).catch(() => {});
     return () => { vivo = false; };
   }, [idCasal, pendentes]);
-  const escolhas = useMemo(() => escolhasDeCasal(pendentes, tipos, casaisConfirmadas), [pendentes, tipos, casaisConfirmadas]);
+  const escolhas = useMemo(() => escolhasDeCasal(pendentes, idCasal, casaisConfirmadas), [pendentes, idCasal, casaisConfirmadas]);
   // as reservas de Casal que estão num cartão de escolha saem da fila comum (e de "Confirmar o mês" e da seleção):
   // confirmar uma por fora deixaria duas Casais no mesmo semestre
   const emEscolha = useMemo(() => new Set(escolhas.flatMap((e) => e.opcoes.map((r) => r.id))), [escolhas]);
@@ -168,12 +175,14 @@ export default function Pendentes() {
         : <>
           {escolhas.map((e) => (
             <div key={`${e.ano}:${e.semestre}`} className="cartao escolha-casal">
-              <h2>Em qual mês fica a Sessão de Casal do {e.semestre}º semestre de {e.ano}?</h2>
+              <h2>{tipoDe(idCasal ?? '')?.nome ?? 'Sessão de Casal'} do {e.semestre}º semestre de {e.ano}: qual mês?</h2>
               <p className="sutil">Há mais de um 5º sábado no semestre. O escolhido fica confirmado e os outros são descartados.</p>
               <div className="grupo-botoes">
                 {e.opcoes.map((r) => (
                   <button key={r.id} type="button" className="secundario" disabled={salvando} onClick={() => escolherCasal(r, e.opcoes)}>
-                    {NOMES_MESES[deISO(r.data).mes - 1]} <span className="sutil">({formatarDataCurta(r.data)})</span>
+                    {/* todo 5º sábado é sábado: só o mês e, embaixo, o dia */}
+                    <span className="mes">{NOMES_MESES[deISO(r.data).mes - 1]}</span>
+                    <span className="sutil num">{r.data.slice(8, 10)}/{r.data.slice(5, 7)}</span>
                   </button>
                 ))}
               </div>
@@ -193,7 +202,7 @@ export default function Pendentes() {
                   const nomeTipo = tipoDe(r.tipo_id)?.nome ?? 'Registro';
                   // título igual ao tipo ("Sessão de Escala / Sessão de Escala"): só a bolinha de cor, junto do título
                   const mesmoNome = nomeTipo === r.titulo;
-                  const motivo = motivoSemTitulo(r.titulo, r.descricao);
+                  const motivo = motivoSemTitulo(r.titulo, r.descricao, tipoDe(r.tipo_id)?.nome);
                   return (
                     <div key={r.id} className={`pendente-linha registro${mesmoNome ? ' mesmo-tipo' : ''}`} style={estilo}>
                       <label className="alvo-toque">

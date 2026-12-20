@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CircleAlert, ChevronLeft, ChevronRight, Lock, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { CircleAlert, ChevronLeft, ChevronRight, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { listarAniversarios } from '../../dados/cadastros';
 import { excluirGeracaoDoAno, gravarSugestoes, listarChavesGeracao, resumoGeracaoDoAno, type ResumoGeracao } from '../../dados/geracao';
@@ -8,8 +8,9 @@ import { gravarInformacoes, listarRegistros } from '../../dados/registros';
 import { informacoesDoAno } from '../../dominio/calculadoras/informacoesDoAno';
 import { anoDePlanejamento } from '../../dominio/datas';
 import { gerar } from '../../dominio/motor/gerar';
-import { nomeDoModelo } from '../../dominio/motor/formulario';
-import { regraFixa } from '../componentes/regraFixa';
+import { ehModeloConhecido, nomeDoModelo } from '../../dominio/motor/formulario';
+import { atualizarERecarregar } from '../atualizarApp';
+import { appEstaDesatualizado, conferirVersao, useAppDesatualizado } from '../useVersaoMinima';
 import { NOMES_FORCA, type Alerta, type Premissa } from '../../dominio/motor/tipos';
 import { validar } from '../../dominio/motor/validar';
 import { useConfirmacao } from '../componentes/Confirmacao';
@@ -35,8 +36,11 @@ export default function Premissas() {
   const [dialogoSuspender, suspender] = useSuspender(() => recarregar());
   const [erroSuspender, setErroSuspender] = useState(false);
   const aoSuspender = (pedido: PedidoSuspender) => { setErroSuspender(false); suspender(pedido).catch(() => setErroSuspender(true)); };
-  // datas dos registros, para os links dos alertas ("Abrir 07/01")
-  const datas = useMemo(() => new Map(registros.map((r) => [r.id, r.data])), [registros]);
+  // registros por id, para os links dos alertas ("Abrir 07/01") e o nome da sessão no diálogo de Suspender
+  const porId = useMemo(() => new Map(registros.map((r) => [r.id, r])), [registros]);
+  // o banco exige um app mais novo, ou há regra que este app não conhece: gerar agora erraria o ano
+  const versaoVelha = useAppDesatualizado();
+  const desatualizado = versaoVelha || premissas.some((p) => !ehModeloConhecido(p.modelo));
 
   const carregarResumo = useCallback(async () => {
     try { setResumo(await resumoGeracaoDoAno(ano)); } catch { setResumo(null); }
@@ -68,8 +72,11 @@ export default function Premissas() {
   }
 
   async function gerarAno() {
+    if (desatualizado) return;
     setGerando(true); setErroGerar(''); setResultado(null);
     try {
+      await conferirVersao();
+      if (appEstaDesatualizado()) return; // o aviso aparece pelo useAppDesatualizado
       const [anivs, chaves] = await Promise.all([listarAniversarios(), listarChavesGeracao(ano)]);
       const infos = informacoesDoAno(ano, anivs);
       const novasInfos = await gravarInformacoes(infos, tipos);
@@ -77,6 +84,10 @@ export default function Premissas() {
       const [premissasAgora, registrosAgora] = await Promise.all([
         listarPremissas(), listarRegistros(`${ano - 1}-01-01`, `${ano + 1}-12-31`),
       ]);
+      if (premissasAgora.some((p) => !ehModeloConhecido(p.modelo))) {
+        await recarregar();
+        return;
+      }
       const r = gerar({ ano, premissas: premissasAgora, tipos, registros: registrosAgora }, chaves);
       const novas = await gravarSugestoes(r.sugestoes);
       filaMudou();
@@ -140,8 +151,14 @@ export default function Premissas() {
             {temGerado && (
               <p className="sutil">Já gerado em {ano}: {resumo.sessoes} sessões ({resumo.confirmadas} confirmadas) e {resumo.informacoes} informações.</p>
             )}
+            {desatualizado && (
+              <p className="faixa versao-exigida" role="alert">
+                <span>Há uma versão nova do app. Atualize para continuar; até lá, o Gerar fica bloqueado.</span>
+                <button type="button" className="pequeno" onClick={() => atualizarERecarregar()}>Atualizar</button>
+              </p>
+            )}
             <div className="grupo-botoes">
-              <button type="button" onClick={gerarAno} disabled={gerando || excluindo}>{gerando ? 'Gerando…' : `Gerar ${ano}`}</button>
+              <button type="button" onClick={gerarAno} disabled={gerando || excluindo || desatualizado}>{gerando ? 'Gerando…' : `Gerar ${ano}`}</button>
               {temGerado && (
                 <button type="button" className="perigo" onClick={excluirAno} disabled={gerando || excluindo}>
                   <Trash2 aria-hidden />{excluindo ? 'Excluindo…' : `Excluir ${ano}`}
@@ -159,7 +176,7 @@ export default function Premissas() {
                 {res.naoSugeridas.length > 0 && (
                   <>
                     <h3>Não foi possível sugerir</h3>
-                    <ListaAlertas alertas={res.naoSugeridas} datas={datas} />
+                    <ListaAlertas alertas={res.naoSugeridas} registros={porId} />
                   </>
                 )}
               </>
@@ -182,7 +199,7 @@ export default function Premissas() {
               {grupos.map(({ p, lista }) => (
                 <div key={p.id} className="grupo-tipo">
                   <h3>{p.descricao}</h3>
-                  <ListaAlertas alertas={lista} aoSuspender={aoSuspender} datas={datas} />
+                  <ListaAlertas alertas={lista} aoSuspender={aoSuspender} registros={porId} />
                 </div>
               ))}
             </details>
@@ -198,22 +215,20 @@ export default function Premissas() {
               <div className="lista-linhas">
               {g.lista.map((p) => (
                 <div key={p.id} className={`premissa${p.ativa ? '' : ' inativa'}`}>
-                  {regraFixa(p) ? (
-                    <span className="alvo-toque fixa" title="Regra fixa do núcleo"><Lock aria-label="Regra fixa do núcleo" size={18} /></span>
-                  ) : (
-                    <label className="alvo-toque">
-                      <input type="checkbox" role="switch" className="interruptor" checked={p.ativa} aria-label={p.descricao}
-                        onChange={(e) => alternar(p.id, e.target.checked)} />
-                    </label>
-                  )}
-                  <span className="descricao">{p.descricao}
-                    <small>
-                      <span className={`etiqueta ${p.forca}`}>{NOMES_FORCA[p.forca]}</span>
-                      {nomeDoModelo(p.modelo)}{regraFixa(p) && ' · Regra fixa do núcleo'}
-                    </small>
-                  </span>
-                  <button type="button" className="fantasma pequeno" aria-label={`Editar ${p.descricao}`}
-                    onClick={() => navegar(`/premissas/${p.id}`)}>Editar</button>
+                  <label className="alvo-toque">
+                    <input type="checkbox" role="switch" className="interruptor" checked={p.ativa} aria-label={p.descricao}
+                      onChange={(e) => alternar(p.id, e.target.checked)} />
+                  </label>
+                  {/* o resto da linha abre a edição; o interruptor fica de fora, como controle próprio */}
+                  <Link className="abrir-premissa" to={`/premissas/${p.id}`} aria-label={`Editar ${p.descricao}`}>
+                    <span className="descricao">{p.descricao}
+                      <small>
+                        <span className={`etiqueta ${p.forca}`}>{NOMES_FORCA[p.forca]}</span>
+                        {nomeDoModelo(p.modelo)}
+                      </small>
+                    </span>
+                    <ChevronRight aria-hidden className="chevron" />
+                  </Link>
                 </div>
               ))}
               </div>

@@ -27,7 +27,7 @@ export default function Informacoes() {
       <h1>Gerar informações do ano</h1>
       <p>Cria fases da lua, feriados nacionais, datas comemorativas e aniversários. Pode rodar de novo: nada é duplicado.</p>
       <label>Ano<input type="number" min={2024} max={2100} value={ano} onChange={(e) => setAno(Number(e.target.value))} /></label>
-      <button type="button" onClick={gerar} disabled={gerando}>{gerando ? 'Gerando…' : `Gerar informações de ${ano}`}</button>
+      <button type="button" className="mt-1" onClick={gerar} disabled={gerando}>{gerando ? 'Gerando…' : `Gerar informações de ${ano}`}</button>
       {resultado && <p className="retorno" role="status">{resultado}</p>}
       {erro && <p className="erro" role="alert">{erro}</p>}
     </section>

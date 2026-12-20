@@ -9,17 +9,28 @@ afterAll(async () => {
   await limpar();
 });
 
-describe('regras fixas no banco (migração 19)', () => {
-  test('"Uma sessão por dia" não pode ser desligada nem excluída', async () => {
-    const { data: p } = await editor.from('premissas').select('id').eq('modelo', 'uma_sessao_por_dia').single();
+describe('regras fixas no banco (migrações 19 e 20)', () => {
+  test('"Uma sessão por dia" é editável (ligar/desligar, descrição), mas não pode ser excluída', async () => {
+    const { data: p } = await editor.from('premissas').select('id, ativa, descricao').eq('modelo', 'uma_sessao_por_dia').single();
     const desligar = await editor.from('premissas').update({ ativa: false }).eq('id', p!.id);
-    expect(desligar.error?.message).toMatch(/não pode ser desligada/);
+    expect(desligar.error).toBeNull();
+    const religar = await editor.from('premissas').update({ ativa: p!.ativa }).eq('id', p!.id);
+    expect(religar.error).toBeNull();
+    const ok = await editor.from('premissas').update({ descricao: p!.descricao }).eq('id', p!.id);
+    expect(ok.error).toBeNull();
     const excluir = await editor.from('premissas').delete().eq('id', p!.id);
     expect(excluir.error?.message).toMatch(/não pode ser excluída/);
-    // a descrição continua editável
-    const { data: atual } = await editor.from('premissas').select('descricao').eq('id', p!.id).single();
-    const ok = await editor.from('premissas').update({ descricao: atual!.descricao }).eq('id', p!.id);
-    expect(ok.error).toBeNull();
+  });
+
+  test('app_config.versao_minima: todos leem, ninguém grava pelo app', async () => {
+    const { data, error } = await editor.from('app_config').select('valor').eq('chave', 'versao_minima').single();
+    expect(error).toBeNull();
+    expect(Number(data!.valor)).toBeGreaterThanOrEqual(20);
+    const gravar = await editor.from('app_config').update({ valor: '1' }).eq('chave', 'versao_minima').select();
+    // a RLS não tem política de escrita: o update não acha linha nenhuma (ou é recusado)
+    expect(gravar.error !== null || (gravar.data ?? []).length === 0).toBe(true);
+    const { data: depois } = await admin.from('app_config').select('valor').eq('chave', 'versao_minima').single();
+    expect(depois!.valor).toBe(data!.valor);
   });
 
   test('registro calculado: só título e data mudam; excluir continua permitido', async () => {

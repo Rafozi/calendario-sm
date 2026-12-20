@@ -41,6 +41,14 @@ export function useDadosCalendario(de: DataISO, ate: DataISO) {
       setPronto(`${de}:${ate}`);
       if (!navigator.onLine) setOfflineDesde(copia.salvoEm);
     }
+    // sem internet não vai à rede (a renovação do login com token vencido levaria ~25 s para falhar)
+    if (!navigator.onLine) {
+      if (meu === pedido.current) {
+        setOfflineDesde(copia?.salvoEm ?? new Date(0).toISOString()); setErro(false);
+        setPronto(`${de}:${ate}`); setRecarregando(false);
+      }
+      return;
+    }
     try {
       const [t, r] = await Promise.all([tiposEmCache(), listarRegistros(de, ate)]);
       if (meu !== pedido.current) return;

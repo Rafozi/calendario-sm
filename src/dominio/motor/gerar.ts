@@ -4,7 +4,7 @@ import { NOMES_DIAS, NOMES_MESES_MIN, anoDe, conta, fmt, nEsimoDiaSemana, nomeTi
 import { periodos } from './modelos/frequencia';
 import type {
   Alerta, ContextoAno, ParamsCondicaoLivre, ParamsDataFixaAnual, ParamsFrequenciaMinima, ParamsIntervalo, ParamsJanelaPrimeira,
-  ParamsOrdemPrimeiras, ParamsProximidadeAlvo, ParamsRecorrenciaMensal, Premissa,
+  ParamsDiaSemana, ParamsOrdemPrimeiras, ParamsProximidadeAlvo, ParamsRecorrenciaMensal, Premissa,
 } from './tipos';
 import { alertaPremissaComDefeito, compararAlertas, validar, validarTudo } from './validar';
 
@@ -307,8 +307,14 @@ class Gerador {
     const maximo = Math.max(...intervalos.map((i) => i.maximo ?? i.minimo ?? 90));
     // limite rígido para a primeira do ano: só os intervalos obrigatórios. Um intervalo de preferência ou desejável
     // nunca pode deixar o ano sem nenhuma ocorrência (ex.: Direção de 75 a 105 dias depois de uma em 29/12).
-    const minimoObrigatorio = Math.max(1, ...premissasIntervalo.filter((p) => p.forca === 'obrigatoria')
-      .map((p) => (p.parametros as unknown as ParamsIntervalo).minimo ?? 1));
+    const obrigatorios = premissasIntervalo.filter((p) => p.forca === 'obrigatoria')
+      .map((p) => p.parametros as unknown as ParamsIntervalo);
+    const minimoObrigatorio = Math.max(1, ...obrigatorios.map((i) => i.minimo ?? 1));
+    // alcance de uma ocorrência: o maior intervalo obrigatório. Sem intervalo obrigatório (Quadro, Direção), o mais largo,
+    // porque sem nenhum teto um registro manual no meio do ano viraria "a primeira" e o começo do ano ficaria vazio.
+    const maximosObrigatorios = obrigatorios.filter((i) => i.maximo != null).map((i) => i.maximo!);
+    const alcance = maximosObrigatorios.length > 0 ? Math.max(...maximosObrigatorios) : maximo;
+    const falta = maximosObrigatorios.length > 0 ? this.faltaAteProxima(doTipo, minimoObrigatorio, alcance) : undefined;
     const janelaObrig = doTipo.find((p) => p.modelo === 'janela_primeira' && p.forca === 'obrigatoria');
     const driver = doTipo.find((p) => p.modelo === 'intervalo')!;
     const ativosDoTipo = () => this.registros.filter((r) => r.tipo_id === tipoId && conta(r))
@@ -331,7 +337,7 @@ class Gerador {
         // registro manual no meio do ano (ex.: Instrutiva em 10/09) puxava a "primeira" para depois dele e o começo do
         // ano ficava vazio.
         if (!(jp && k === 1)) {
-          const teto = somarDias(anterior ? anterior.data : this.inicio, maximo);
+          const teto = somarDias(anterior ? anterior.data : this.inicio, alcance);
           if (teto >= de) ate = menorData(ate, teto);
         }
       } else {
@@ -352,14 +358,38 @@ class Gerador {
       // ocorrência já existente (manual ou confirmada) depois da anterior: usa-a, mas só dentro da janela desta
       // ocorrência. Um registro do ano seguinte (contexto ±1) ou de meses depois (ex.: Instrutiva manual em 10/09)
       // não pode virar "a primeira do ano": isso encerrava a cadeia e o ano saía sem as outras.
-      const limite = primeiraDoAno && anterior ? menorData(ate, somarDias(anterior.data, maximo)) : ate;
+      // Com janela obrigatória da primeira (Direção até 28/02), a própria janela é o limite: um registro dentro dela é a
+      // primeira, por mais longe que esteja da anterior (auditoria 5: Direção manual em 12/02 e outra sugerida em 13/02).
+      // Nos outros casos, só o alcance obrigatório limita; um intervalo de preferência não.
+      const limite = primeiraDoAno && anterior && !(janelaObrig && k === 1)
+        ? menorData(ate, somarDias(anterior.data, alcance)) : ate;
       const existente = ativosDoTipo().find((r) => r.data >= this.inicio && r.data <= this.fim
         && (!anterior || r.data > anterior.data) && r.data <= limite);
       if (existente) { anterior = existente; continue; }
-      const escolha = this.melhor(tipoId, diasEntre(de, ate), ate);
+      // a próxima já existente (manual ou confirmada) logo depois da janela: o melhor() a enxerga e prefere uma data
+      // compatível com ela. Só o que está além do alcance obrigatório de qualquer candidata fica de fora da avaliação.
+      // Sem intervalo obrigatório (Quadro, Direção), nada depois da janela entra: trocar o intervalo de preferência com
+      // a manual por outra ressalva tirava o 1º Quadro de jan–fev e a Direção (que vem depois dele) ficava sem data.
+      const visivelAte = somarDias(ate, maximosObrigatorios.length > 0 ? alcance : 0);
+      const proxima = ativosDoTipo().find((r) => r.data > ate && r.data <= this.fim && r.data <= visivelAte);
+      // a próxima existente mais adiante (fora da avaliação): entre as candidatas, as que ainda chegam a ela com
+      // intervalos obrigatórios (ex.: Instrutiva manual em 25/06: 23/01 → 09/04 → 25/06, e não 16/01 → 26/03 → 91 dias)
+      const adiante = ativosDoTipo().find((r) => r.data > visivelAte && r.data <= this.fim);
+      const escolha = this.melhor(tipoId, diasEntre(de, ate), visivelAte, adiante && falta && ((d) => falta(d, adiante.data)));
       // a janela continua no ano seguinte: se aqui só sobra data com ressalva (ex.: Direção numa quarta em 30/12),
       // a próxima ocorrência fica para a geração daquele ano
       if (cortadaNoFimDoAno && (!escolha || escolha.ressalvas.length > 0)) return;
+      // Entre "longe demais" e "perto demais", fica o longe (decisão do dono, 20/12/2026): se nenhuma data cabe sem
+      // alerta obrigatório, ou se a melhor fica colada na próxima sem melhorar nada, não sugere esta e segue a partir
+      // da próxima (ex.: Instrutiva de 14/11 e manual em 06/02: fica o intervalo de 84 dias, e não uma a 21 dias).
+      if (proxima && (!escolha || (diferencaDias(escolha.data, proxima.data) < minimo && !escolha.melhora))) {
+        if (!escolha) {
+          this.naoSugeridas.push(naoSugerida(driver, chave, `Nenhuma data para ${nomeTipo(this.ctx, tipoId)} entre `
+            + `${fmt(de)} e ${fmt(ate)} cabe antes da de ${fmt(proxima.data)}: fica o intervalo longo até ela`));
+        }
+        anterior = proxima;
+        continue;
+      }
       if (!escolha) {
         this.naoSugeridas.push(naoSugerida(driver, chave,
           `Não foi possível sugerir ${nomeTipo(this.ctx, tipoId)} entre ${fmt(de)} e ${fmt(ate)}`));
@@ -407,9 +437,12 @@ class Gerador {
   /**
    * `ocultarDepoisDe`: registros do mesmo tipo, no ano, depois dessa data ficam de fora da avaliação. Na cadeia de
    * intervalos, uma ocorrência manual lá na frente (ex.: Instrutiva em 10/09) seria "longe demais" de qualquer data do
-   * começo do ano, até as do meio serem sugeridas, e todas as candidatas seriam recusadas.
+   * começo do ano, até as do meio serem sugeridas, e todas as candidatas seriam recusadas. Quem chama passa o fim da
+   * janela mais o alcance obrigatório: a manual que pode ser a próxima continua na conta (auditoria 5).
+   * `melhora`: a data escolhida deixa o ano com menos alertas (obrigatórios, depois de preferência) do que sem ela.
    */
-  private melhor(tipoId: string, candidatas: DataISO[], ocultarDepoisDe?: DataISO): { data: DataISO; ressalvas: Alerta[] } | null {
+  private melhor(tipoId: string, candidatas: DataISO[], ocultarDepoisDe?: DataISO, falta?: (data: DataISO) => number):
+    { data: DataISO; ressalvas: Alerta[]; melhora: boolean } | null {
     const visiveis = ocultarDepoisDe
       ? this.registros.filter((r) => !(r.tipo_id === tipoId && r.data > ocultarDepoisDe && r.data <= this.fim))
       : this.registros;
@@ -417,25 +450,54 @@ class Gerador {
     const antes = validarTudo(base);
     const modelo = new Map(this.ctx.premissas.map((p) => [p.id, p.modelo]));
     const peso = (as: Alerta[]) => as.reduce((t, a) => t + (PESO_RESSALVA[modelo.get(a.premissaId) ?? ''] ?? 2), 0);
-    let melhor: { data: DataISO; ressalvas: Alerta[]; peso: number; desejaveis: number } | null = null;
+    let melhor: { data: DataISO; ressalvas: Alerta[]; peso: number; desejaveis: number; melhora: boolean; falta: number } | null = null;
+    const saldo = (as: Alerta[], forca: Alerta['forca']) => as.filter((a) => a.forca === forca).length;
     for (const data of candidatas) {
       const teste: Registro = {
         id: '__candidata__', tipo_id: tipoId, data, hora: null, titulo: '', descricao: null,
         status: 'pendente', origem: 'motor', chave_geracao: null, atualizado_em: '',
       };
       const depois = validarTudo({ ...base, registros: [...visiveis, teste] });
-      const { novos } = compararAlertas(antes, depois, teste.id);
+      const { novos, resolvidos } = compararAlertas(antes, depois, teste.id);
       if (novos.some((a) => a.forca === 'obrigatoria')) continue;
       const ressalvas = novos.filter((a) => a.forca === 'preferencia');
       const desejaveis = novos.length - ressalvas.length;
       const p = peso(ressalvas);
       const n = ressalvas.length; const m = melhor?.ressalvas.length ?? 0;
-      if (!melhor || n < m || (n === m && (p < melhor.peso || (p === melhor.peso && desejaveis < melhor.desejaveis)))) {
-        melhor = { data, ressalvas, peso: p, desejaveis };
+      // antes de tudo, a que deixa a próxima existente ao alcance (o que falta viraria alerta obrigatório adiante)
+      const f = falta?.(data) ?? 0;
+      if (!melhor || f < melhor.falta || (f === melhor.falta
+        && (n < m || (n === m && (p < melhor.peso || (p === melhor.peso && desejaveis < melhor.desejaveis)))))) {
+        const obrig = -saldo(resolvidos, 'obrigatoria');
+        const pref = saldo(novos, 'preferencia') - saldo(resolvidos, 'preferencia');
+        melhor = { data, ressalvas, peso: p, desejaveis, melhora: obrig < 0 || (obrig === 0 && pref < 0), falta: f };
       }
-      if (melhor.ressalvas.length === 0 && melhor.desejaveis === 0) break;
+      if (melhor.falta === 0 && melhor.ressalvas.length === 0 && melhor.desejaveis === 0) break;
     }
-    return melhor && { data: melhor.data, ressalvas: melhor.ressalvas };
+    return melhor && { data: melhor.data, ressalvas: melhor.ressalvas, melhora: melhor.melhora };
+  }
+
+  /**
+   * Quanto falta para chegar de uma data a um registro existente lá na frente só com intervalos obrigatórios
+   * (`minimo` a `maximo` dias, só em múltiplos de 7 se o tipo tem um único dia da semana obrigatório): 0 se dá para
+   * chegar; senão, os dias que o intervalo longo inevitável passa do máximo (o dono prefere o longo ao colado).
+   */
+  private faltaAteProxima(doTipo: Premissa[], minimo: number, maximo: number) {
+    const dias = doTipo.filter((p) => p.modelo === 'dia_semana' && p.forca === 'obrigatoria')
+      .map((p) => (p.parametros as unknown as ParamsDiaSemana).dias);
+    const semanal = dias.some((d) => d.length === 1);
+    const passos: number[] = [];
+    for (let d = minimo; d <= maximo; d++) if (!semanal || d % 7 === 0) passos.push(d);
+    const alcancavel: boolean[] = [true]; // alcancavel[g]: dá para andar g dias com intervalos obrigatórios
+    const fim = 2 * 366;
+    for (let g = 1; g <= fim; g++) alcancavel[g] = passos.some((p) => p <= g && alcancavel[g - p]);
+    return (de: DataISO, ate: DataISO): number => {
+      const g = diferencaDias(de, ate);
+      if (g > fim || alcancavel[g]) return 0;
+      // a melhor cadeia termina num intervalo longo: quanto ele passa do máximo
+      for (let r = g - maximo - 1; r >= 0; r--) if (alcancavel[r]) return g - r - maximo;
+      return Number.MAX_SAFE_INTEGER; // perto demais: pior que qualquer intervalo longo
+    };
   }
 
   private sugestao(tipoId: string, escolha: { data: DataISO; ressalvas: Alerta[] }, chave: string,
