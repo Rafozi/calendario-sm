@@ -145,8 +145,8 @@ export default function Premissas() {
             ? <p className="vazio">Nenhum alerta em {ano}.</p>
             : (
               <p className="resumo-alertas">
-                <span><CircleAlert aria-hidden size={16} color="var(--erro)" /> {obrig} obrigatórios</span>
-                <span><TriangleAlert aria-hidden size={16} color="var(--atencao)" /> {alertas.length - obrig} preferências</span>
+                <span><CircleAlert aria-hidden size={16} color="var(--erro)" /> {obrig} {obrig === 1 ? 'obrigatório' : 'obrigatórios'}</span>
+                <span><TriangleAlert aria-hidden size={16} color="var(--atencao)" /> {alertas.length - obrig} {alertas.length - obrig === 1 ? 'preferência' : 'preferências'}</span>
               </p>
             )}
           {grupos.map(({ p, lista }) => (
