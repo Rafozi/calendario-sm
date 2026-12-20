@@ -1,7 +1,7 @@
 import type { Premissa } from '../../../src/dominio/motor/tipos';
 import { T, premissa } from './fixtures';
 
-/** Espelho em TypeScript das premissas cadastradas pela migração 20261219000005 (+ nomes da 000006, Escala Anual aceita na 000008, dia livre do Quadro na 000009 da Instrutiva na 000010 da Transmissão na 000011, Direção sexta ou sábado na 000012, sábado livre da Instrutiva desejável na 000014). */
+/** Espelho em TypeScript das premissas cadastradas pela migração 20261219000005 (+ nomes da 000006, Escala Anual aceita na 000008, dia livre do Quadro na 000009 da Instrutiva na 000010 da Transmissão na 000011, Direção sexta ou sábado na 000012, sábado livre da Instrutiva desejável na 000014, primeira Instrutiva desejável na 000015). */
 export function premissasIniciais(): Premissa[] {
   const p = (ordem: number, ...args: Parameters<typeof premissa>): Premissa =>
     ({ ...premissa(args[0], args[1], args[2], args[3], `seed-${ordem}`), ordem, descricao: `premissa ${ordem}` });
@@ -24,7 +24,7 @@ export function premissasIniciais(): Premissa[] {
     p(62, 'dia_semana', T.ci, { dias: [5, 6] }, 'preferencia'),
     p(63, 'condicao_livre', T.ci, { exige: 'fim_de_semana' }, 'preferencia'),
     p(70, 'janela_primeira', T.instrutiva, { de: '02-20', ate: '03-10' }, 'preferencia'),
-    p(71, 'ordem_primeiras', null, { sequencia: [T.ci, T.instrutiva], intervaloMin: 14, intervaloMax: 31 }, 'preferencia'),
+    p(71, 'ordem_primeiras', null, { sequencia: [T.ci, T.instrutiva], intervaloMin: 14, intervaloMax: 31 }, 'desejavel'),
     p(80, 'intervalo', T.instrutiva, { minimo: 60, maximo: 80 }),
     p(81, 'intervalo', T.instrutiva, { minimo: 60, maximo: 75 }, 'preferencia'),
     p(90, 'dia_semana', T.instrutiva, { dias: [0] }),
