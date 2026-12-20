@@ -7,7 +7,7 @@ import {
   MODELO_INFO, exigeTipoAlvo, gravarCampo, lerCampo, proximaOrdem, rascunhoNovo, validarRascunho,
   type RascunhoPremissa,
 } from '../../dominio/motor/formulario';
-import { MODELOS, type Forca } from '../../dominio/motor/tipos';
+import { MODELOS, NOMES_FORCA, type Forca } from '../../dominio/motor/tipos';
 import { validar } from '../../dominio/motor/validar';
 import CampoPremissa from '../componentes/CampoPremissa';
 import ListaAlertas from '../componentes/ListaAlertas';
@@ -131,13 +131,14 @@ function Formulario({ id }: { id?: string }) {
         <fieldset className="campo-premissa">
           <legend>Força</legend>
           <div className="opcoes">
-            {(['obrigatoria', 'preferencia'] as Forca[]).map((f) => (
+            {(['obrigatoria', 'preferencia', 'desejavel'] as Forca[]).map((f) => (
               <label key={f}>
                 <input type="radio" name="forca" value={f} checked={r.forca === f} onChange={() => mudar({ forca: f })} />
-                {f === 'obrigatoria' ? 'Obrigatória' : 'Preferência'}
+                {NOMES_FORCA[f]}
               </label>
             ))}
           </div>
+          <small>Obrigatória: alerta vermelho. Preferência: aviso amarelo. Desejável: o Gerar tenta atender, mas nunca vira aviso.</small>
         </fieldset>
         <label className="marcar">
           <input type="checkbox" checked={r.ativa} onChange={(e) => mudar({ ativa: e.target.checked })} />

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { diaDaSemana, diferencaDias } from '../../../src/dominio/datas';
+import { diaDaSemana, diferencaDias, somarDias } from '../../../src/dominio/datas';
 import { gerar, type Sugestao } from '../../../src/dominio/motor/gerar';
 import type { Registro } from '../../../src/dominio/tipos';
-import { T, ctx, reg } from './fixtures';
+import { T, ctx, premissa, reg } from './fixtures';
 import { premissasIniciais } from './premissasIniciais';
 
 const comoRegistros = (s: Sugestao[]): Registro[] => s.map((x) => ({
@@ -175,5 +175,26 @@ describe('Instrutiva no dia de uma Escala Anual', () => {
       expect(inst.every((x) => diaDaSemana(x.data) === 0)).toBe(true);
       expect(r.naoSugeridas.filter((a) => a.mensagem.includes('Instrutiva'))).toEqual([]);
     }
+  });
+});
+
+describe('premissa desejável no Gerar', () => {
+  const p = (forca: 'preferencia' | 'desejavel') => [
+    premissa('frequencia_minima', T.extra, { quantidade: 1, periodo: 'ano' }, 'obrigatoria', 'freq'),
+    premissa('dia_semana', T.extra, { dias: [4] }, forca, 'dia'),
+  ];
+  test('serve de desempate: escolhe a quinta, sem ressalva no motivo e sem alerta', () => {
+    const r = gerar(ctx([], p('desejavel')));
+    expect(r.sugestoes.map((s) => s.data)).toEqual(['2027-01-07']);
+    expect(r.sugestoes[0].motivo).toContain('atende todas as preferências');
+    expect(r.alertas).toEqual([]);
+  });
+  test('quando não dá para atender, não aparece como alerta', () => {
+    const regs = Array.from({ length: 53 }, (_, i) => reg(T.escala, somarDias('2027-01-07', 7 * i)))
+      .filter((x) => x.data.startsWith('2027'));
+    const r = gerar(ctx(regs, [...p('desejavel'), premissa('condicao_livre', T.extra, { exige: 'proprio_dia' }, 'obrigatoria', 'livre')]));
+    expect(r.sugestoes).toHaveLength(1);
+    expect(diaDaSemana(r.sugestoes[0].data)).not.toBe(4);
+    expect(r.alertas).toEqual([]);
   });
 });

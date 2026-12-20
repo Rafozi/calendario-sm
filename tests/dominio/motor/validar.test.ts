@@ -58,3 +58,14 @@ describe('alertasDaMudanca (§6.4)', () => {
     expect(c.resolvidos).toHaveLength(1);
   });
 });
+
+describe('premissa desejável', () => {
+  test('não gera alerta, nem no validar nem na mudança de um registro', () => {
+    const p = premissa('dia_semana', T.direcao, { dias: [6] }, 'desejavel');
+    const regs = [reg(T.direcao, '2027-04-29')];
+    expect(validar(ctx(regs, [p]))).toEqual([]);
+    const m = alertasDaMudanca({ premissas: [p], tipos, registros: regs },
+      { id: regs[0].id, tipo_id: T.direcao, data: '2027-04-28', hora: null, status: 'confirmado' }, [2027]);
+    expect(m.novos).toEqual([]);
+  });
+});

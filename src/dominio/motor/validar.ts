@@ -11,7 +11,13 @@ const VALIDADORES: Record<Modelo, Validador> = {
   condicao_livre: condicaoLivre, frequencia_minima: frequenciaMinima,
 };
 
+/** Alertas das premissas obrigatórias e de preferência. As desejáveis nunca viram alerta. */
 export function validar(ctx: ContextoAno): Alerta[] {
+  return validarTudo(ctx).filter((a) => a.forca !== 'desejavel');
+}
+
+/** Inclui as premissas desejáveis: só o Gerar usa, para desempatar datas. */
+export function validarTudo(ctx: ContextoAno): Alerta[] {
   return ctx.premissas
     .filter((p) => p.ativa && VALIDADORES[p.modelo])
     .sort((a, b) => a.ordem - b.ordem)

@@ -9,7 +9,7 @@ import { informacoesDoAno } from '../../dominio/calculadoras/informacoesDoAno';
 import { anoDePlanejamento } from '../../dominio/datas';
 import { gerar } from '../../dominio/motor/gerar';
 import { MODELO_INFO } from '../../dominio/motor/formulario';
-import type { Alerta, Premissa } from '../../dominio/motor/tipos';
+import { NOMES_FORCA, type Alerta, type Premissa } from '../../dominio/motor/tipos';
 import { validar } from '../../dominio/motor/validar';
 import ListaAlertas from '../componentes/ListaAlertas';
 import { useContextoAnos } from '../useContextoAnos';
@@ -170,7 +170,7 @@ export default function Premissas() {
                     onChange={(e) => alternar(p.id, e.target.checked)} />
                   <span className="descricao">{p.descricao}
                     <small>
-                      <span className={`etiqueta ${p.forca}`}>{p.forca === 'obrigatoria' ? 'Obrigatória' : 'Preferência'}</span>
+                      <span className={`etiqueta ${p.forca}`}>{NOMES_FORCA[p.forca]}</span>
                       {MODELO_INFO[p.modelo].nome}
                     </small>
                   </span>

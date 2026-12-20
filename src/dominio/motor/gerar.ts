@@ -6,7 +6,7 @@ import type {
   Alerta, ContextoAno, ParamsCondicaoLivre, ParamsDataFixaAnual, ParamsFrequenciaMinima, ParamsIntervalo, ParamsJanelaPrimeira,
   ParamsOrdemPrimeiras, ParamsProximidadeAlvo, ParamsRecorrenciaMensal, Premissa,
 } from './tipos';
-import { compararAlertas, validar } from './validar';
+import { compararAlertas, validar, validarTudo } from './validar';
 
 export interface Sugestao {
   tipoId: string; data: DataISO; hora: string | null; titulo: string;
@@ -293,23 +293,31 @@ class Gerador {
     }
   }
 
-  /** Melhor data: não cria alerta obrigatório novo; menos alertas de preferência novos; desempate pela mais cedo. */
+  /**
+   * Melhor data: não cria alerta obrigatório novo; menos alertas de preferência novos; depois menos
+   * premissas desejáveis contrariadas; desempate pela mais cedo.
+   */
   private melhor(tipoId: string, candidatas: DataISO[]): { data: DataISO; ressalvas: Alerta[] } | null {
     const base = this.ctxAtual();
-    const antes = validar(base);
-    let melhor: { data: DataISO; ressalvas: Alerta[] } | null = null;
+    const antes = validarTudo(base);
+    let melhor: { data: DataISO; ressalvas: Alerta[]; desejaveis: number } | null = null;
     for (const data of candidatas) {
       const teste: Registro = {
         id: '__candidata__', tipo_id: tipoId, data, hora: null, titulo: '', descricao: null,
         status: 'pendente', origem: 'motor', chave_geracao: null, atualizado_em: '',
       };
-      const depois = validar({ ...base, registros: [...this.registros, teste] });
+      const depois = validarTudo({ ...base, registros: [...this.registros, teste] });
       const { novos } = compararAlertas(antes, depois, teste.id);
       if (novos.some((a) => a.forca === 'obrigatoria')) continue;
-      if (!melhor || novos.length < melhor.ressalvas.length) melhor = { data, ressalvas: novos };
-      if (melhor.ressalvas.length === 0) break;
+      const ressalvas = novos.filter((a) => a.forca === 'preferencia');
+      const desejaveis = novos.length - ressalvas.length;
+      if (!melhor || ressalvas.length < melhor.ressalvas.length
+        || (ressalvas.length === melhor.ressalvas.length && desejaveis < melhor.desejaveis)) {
+        melhor = { data, ressalvas, desejaveis };
+      }
+      if (melhor.ressalvas.length === 0 && melhor.desejaveis === 0) break;
     }
-    return melhor;
+    return melhor && { data: melhor.data, ressalvas: melhor.ressalvas };
   }
 
   private sugestao(tipoId: string, escolha: { data: DataISO; ressalvas: Alerta[] }, chave: string,

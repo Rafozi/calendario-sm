@@ -246,6 +246,7 @@ button.registro:active { transform: none; }
 .etiqueta.confirmar { color: #7a4a05; background: var(--atencao-suave); border: 1px dashed #d9a54e; }
 .etiqueta.obrigatoria { color: var(--erro); background: var(--erro-suave); }
 .etiqueta.preferencia { color: #7a4a05; background: var(--atencao-suave); }
+.etiqueta.desejavel { color: var(--texto-2); background: var(--superficie-2); }
 .grupo-mes { margin-top: 1.75rem; }
 .grupo-mes > .cabecalho-grupo { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .6rem; }
 .grupo-mes > .cabecalho-grupo h2 { margin: 0; font-size: 1rem; }

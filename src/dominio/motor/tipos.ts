@@ -1,6 +1,8 @@
 import type { Registro, TipoRegistro } from '../tipos';
 
-export type Forca = 'obrigatoria' | 'preferencia';
+/** desejavel: só desempata no Gerar; nunca vira alerta nem limita uma data. */
+export type Forca = 'obrigatoria' | 'preferencia' | 'desejavel';
+export const NOMES_FORCA: Record<Forca, string> = { obrigatoria: 'Obrigatória', preferencia: 'Preferência', desejavel: 'Desejável' };
 export const MODELOS = [
   'recorrencia_mensal', 'data_fixa_anual', 'intervalo', 'dia_semana', 'condicao_livre',
   'frequencia_minima', 'janela_primeira', 'ordem_primeiras', 'proximidade_alvo', 'excecao_limitada',
