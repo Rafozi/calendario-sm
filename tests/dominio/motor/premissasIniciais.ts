@@ -1,7 +1,7 @@
 import type { Premissa } from '../../../src/dominio/motor/tipos';
 import { T, premissa } from './fixtures';
 
-/** Espelho em TypeScript das premissas cadastradas pela migração 20261219000005 (+ nomes da 000006, Escala Anual aceita na 000008). */
+/** Espelho em TypeScript das premissas cadastradas pela migração 20261219000005 (+ nomes da 000006, Escala Anual aceita na 000008, dia livre do Quadro na 000009). */
 export function premissasIniciais(): Premissa[] {
   const p = (ordem: number, ...args: Parameters<typeof premissa>): Premissa =>
     ({ ...premissa(args[0], args[1], args[2], args[3], `seed-${ordem}`), ordem, descricao: `premissa ${ordem}` });
@@ -37,6 +37,7 @@ export function premissasIniciais(): Premissa[] {
     p(110, 'dia_semana', T.quad, { dias: [4] }),
     p(111, 'janela_primeira', T.quad, { de: '01-01', ate: '02-15' }, 'preferencia'),
     p(112, 'intervalo', T.quad, { minimo: 45, maximo: 75 }, 'preferencia'),
+    p(113, 'condicao_livre', T.quad, { exige: 'proprio_dia' }),
     p(120, 'ordem_primeiras', null, { sequencia: [T.quad, T.direcao, T.ci] }),
     p(130, 'frequencia_minima', null, { quantidade: 1, periodo: 'mes', alvo: 'fim_de_semana_livre' }),
   ];

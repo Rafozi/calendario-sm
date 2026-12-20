@@ -122,3 +122,17 @@ describe('Escala Anual num sábado de Escala', () => {
     }
   });
 });
+
+describe('Quadro de Mestres no dia de uma Escala Anual', () => {
+  test('de 2026 a 2032 o Quadro de Mestres muda de dia e continua numa quinta', () => {
+    for (let ano = 2026; ano <= 2032; ano++) {
+      const r = gerar(ctx([], premissasIniciais(), ano));
+      const anuais = new Set(r.sugestoes.filter((x) => x.tipoId === T.anual).map((x) => x.data));
+      const quad = r.sugestoes.filter((x) => x.tipoId === T.quad);
+      expect(quad.length).toBeGreaterThan(0);
+      expect(quad.filter((x) => anuais.has(x.data))).toEqual([]);
+      expect(quad.every((x) => diaDaSemana(x.data) === 4)).toBe(true);
+      expect(r.naoSugeridas.filter((a) => a.mensagem.includes('Quadro'))).toEqual([]);
+    }
+  });
+});
