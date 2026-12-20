@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listarNiveis, salvarNivel } from '../../../dados/cadastros';
 import type { Nivel } from '../../../dominio/tipos';
+import { Voltar } from '../../componentes/Voltar';
 
 export default function Niveis() {
   const [niveis, setNiveis] = useState<Nivel[]>([]);
@@ -13,6 +14,7 @@ export default function Niveis() {
   };
   return (
     <section>
+      <Voltar para="/mais" />
       <h1>Níveis de acesso</h1>
       {niveis.filter((n) => n.tipo === 'visualizacao').map((n) => (
         <div key={n.id} className="cartao">

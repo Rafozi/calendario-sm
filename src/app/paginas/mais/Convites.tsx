@@ -3,6 +3,7 @@ import { listarNiveis } from '../../../dados/cadastros';
 import { criarConvite, listarConvites, revogarConvite } from '../../../dados/convites';
 import { linkConvite, mensagemWhatsApp, statusConvite, urlWhatsApp } from '../../../dominio/convites';
 import type { Convite, Nivel } from '../../../dominio/tipos';
+import { Voltar } from '../../componentes/Voltar';
 
 export default function Convites() {
   const [niveis, setNiveis] = useState<Nivel[]>([]);
@@ -25,6 +26,7 @@ export default function Convites() {
 
   return (
     <section>
+      <Voltar para="/mais" />
       <h1>Convites</h1>
       <form onSubmit={gerar}>
         <label>Perfil

@@ -3,6 +3,7 @@ import { listarAniversarios, listarTipos } from '../../../dados/cadastros';
 import { gravarInformacoes } from '../../../dados/registros';
 import { informacoesDoAno } from '../../../dominio/calculadoras/informacoesDoAno';
 import { deISO, hojeBrasil } from '../../../dominio/datas';
+import { Voltar } from '../../componentes/Voltar';
 
 export default function Informacoes() {
   const [ano, setAno] = useState(deISO(hojeBrasil()).ano + 1);
@@ -21,6 +22,7 @@ export default function Informacoes() {
   }
   return (
     <section>
+      <Voltar para="/mais" />
       <h1>Gerar informações do ano</h1>
       <p>Cria fases da lua, feriados nacionais, datas comemorativas e aniversários. Pode rodar de novo: nada é duplicado.</p>
       <label>Ano<input type="number" min={2024} max={2100} value={ano} onChange={(e) => setAno(Number(e.target.value))} /></label>

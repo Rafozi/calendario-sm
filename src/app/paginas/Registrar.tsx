@@ -9,6 +9,7 @@ import { alertasDaMudanca } from '../../dominio/motor/validar';
 import type { TipoRegistro } from '../../dominio/tipos';
 import PainelAlertas from '../componentes/PainelAlertas';
 import { useContextoAnos } from '../useContextoAnos';
+import { Voltar } from '../componentes/Voltar';
 
 const VAZIO = (data: string): DadosRegistro => ({ tipo_id: '', data, hora: null, titulo: '', descricao: null, status: 'confirmado' });
 
@@ -91,6 +92,7 @@ function Formulario() {
 
   return (
     <section>
+      <Voltar para="/registrar" historico />
       <h1>{id ? 'Editar registro' : 'Novo registro'}</h1>
       <form onSubmit={enviar}>
         <label>Tipo

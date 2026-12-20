@@ -3,6 +3,7 @@ import { listarTipos } from '../../../dados/cadastros';
 import { listarRegistrosParaExportar, montarBackup } from '../../../dados/exportar';
 import { anoDePlanejamento, deISO, hojeBrasil } from '../../../dominio/datas';
 import { nomeArquivo, registrosParaCsv } from '../../../dominio/exportar';
+import { Voltar } from '../../componentes/Voltar';
 
 const TODOS = 'todos';
 
@@ -41,6 +42,7 @@ export default function Exportar() {
 
   return (
     <section>
+      <Voltar para="/mais" />
       <h1>Exportar dados</h1>
 
       <h2>Planilha (CSV)</h2>

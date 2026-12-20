@@ -104,6 +104,9 @@ button.secundario { background: var(--superficie); color: var(--texto); border-c
 button.secundario:hover { background: var(--superficie-2); border-color: var(--texto-3); }
 button.fantasma { background: transparent; color: var(--texto-2); border-color: transparent; padding-inline: .7rem; }
 button.fantasma:hover { background: var(--superficie-2); color: var(--texto); }
+/* Voltar no topo das subpáginas: alvo de 44px, chevron alinhado com o título */
+button.voltar { min-height: 44px; margin: -.5rem 0 .25rem -.7rem; padding: 0 .9rem 0 .45rem; gap: .15rem; color: var(--verde-texto); }
+button.voltar svg { width: 22px; height: 22px; }
 button.perigo { background: var(--superficie); color: var(--erro); border-color: var(--borda-forte); }
 button.perigo:hover { background: var(--erro-suave); border-color: var(--erro); }
 button.icone { padding: 0; width: 44px; }

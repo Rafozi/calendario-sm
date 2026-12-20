@@ -13,6 +13,7 @@ import CampoPremissa from '../componentes/CampoPremissa';
 import ListaAlertas from '../componentes/ListaAlertas';
 import { useContextoAnos } from '../useContextoAnos';
 import { plural } from '../../dominio/plural';
+import { Voltar } from '../componentes/Voltar';
 
 // A chave força um formulário novo ao ir de /premissas/:id para /premissas/nova.
 export default function PremissaForm() {
@@ -82,7 +83,7 @@ function Formulario({ id }: { id?: string }) {
     try { await excluirPremissa(id); navegar('/premissas'); } catch { setErroSalvar('Não foi possível excluir. Tente de novo.'); }
   }
 
-  const titulo = <h1>{id ? 'Editar premissa' : 'Nova premissa'}</h1>;
+  const titulo = <><Voltar para="/premissas" /><h1>{id ? 'Editar premissa' : 'Nova premissa'}</h1></>;
 
   if (erro) return <section>{titulo}<p className="erro">{erro}</p><Link to="/premissas">Voltar</Link></section>;
   if (id && !r) {

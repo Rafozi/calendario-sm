@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { excluirTipo, listarTipos, salvarTipo } from '../../../dados/cadastros';
 import type { Categoria, TipoRegistro } from '../../../dominio/tipos';
+import { Voltar } from '../../componentes/Voltar';
 
 const NOVO = { nome: '', categoria: 'evento' as Categoria, cor: '#2563eb', e_sessao: false, codigo: null };
 
@@ -22,6 +23,7 @@ export default function Tipos() {
 
   return (
     <section>
+      <Voltar para="/mais" />
       <h1>Tipos de registro</h1>
       <form onSubmit={enviar}>
         <label>Nome<input required value={edit.nome} onChange={(e) => setEdit({ ...edit, nome: e.target.value })} /></label>

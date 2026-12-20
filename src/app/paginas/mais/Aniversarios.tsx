@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { excluirAniversario, listarAniversarios, salvarAniversario } from '../../../dados/cadastros';
 import type { Aniversario } from '../../../dominio/tipos';
+import { Voltar } from '../../componentes/Voltar';
 
 export default function Aniversarios() {
   const [lista, setLista] = useState<Aniversario[]>([]);
@@ -14,6 +15,7 @@ export default function Aniversarios() {
   }
   return (
     <section>
+      <Voltar para="/mais" />
       <h1>Aniversários dos Mestres</h1>
       <form onSubmit={enviar}>
         <label>Nome (como aparece no calendário)<input required placeholder="M. João Marcelo" value={nome} onChange={(e) => setNome(e.target.value)} /></label>

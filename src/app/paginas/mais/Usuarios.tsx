@@ -3,6 +3,7 @@ import { listarNiveis, listarUsuarios, salvarUsuario } from '../../../dados/cada
 import { listarConvites } from '../../../dados/convites';
 import type { Convite, Nivel, Usuario } from '../../../dominio/tipos';
 import { useSessao } from '../../sessao';
+import { Voltar } from '../../componentes/Voltar';
 
 export default function Usuarios() {
   const { usuario: eu } = useSessao();
@@ -19,6 +20,7 @@ export default function Usuarios() {
 
   return (
     <section>
+      <Voltar para="/mais" />
       <h1>Usuários</h1>
       {usuarios.map((u) => (
         <div key={u.id} className="cartao">
