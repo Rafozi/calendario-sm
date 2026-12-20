@@ -399,3 +399,50 @@ describe('auditoria 3: descartar é definitivo e Casal por semestre', () => {
     expect(r.sugestoes.some((s) => s.tipoId === T.casal && s.data === '2031-05-31')).toBe(false);
   });
 });
+
+describe('auditoria 4: um registro fora da janela não vira a primeira do ano', () => {
+  const INTERVALO = [T.direcao, T.quad, T.instrutiva, T.ci];
+  const contar = (s: Sugestao[]) => Object.fromEntries(INTERVALO.map((t) => [t, s.filter((x) => x.tipoId === t).length]));
+  // 2026 e 2027 gerados, como no uso real; 2028 é o ano gerado nos testes
+  const base: Registro[] = [];
+  for (const ano of [2026, 2027]) {
+    const registros = base.filter((r) => r.data >= `${ano - 1}-01-01` && r.data <= `${ano + 1}-12-31`);
+    base.push(...comoRegistros(gerar(ctx(registros, premissasIniciais(), ano)).sugestoes));
+  }
+  const gerar2028 = (extra: Registro[]) => gerar(ctx([...base.filter((r) => r.data >= '2027-01-01'), ...extra],
+    premissasIniciais(), 2028), new Map(base.map((x) => [x.chave_geracao!, x.data])));
+  const referencia = gerar2028([]);
+
+  test('gerar de novo um ano com o ano seguinte já gravado dá o mesmo resultado (excluir e gerar de novo)', () => {
+    const a2028 = comoRegistros(referencia.sugestoes);
+    const ctx2029 = [...a2028, ...base.filter((r) => r.data >= '2028-01-01')];
+    const a2029 = comoRegistros(gerar(ctx(ctx2029, premissasIniciais(), 2029)).sugestoes);
+    // "Excluir o que o Gerar criou em 2028" com 2029 gravado: gera 2028 de novo
+    const de0 = gerar2028(a2029);
+    expect(contar(de0.sugestoes)).toEqual(contar(referencia.sugestoes));
+    expect(de0.naoSugeridas).toEqual([]);
+  });
+
+  test.each([
+    ['Quadro manual em 13/01 do ano seguinte', T.quad, '2029-01-11'],
+    ['Instrutiva manual em março do ano seguinte', T.instrutiva, '2029-03-04'],
+    ['Direção manual em fevereiro do ano seguinte', T.direcao, '2029-02-02'],
+  ])('%s não esvazia o ano', (_n, tipo, data) => {
+    const r = gerar2028([reg(tipo, data)]);
+    expect(contar(r.sugestoes)).toEqual(contar(referencia.sugestoes));
+  });
+
+  test.each([
+    ['Instrutiva manual em 10/09', T.instrutiva, '2028-09-10', 4],
+    ['Quadro manual em 05/10', T.quad, '2028-10-05', 5],
+    ['Direção manual em 07/07', T.direcao, '2028-07-07', 3],
+  ])('%s antes do 1º Gerar: o resto do ano é sugerido', (_n, tipo, data, minimo) => {
+    const r = gerar2028([reg(tipo, data)]);
+    const doTipo = r.sugestoes.filter((s) => s.tipoId === tipo);
+    expect(doTipo.length).toBeGreaterThanOrEqual(minimo);
+    // a primeira sugerida fica no começo do ano, não depois do registro manual
+    expect(doTipo.map((s) => s.data).sort()[0] < data).toBe(true);
+    // Direção e Caráter Instrutivo (ordem das primeiras) continuam saindo
+    expect(r.sugestoes.some((s) => s.tipoId === T.ci) || tipo === T.ci).toBe(true);
+  });
+});

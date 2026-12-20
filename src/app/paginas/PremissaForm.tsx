@@ -4,13 +4,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { atualizarPremissa, criarPremissa, excluirPremissa } from '../../dados/premissas';
 import { anoDePlanejamento } from '../../dominio/datas';
 import {
-  MODELO_INFO, exigeTipoAlvo, gravarCampo, lerCampo, proximaOrdem, rascunhoNovo, validarRascunho,
+  MODELO_INFO, ehModeloConhecido, exigeTipoAlvo, gravarCampo, lerCampo, proximaOrdem, rascunhoNovo, validarRascunho,
   type RascunhoPremissa,
 } from '../../dominio/motor/formulario';
 import { MODELOS, NOMES_FORCA, type Forca } from '../../dominio/motor/tipos';
 import { validar } from '../../dominio/motor/validar';
 import CampoPremissa from '../componentes/CampoPremissa';
 import ListaAlertas from '../componentes/ListaAlertas';
+import { regraFixa } from '../componentes/regraFixa';
 import { useContextoAnos } from '../useContextoAnos';
 import { plural } from '../../dominio/plural';
 import { Voltar } from '../componentes/Voltar';
@@ -119,7 +120,17 @@ function Formulario({ id }: { id?: string }) {
     );
   }
 
+  if (!ehModeloConhecido(r.modelo)) {
+    return (
+      <section>
+        {titulo}
+        <p>Esta regra é de uma versão mais nova do app. Atualize o app (feche e abra de novo) para vê-la e editá-la.</p>
+        <p><Link to="/premissas">Voltar</Link></p>
+      </section>
+    );
+  }
   const info = MODELO_INFO[r.modelo];
+  const fixa = regraFixa(r);
   const tiposAlvo = tipos.filter((t) => t.categoria !== 'informacao');
   const soReserva = r.modelo === 'recorrencia_mensal' && r.parametros.apenasReservar === true;
 
@@ -153,9 +164,10 @@ function Formulario({ id }: { id?: string }) {
           <small>Obrigatória: alerta vermelho. Preferência: aviso amarelo. Desejável: o Gerar tenta atender, mas nunca vira aviso.</small>
         </fieldset>
         <label className="marcar">
-          <input type="checkbox" checked={r.ativa} onChange={(e) => mudar({ ativa: e.target.checked })} />
+          <input type="checkbox" checked={r.ativa} disabled={fixa} onChange={(e) => mudar({ ativa: e.target.checked })} />
           Ativa
         </label>
+        {fixa && <p className="sutil">Regra fixa do núcleo: vale sempre, não pode ser desligada nem excluída.</p>}
         {info.campos.map((c) => (
           <CampoPremissa key={c.chave} campo={c} valor={lerCampo(r.parametros, c.chave)} tipos={tipos}
             aoMudar={(v) => mudar({ parametros: gravarCampo(r.parametros, c.chave, v) })} />
@@ -189,7 +201,7 @@ function Formulario({ id }: { id?: string }) {
         <div className="acoes-form">
           <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
           <button type="button" className="secundario" onClick={() => navegar('/premissas')}>Cancelar</button>
-          {id && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
+          {id && !fixa && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
         </div>
       </form>
     </section>

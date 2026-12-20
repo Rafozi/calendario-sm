@@ -16,8 +16,10 @@ export interface EscolhaDeCasal { ano: number; semestre: 1 | 2; opcoes: Registro
 
 /**
  * Sessão de Casal: uma por semestre, no 5º sábado de um mês que tenha 5 sábados. Quando o semestre tem mais de um
- * mês assim, o Gerar reserva todos (pendentes) e o editor escolhe em qual fica. Devolve só os semestres com 2 ou mais
- * reservas pendentes e nenhuma Casal já confirmada (passe os registros confirmados em `confirmados`).
+ * mês assim, o Gerar reserva todos (pendentes) e o editor escolhe em qual fica. Devolve os semestres com reserva
+ * pendente e nenhuma Casal já confirmada (passe os registros confirmados em `confirmados`). Um semestre com uma
+ * reserva só também entra: acontece quando o editor descartou as outras, e a que sobrou continua pedindo resposta
+ * (confirmar ou descartar) em vez de ficar "(reserva)" para sempre.
  */
 export function escolhasDeCasal(pendentes: Registro[], tipos: TipoRegistro[], confirmados: Registro[] = []): EscolhaDeCasal[] {
   const casal = tipos.find((t) => t.nome === NOME_CASAL)?.id;
@@ -29,7 +31,7 @@ export function escolhasDeCasal(pendentes: Registro[], tipos: TipoRegistro[], co
     if (r.tipo_id !== casal || r.status !== 'pendente' || jaConfirmado.has(chave(r))) continue;
     grupos.set(chave(r), [...(grupos.get(chave(r)) ?? []), r]);
   }
-  return [...grupos].filter(([, rs]) => rs.length >= 2).sort(([a], [b]) => a.localeCompare(b)).map(([k, rs]) => ({
+  return [...grupos].sort(([a], [b]) => a.localeCompare(b)).map(([k, rs]) => ({
     ano: Number(k.slice(0, 4)), semestre: Number(k.slice(5)) as 1 | 2,
     opcoes: [...rs].sort((a, b) => a.data.localeCompare(b.data)),
   }));

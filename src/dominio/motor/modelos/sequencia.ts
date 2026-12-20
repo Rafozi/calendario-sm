@@ -14,6 +14,13 @@ export const intervalo: Validador = (p, ctx) => {
   const { minimo, maximo } = p.parametros as unknown as ParamsIntervalo;
   const nome = nomeTipo(ctx, p.tipo_alvo_id);
   const occ = ocorrencias(ctx, p.tipo_alvo_id);
+  // rede de segurança: intervalo obrigatório e nenhuma ocorrência no ano (ex.: o ano ficou sem Instrutiva), a menos
+  // que outra premissa obrigatória do tipo (janela da primeira, frequência mínima) já acuse a falta
+  if (p.forca === 'obrigatoria' && !occ.some((r) => anoDe(r.data) === ctx.ano)
+    && !ctx.premissas.some((x) => x.ativa && x.forca === 'obrigatoria' && x.tipo_alvo_id === p.tipo_alvo_id
+      && (x.modelo === 'janela_primeira' || x.modelo === 'frequencia_minima'))) {
+    return [alerta(p, 'nenhuma', [], `Nenhuma ${nome} em ${ctx.ano}`, `Registrar as ${nome} de ${ctx.ano}`)];
+  }
   return occ.slice(1).flatMap((b, i) => {
     const a = occ[i];
     if (anoDe(b.data) !== ctx.ano) return [];
@@ -46,11 +53,11 @@ export const janelaPrimeira: Validador = (p, ctx) => {
 export const ordemPrimeiras: Validador = (p, ctx) => {
   const pr = p.parametros as unknown as ParamsOrdemPrimeiras;
   const primeiras = pr.sequencia.map((t) => ocorrencias(ctx, t, ctx.ano)[0]);
-  // ordem obrigatória com parte da sequência no ano e um tipo sem nenhuma ocorrência: avisa, a menos que outra
-  // premissa obrigatória do tipo (janela da primeira, frequência mínima) já acuse a falta
-  const faltando = p.forca !== 'obrigatoria' || primeiras.every((r) => !r) ? [] : pr.sequencia.filter((t, i) => !primeiras[i]
+  // ordem obrigatória e um tipo sem nenhuma ocorrência no ano: avisa (mesmo com a sequência inteira vazia), a menos que
+  // outra premissa obrigatória do tipo (janela da primeira, frequência mínima, intervalo) já acuse a falta
+  const faltando = p.forca !== 'obrigatoria' ? [] : pr.sequencia.filter((t, i) => !primeiras[i]
     && !ctx.premissas.some((x) => x.ativa && x.forca === 'obrigatoria' && x.tipo_alvo_id === t
-      && (x.modelo === 'janela_primeira' || x.modelo === 'frequencia_minima')));
+      && (x.modelo === 'janela_primeira' || x.modelo === 'frequencia_minima' || x.modelo === 'intervalo')));
   const nenhuma = faltando.map((t) => alerta(p, `nenhuma:${t}`, [], `Nenhuma ${nomeTipo(ctx, t)} em ${ctx.ano}`));
   return [...nenhuma, ...pr.sequencia.slice(1).flatMap((tb, i) => {
     const a = primeiras[i]; const b = primeiras[i + 1];

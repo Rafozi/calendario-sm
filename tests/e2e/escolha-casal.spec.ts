@@ -29,6 +29,8 @@ test('semestre com dois 5º sábados: escolher o mês da Sessão de Casal confir
   await page.goto('#/registrar');
   const cartao = page.locator('.escolha-casal', { hasText: '1º semestre de 2047' });
   await expect(cartao).toBeVisible({ timeout: 15_000 });
+  // as reservas que estão no cartão não aparecem na fila comum (nem entram em "Confirmar o mês")
+  await expect(page.locator('.pendente-linha', { hasText: `${RODADA} casal` })).toHaveCount(0);
   await cartao.getByRole('button', { name: /^Março/ }).click();
 
   await expect(page.getByText('Casal em sáb, 30/03')).toBeVisible({ timeout: 15_000 });
@@ -39,6 +41,7 @@ test('semestre com dois 5º sábados: escolher o mês da Sessão de Casal confir
 
   await page.getByRole('button', { name: 'Desfazer' }).click();
   await expect.poll(() => status(marco), { timeout: 15_000 }).toBe('pendente');
-  expect(await status(junho)).toBe('pendente');
+  // o Desfazer volta as duas partes uma depois da outra
+  await expect.poll(() => status(junho), { timeout: 15_000 }).toBe('pendente');
   await expect(cartao).toBeVisible({ timeout: 15_000 });
 });

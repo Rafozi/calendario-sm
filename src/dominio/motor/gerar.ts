@@ -327,6 +327,13 @@ class Gerador {
         if (anterior) de = maiorData(de, somarDias(anterior.data, minimoObrigatorio));
         // janela invertida: usa a janela obrigatória inteira e deixa a conferência apontar o que não foi atendido
         if (de > ate && jp && k === 1) de = `${this.ctx.ano}-${jp.de}`;
+        // sem janela obrigatória, a primeira do ano fica ao alcance da anterior (intervalo máximo). Sem esse teto, um
+        // registro manual no meio do ano (ex.: Instrutiva em 10/09) puxava a "primeira" para depois dele e o começo do
+        // ano ficava vazio.
+        if (!(jp && k === 1)) {
+          const teto = somarDias(anterior ? anterior.data : this.inicio, maximo);
+          if (teto >= de) ate = menorData(ate, teto);
+        }
       } else {
         de = somarDias(anterior!.data, minimo);
         const ateSemCorte = somarDias(anterior!.data, maximo);
@@ -342,11 +349,14 @@ class Gerador {
         if (data) anterior = marcador(tipoId, data, chave);
         continue;
       }
-      // ocorrência já existente (manual ou confirmada) depois da anterior: usa-a
-      const existente = ativosDoTipo().find((r) => r.data >= this.inicio && (!anterior || r.data > anterior.data)
-        && (primeiraDoAno || r.data <= ate));
+      // ocorrência já existente (manual ou confirmada) depois da anterior: usa-a, mas só dentro da janela desta
+      // ocorrência. Um registro do ano seguinte (contexto ±1) ou de meses depois (ex.: Instrutiva manual em 10/09)
+      // não pode virar "a primeira do ano": isso encerrava a cadeia e o ano saía sem as outras.
+      const limite = primeiraDoAno && anterior ? menorData(ate, somarDias(anterior.data, maximo)) : ate;
+      const existente = ativosDoTipo().find((r) => r.data >= this.inicio && r.data <= this.fim
+        && (!anterior || r.data > anterior.data) && r.data <= limite);
       if (existente) { anterior = existente; continue; }
-      const escolha = this.melhor(tipoId, diasEntre(de, ate));
+      const escolha = this.melhor(tipoId, diasEntre(de, ate), ate);
       // a janela continua no ano seguinte: se aqui só sobra data com ressalva (ex.: Direção numa quarta em 30/12),
       // a próxima ocorrência fica para a geração daquele ano
       if (cortadaNoFimDoAno && (!escolha || escolha.ressalvas.length > 0)) return;
@@ -394,8 +404,16 @@ class Gerador {
    * Melhor data: não cria alerta obrigatório novo; menos alertas de preferência novos; no empate, as ressalvas
    * mais leves (ver PESO_RESSALVA); depois menos premissas desejáveis contrariadas; por fim, a mais cedo.
    */
-  private melhor(tipoId: string, candidatas: DataISO[]): { data: DataISO; ressalvas: Alerta[] } | null {
-    const base = this.ctxAtual();
+  /**
+   * `ocultarDepoisDe`: registros do mesmo tipo, no ano, depois dessa data ficam de fora da avaliação. Na cadeia de
+   * intervalos, uma ocorrência manual lá na frente (ex.: Instrutiva em 10/09) seria "longe demais" de qualquer data do
+   * começo do ano, até as do meio serem sugeridas, e todas as candidatas seriam recusadas.
+   */
+  private melhor(tipoId: string, candidatas: DataISO[], ocultarDepoisDe?: DataISO): { data: DataISO; ressalvas: Alerta[] } | null {
+    const visiveis = ocultarDepoisDe
+      ? this.registros.filter((r) => !(r.tipo_id === tipoId && r.data > ocultarDepoisDe && r.data <= this.fim))
+      : this.registros;
+    const base = { ...this.ctx, registros: visiveis };
     const antes = validarTudo(base);
     const modelo = new Map(this.ctx.premissas.map((p) => [p.id, p.modelo]));
     const peso = (as: Alerta[]) => as.reduce((t, a) => t + (PESO_RESSALVA[modelo.get(a.premissaId) ?? ''] ?? 2), 0);
@@ -405,7 +423,7 @@ class Gerador {
         id: '__candidata__', tipo_id: tipoId, data, hora: null, titulo: '', descricao: null,
         status: 'pendente', origem: 'motor', chave_geracao: null, atualizado_em: '',
       };
-      const depois = validarTudo({ ...base, registros: [...this.registros, teste] });
+      const depois = validarTudo({ ...base, registros: [...visiveis, teste] });
       const { novos } = compararAlertas(antes, depois, teste.id);
       if (novos.some((a) => a.forca === 'obrigatoria')) continue;
       const ressalvas = novos.filter((a) => a.forca === 'preferencia');

@@ -51,8 +51,6 @@ export default function Pendentes() {
     recarregar();
   }, [recarregar]);
 
-  // a fila tem datas passadas e futuras: '' fica antes de qualquer data, então entra tudo, por data
-  const grupos = useMemo(() => proximos(pendentes, ''), [pendentes]);
   // semestres com mais de um 5º sábado reservado para a Sessão de Casal: o editor escolhe o mês
   // as Casais já confirmadas tiram o semestre da pergunta
   const [casaisConfirmadas, setCasaisConfirmadas] = useState<Registro[]>([]);
@@ -64,6 +62,12 @@ export default function Pendentes() {
     return () => { vivo = false; };
   }, [idCasal, pendentes]);
   const escolhas = useMemo(() => escolhasDeCasal(pendentes, tipos, casaisConfirmadas), [pendentes, tipos, casaisConfirmadas]);
+  // as reservas de Casal que estão num cartão de escolha saem da fila comum (e de "Confirmar o mês" e da seleção):
+  // confirmar uma por fora deixaria duas Casais no mesmo semestre
+  const emEscolha = useMemo(() => new Set(escolhas.flatMap((e) => e.opcoes.map((r) => r.id))), [escolhas]);
+  const fila = useMemo(() => pendentes.filter((r) => !emEscolha.has(r.id)), [pendentes, emEscolha]);
+  // a fila tem datas passadas e futuras: '' fica antes de qualquer data, então entra tudo, por data
+  const grupos = useMemo(() => proximos(fila, ''), [fila]);
   const tipoDe = (id: string) => tipos.find((t) => t.id === id);
 
   async function aplicar(ids: string[], status: 'confirmado' | 'descartado') {
@@ -104,7 +108,13 @@ export default function Pendentes() {
     setSalvando(true);
     try {
       await definirStatus([escolhida.id], 'confirmado');
-      await definirStatus(outras, 'descartado');
+      try {
+        await definirStatus(outras, 'descartado');
+      } catch (e) {
+        // não deixa a escolha pela metade: volta a escolhida para pendente
+        await voltarParaPendente([escolhida.id], 'confirmado').catch(() => {});
+        throw e;
+      }
       setErroSalvar(false);
       setSelecionados((s) => new Set([...s].filter((id) => id !== escolhida.id && !outras.includes(id))));
       lembrarDesfazer([{ ids: [escolhida.id], status: 'confirmado' }, { ids: outras, status: 'descartado' }],
@@ -139,7 +149,7 @@ export default function Pendentes() {
     });
   }
 
-  const sel = [...selecionados];
+  const sel = [...selecionados].filter((id) => !emEscolha.has(id));
 
   return (
     <section>
@@ -225,8 +235,10 @@ export default function Pendentes() {
           {sel.length > 0 && (
             <div className="barra-selecao" role="region" aria-label="Seleção">
               <span>{plural(sel.length, 'selecionado')}</span>
-              <button type="button" className="pequeno" disabled={salvando} onClick={() => aplicar(sel, 'confirmado')}>Confirmar selecionados ({sel.length})</button>
-              <button type="button" className="secundario pequeno" disabled={salvando} onClick={() => aplicar(sel, 'descartado')}>Descartar selecionados ({sel.length})</button>
+              <button type="button" className="pequeno" disabled={salvando} onClick={() => aplicar(sel, 'confirmado')}
+                aria-label={`Confirmar ${plural(sel.length, 'selecionado')}`}>Confirmar</button>
+              <button type="button" className="secundario pequeno" disabled={salvando} onClick={() => aplicar(sel, 'descartado')}
+                aria-label={`Descartar ${plural(sel.length, 'selecionado')}`}>Descartar</button>
             </div>
           )}
         </>}

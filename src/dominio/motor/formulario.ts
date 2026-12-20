@@ -174,6 +174,14 @@ export const MODELO_INFO: Record<Modelo, InfoModelo> = {
   },
 };
 
+/**
+ * O banco pode ter regras de um modelo que esta versão do app ainda não conhece
+ * (migração aplicada antes de o aparelho atualizar o app). Nada pode quebrar por isso.
+ */
+export const ehModeloConhecido = (m: string): m is Modelo => Object.prototype.hasOwnProperty.call(MODELO_INFO, m);
+export const nomeDoModelo = (m: string): string =>
+  ehModeloConhecido(m) ? MODELO_INFO[m].nome : 'Regra de uma versão mais nova do app';
+
 /** O que o formulário edita; `id` ausente = premissa nova. */
 export type RascunhoPremissa = Omit<Premissa, 'id' | 'ordem'> & { id?: string; ordem?: number };
 
@@ -183,6 +191,7 @@ export function rascunhoNovo(modelo: Modelo, forca: Forca = 'obrigatoria'): Rasc
 
 /** Precisa de tipo-alvo? `frequencia_minima` de fim de semana livre não tem. */
 export function exigeTipoAlvo(modelo: Modelo, parametros: Record<string, unknown>): boolean {
+  if (!ehModeloConhecido(modelo)) return false;
   const a = MODELO_INFO[modelo].alvo;
   if (a === 'depende') return parametros.alvo !== 'fim_de_semana_livre';
   return a === 'obrigatorio';

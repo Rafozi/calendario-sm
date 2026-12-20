@@ -21,7 +21,11 @@ export interface Alerta {
   chave: string; forca: Forca; premissaId: string;
   registrosIds: string[]; mensagem: string; correcaoSugerida?: string;
   /** Ação de um toque que a tela pode oferecer junto do alerta (ex.: suspender uma Escala perto da Escala Anual). */
-  acao?: { tipo: 'suspender'; registroId: string };
+  acao?: {
+    tipo: 'suspender'; registroId: string;
+    /** O porquê, para o diálogo de confirmação (ex.: "privilegiar a Sessão de Escala Anual de 06/01"). */
+    motivo?: string;
+  };
 }
 
 /** `registros` pode trazer o ano anterior e o seguinte como margem; os alertas são só do `ano`. */

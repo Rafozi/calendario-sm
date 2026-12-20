@@ -37,6 +37,13 @@ export async function listarConfirmadosDoTipo(tipoId: string): Promise<Registro[
   return linhas.map(normalizar);
 }
 
+/** Quantos registros esperam confirmação, sem baixar a fila (para o selo da aba Registrar). */
+export async function contarPendentes(): Promise<number> {
+  const { count, error } = await supabase.from('registros').select('id', { count: 'exact', head: true }).eq('status', 'pendente');
+  if (error) throw error;
+  return count ?? 0;
+}
+
 export async function definirStatus(ids: string[], status: 'confirmado' | 'descartado'): Promise<void> {
   if (ids.length === 0) return;
   const { error } = await supabase.from('registros').update({ status }).in('id', ids);

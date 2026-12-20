@@ -1,7 +1,7 @@
 import { CalendarDays, CircleUserRound, ClipboardCheck, Ellipsis, List, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { listarPendentes } from '../../dados/geracao';
+import { contarPendentes } from '../../dados/geracao';
 import { useSessao } from '../sessao';
 import { aoMudarFila } from './filaPendentes';
 
@@ -11,7 +11,7 @@ function usePendentes(ativo: boolean): number | null {
   useEffect(() => {
     if (!ativo) return;
     let vivo = true;
-    const contar = () => { listarPendentes().then((l) => { if (vivo) setN(l.length); }).catch(() => {}); };
+    const contar = () => { contarPendentes().then((c) => { if (vivo) setN(c); }).catch(() => {}); };
     contar();
     const parar = aoMudarFila(contar);
     return () => { vivo = false; parar(); };

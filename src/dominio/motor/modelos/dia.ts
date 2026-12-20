@@ -40,7 +40,8 @@ export const umaSessaoPorDia: Validador = (p, ctx) => {
       const ref = doDia.find((o) => susp.some((s) => s.tipoId === suspensivel.tipo_id && s.pr.tipoReferenciaId === o.tipo_id))!;
       const nome = nomeTipo(ctx, suspensivel.tipo_id); const nomeRef = nomeTipo(ctx, ref.tipo_id);
       out.push({ ...alerta(p, data, ids, `${nome} no dia da ${nomeRef} (${fmt(data)}): suspenda a ${nome}`,
-        `Suspender a ${nome} de ${fmt(data)}`), acao: { tipo: 'suspender', registroId: suspensivel.id } });
+        `Suspender a ${nome} de ${fmt(data)}`),
+        acao: { tipo: 'suspender', registroId: suspensivel.id, motivo: `privilegiar a ${nomeRef} de ${fmt(data)}` } });
       continue;
     }
     const nomes = [...new Set(doDia.map((r) => nomeTipo(ctx, r.tipo_id)))];
@@ -65,7 +66,8 @@ export const suspensaoPerto: Validador = (p, ctx) => {
     const d = Math.abs(diferencaDias(ref.data, r.data));
     return [{ ...alerta(p, r.id, [r.id, ref.id],
       `${nome} de ${dataComAno(r.data)} a ${d} ${d === 1 ? 'dia' : 'dias'} da ${nomeRef} de ${fmt(ref.data)}: pode ser suspensa.`,
-      `Suspender a ${nome} de ${fmt(r.data)}`), acao: { tipo: 'suspender' as const, registroId: r.id } }];
+      `Suspender a ${nome} de ${fmt(r.data)}`),
+      acao: { tipo: 'suspender' as const, registroId: r.id, motivo: `privilegiar a ${nomeRef} de ${fmt(ref.data)}` } }];
   });
 };
 

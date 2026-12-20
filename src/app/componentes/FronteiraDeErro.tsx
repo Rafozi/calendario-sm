@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { atualizarERecarregar, haVersaoNovaEsperando } from '../atualizarApp';
 
 const MARCA = 'calmr:recarregou-por-erro';
 
@@ -21,11 +22,16 @@ export default class FronteiraDeErro extends Component<{ children: ReactNode }, 
 
   componentDidCatch(erro: unknown, info: ErrorInfo) {
     console.error('Erro na tela', erro, info.componentStack);
-    if (ehErroDeCarregamento(erro)) {
+    // Uma única tentativa automática (marcador na sessionStorage evita laço): erro de carregamento de
+    // parte do app, ou qualquer erro com uma versão nova já baixada esperando (o app antigo pode não
+    // entender dados gravados pela versão nova, ex.: um modelo de premissa novo).
+    const tentar = () => {
       try {
-        if (!sessionStorage.getItem(MARCA)) { sessionStorage.setItem(MARCA, '1'); location.reload(); }
+        if (!sessionStorage.getItem(MARCA)) { sessionStorage.setItem(MARCA, '1'); void atualizarERecarregar(); }
       } catch { /* sem sessionStorage: mostra a tela de erro */ }
-    }
+    };
+    if (ehErroDeCarregamento(erro)) tentar();
+    else void haVersaoNovaEsperando().then((sim) => { if (sim) tentar(); });
   }
 
   componentDidMount() {
@@ -38,8 +44,8 @@ export default class FronteiraDeErro extends Component<{ children: ReactNode }, 
     return (
       <section className="erro-tela" role="alert">
         <h1>Algo deu errado</h1>
-        <p>A tela não pôde ser mostrada. Recarregar costuma resolver.</p>
-        <button type="button" className="botao" onClick={() => location.reload()}>Recarregar</button>
+        <p>A tela não pôde ser mostrada. Atualizar o app costuma resolver.</p>
+        <button type="button" className="botao" onClick={() => void atualizarERecarregar()}>Atualizar o app</button>
       </section>
     );
   }

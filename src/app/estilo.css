@@ -510,3 +510,24 @@ label.marcar + button { margin-top: .75rem; }
 .escolha-casal { margin-bottom: 1rem; }
 .escolha-casal h2 { font-size: 1rem; margin: 0 0 .25rem; }
 .escolha-casal .grupo-botoes { flex-wrap: wrap; }
+
+/* Auditoria 4, telas */
+/* Regra fixa (uma sessão por dia): cadeado no lugar do interruptor, com a mesma largura */
+.premissa .alvo-toque.fixa { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.25rem; color: var(--texto-3); }
+/* Cartões de escolha do Casal: botões lado a lado quando cabem */
+.escolha-casal .grupo-botoes button { flex: 1 1 9rem; }
+/* Busca e filtros do Calendário: no computador ficam no fluxo; no celular abrem por cima da grade */
+.folha-fundo, .folha-topo { display: none; }
+@media (max-width: 899px) {
+  .folha-fundo { display: block; position: fixed; inset: 0; z-index: 34; background: rgb(27 36 32 / .35); }
+  .folha { position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; max-height: 80dvh; overflow-y: auto;
+    overscroll-behavior: contain; background: var(--superficie); border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 24px rgb(27 36 32 / .18); padding: .5rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
+  .folha .filtros-painel { margin: 0; border: 0; box-shadow: none; padding: 0; background: transparent; }
+  .folha-topo { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: .25rem; }
+  .folha .busca { margin: 0; }
+  .folha.cheia { background: var(--fundo); }
+  /* busca: tela cheia, para o teclado não cobrir os resultados */
+  .folha.cheia { top: 0; max-height: none; border-radius: 0; box-shadow: none;
+    padding: calc(.75rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)); }
+}

@@ -30,7 +30,9 @@ test('Escala a 2 dias da Escala Anual pode ser suspensa pelo formulário', async
 
   await page.goto(`#/registrar/${escala!.id}`);
   await expect(page.getByText(/pode ser suspensa/).first()).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('button', { name: 'Suspender', exact: true }).first().click();
+  // um botão só (o do alerta), e o diálogo traz o motivo do próprio alerta
+  await expect(page.getByRole('button', { name: 'Suspender', exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Suspender', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Suspender/ }).click();
   await expect(page.getByText('Sessão suspensa.')).toBeVisible({ timeout: 15_000 });
   const { data } = await admin.from('registros').select('status').eq('id', escala!.id).single();

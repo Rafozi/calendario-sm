@@ -30,8 +30,9 @@ export const recorrenciaMensal: Validador = (p, ctx) => {
 };
 
 /**
- * Reservas (ex.: Casal no 5º sábado) com "Frequência mínima" de 1 por período: quando uma do período já está
- * confirmada, as outras reservas pendentes do mesmo período sobram (preferência, com o botão de suspender).
+ * Reservas (ex.: Casal no 5º sábado) com "Frequência mínima" de 1 por período:
+ * - uma 2ª confirmada no mesmo período é obrigatória (uma por semestre de verdade), com o botão de suspender;
+ * - quando uma do período já está confirmada, as reservas pendentes sobram (preferência, com o botão de suspender).
  */
 function reservasSobrando(p: Premissa, ctx: ContextoAno): Alerta[] {
   const freq = ctx.premissas.find((x) => x.ativa && x.modelo === 'frequencia_minima' && x.tipo_alvo_id === p.tipo_alvo_id
@@ -40,14 +41,23 @@ function reservasSobrando(p: Premissa, ctx: ContextoAno): Alerta[] {
   const nome = nomeTipo(ctx, p.tipo_alvo_id);
   return periodos(ctx.ano, (freq.parametros as unknown as ParamsFrequenciaMinima).periodo).flatMap(({ nome: periodo, meses }) => {
     const doPeriodo = ocorrencias(ctx, p.tipo_alvo_id, ctx.ano).filter((r) => meses.includes(mesDe(r.data)));
-    const confirmada = doPeriodo.find((r) => r.status === 'confirmado');
+    const confirmadas = doPeriodo.filter((r) => r.status === 'confirmado').sort((a, b) => a.data.localeCompare(b.data));
+    const confirmada = confirmadas[0];
     if (!confirmada) return [];
-    return doPeriodo.filter((r) => r.status === 'pendente').map((r) => ({
+    const motivo = `já há ${nome} confirmada no ${periodo} (${fmt(confirmada.data)})`;
+    const repetidas = confirmadas.slice(1).map((r) => ({
+      ...alerta(p, `repetida:${r.id}`, [r.id, confirmada.id],
+        `Duas ${nome} confirmadas no ${periodo} (${fmt(confirmada.data)} e ${fmt(r.data)}): só pode haver uma.`,
+        `Suspender a ${nome} de ${fmt(r.data)}`),
+      forca: 'obrigatoria' as const, acao: { tipo: 'suspender' as const, registroId: r.id, motivo },
+    }));
+    const sobrando = doPeriodo.filter((r) => r.status === 'pendente').map((r) => ({
       ...alerta(p, `sobra:${r.id}`, [r.id, confirmada.id],
         `Já há ${nome} confirmada no ${periodo} (${fmt(confirmada.data)}): a reserva de ${fmt(r.data)} pode ser descartada.`,
         `Descartar a reserva de ${fmt(r.data)}`),
-      forca: 'preferencia' as const, acao: { tipo: 'suspender' as const, registroId: r.id },
+      forca: 'preferencia' as const, acao: { tipo: 'suspender' as const, registroId: r.id, motivo },
     }));
+    return [...repetidas, ...sobrando];
   });
 }
 

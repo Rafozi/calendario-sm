@@ -14,6 +14,7 @@ import { Voltar } from '../componentes/Voltar';
 import { avisar } from '../componentes/Retorno';
 import { useConfirmacao } from '../componentes/Confirmacao';
 import { useSuspender } from '../componentes/Suspender';
+import type { PedidoSuspender } from '../componentes/ListaAlertas';
 import { filaMudou } from '../componentes/filaPendentes';
 
 /** Tipos que o app calcula (Gerar informações): não se criam à mão. */
@@ -131,15 +132,17 @@ function Formulario() {
   const [dialogoSuspender, suspenderId] = useSuspender(async (alvo) => {
     if (alvo === id) voltar(); else await contexto.recarregar();
   });
-  async function suspender(alvo: string) {
+  async function suspender(pedido: PedidoSuspender) {
     setSuspendendo(true); setErro('');
-    try { await suspenderId(alvo); } catch { setErro('Não foi possível suspender. Tente de novo.'); }
+    try { await suspenderId(pedido); } catch { setErro('Não foi possível suspender. Tente de novo.'); }
     finally { setSuspendendo(false); }
   }
-  const podeSuspender = !!id && d.status === 'confirmado' && !!comparacao
-    && [...comparacao.novos, ...comparacao.continuam].some((a) => a.acao?.tipo === 'suspender' && a.acao.registroId === id);
+  // datas dos registros do contexto, para os links dos alertas ("Abrir 07/01")
+  const datas = useMemo(() => new Map(contexto.registros.map((r) => [r.id, r.data])), [contexto.registros]);
 
   const enviar = (e: FormEvent) => { e.preventDefault(); salvar(); };
+  // informações que se criam à mão (as calculadas vêm do Gerar informações); o tipo atual fica, se for o caso
+  const infoManuais = tipos.filter((t) => t.categoria === 'informacao' && (!CALCULADOS.has(t.codigo ?? '') || t.id === d.tipo_id));
 
   // editando: espera o registro e os tipos chegarem, senão o formulário aparece vazio e o que for digitado se perde
   if (id && (!versao || tipos.length === 0) && !erro) {
@@ -175,7 +178,9 @@ function Formulario() {
           <select required value={d.tipo_id} onChange={(e) => mudar({ tipo_id: e.target.value })}>
             <option value="" disabled>Escolha…</option>
             <optgroup label="Eventos">{tipos.filter((t) => t.categoria === 'evento').map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</optgroup>
-            <optgroup label="Informações">{tipos.filter((t) => t.categoria === 'informacao' && (!CALCULADOS.has(t.codigo ?? '') || t.id === d.tipo_id)).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</optgroup>
+            {infoManuais.length > 0 && (
+              <optgroup label="Informações">{infoManuais.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</optgroup>
+            )}
           </select>
         </label>
         <label>Data<input type="date" required value={d.data} onChange={(e) => mudar({ data: e.target.value })} /></label>
@@ -199,15 +204,12 @@ function Formulario() {
         )}
         {d.tipo_id && (
           <PainelAlertas comparacao={comparacao} carregando={dataValida && contexto.carregando} erro={contexto.erro}
-            aoSuspender={suspendendo ? undefined : suspender} />
+            aoSuspender={suspendendo ? undefined : suspender} datas={datas} atual={id} />
         )}
         <div className="acoes-form">
           <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
           <button type="button" className="secundario" onClick={voltar}>Cancelar</button>
           {id && !gerado && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
-          {podeSuspender && (
-            <button type="button" className="secundario" disabled={suspendendo} onClick={() => suspender(id!)}>Suspender</button>
-          )}
           {id && gerado && d.status !== 'descartado' && (
             <button type="button" className="perigo empurra" onClick={descartar}>Descartar</button>
           )}

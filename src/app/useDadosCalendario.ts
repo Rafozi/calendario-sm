@@ -32,6 +32,15 @@ export function useDadosCalendario(de: DataISO, ate: DataISO) {
   const buscar = useCallback(async () => {
     const meu = ++pedido.current;
     ultimaBusca.current = Date.now();
+    // Cópia primeiro, rede depois: se o aparelho tem a cópia deste intervalo, ela aparece na hora e a
+    // busca continua em segundo plano. Sem isso, sem internet (ou com o token vencido) a tela ficava
+    // vazia por 7 a 30 s esperando a falha da rede para só então ler a cópia.
+    const copia = lerCache<{ tipos: TipoRegistro[]; registros: Registro[] }>(chave);
+    if (copia) {
+      setTipos(copia.dados.tipos); setRegistros(copia.dados.registros);
+      setPronto(`${de}:${ate}`);
+      if (!navigator.onLine) setOfflineDesde(copia.salvoEm);
+    }
     try {
       const [t, r] = await Promise.all([tiposEmCache(), listarRegistros(de, ate)]);
       if (meu !== pedido.current) return;

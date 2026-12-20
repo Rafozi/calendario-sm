@@ -7,14 +7,21 @@ export function useCarregar<T>(buscar: () => Promise<T>) {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(false);
   const ref = useRef(buscar);
-  ref.current = buscar;
+  useEffect(() => { ref.current = buscar; });
+  // só a resposta do pedido mais recente vale (dois "Tentar de novo" seguidos, ou a tela saiu)
+  const pedido = useRef(0);
 
   const recarregar = useCallback(async () => {
-    try { setDados(await ref.current()); setErro(false); }
-    catch { setErro(true); }
-    finally { setCarregando(false); }
+    const meu = ++pedido.current;
+    try { const d = await ref.current(); if (meu === pedido.current) { setDados(d); setErro(false); } }
+    catch { if (meu === pedido.current) setErro(true); }
+    finally { if (meu === pedido.current) setCarregando(false); }
   }, []);
-  useEffect(() => { recarregar(); }, [recarregar]);
+  useEffect(() => {
+    recarregar();
+    const p = pedido;
+    return () => { p.current++; };
+  }, [recarregar]);
 
   const tentarDeNovo = useCallback(() => { setCarregando(true); setErro(false); recarregar(); }, [recarregar]);
   return { dados, carregando, erro, recarregar, tentarDeNovo };

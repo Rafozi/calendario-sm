@@ -14,7 +14,7 @@ describe('uma sessão por dia', () => {
     expect(resto).toEqual([]);
     expect(a.forca).toBe('obrigatoria');
     expect(a.mensagem).toContain('suspenda a Sessão de Escala');
-    expect(a.acao).toEqual({ tipo: 'suspender', registroId: escala.id });
+    expect(a.acao).toEqual({ tipo: 'suspender', registroId: escala.id, motivo: 'privilegiar a Sessão de Escala Anual de 27/03' });
   });
 
   test('Casal com Escala Anual ou Casal com Escala: choque obrigatório, sem ação', () => {
@@ -56,7 +56,7 @@ describe('Escala pode ser suspensa perto da Escala Anual', () => {
       expect(as).toHaveLength(1);
       expect(as[0].forca).toBe('preferencia');
       expect(as[0].mensagem).toBe(`Sessão de Escala de ${data.slice(8)}/01/2027 a ${espera} ${espera === 1 ? 'dia' : 'dias'} da Sessão de Escala Anual de 06/01: pode ser suspensa.`);
-      expect(as[0].acao).toEqual({ tipo: 'suspender', registroId: escala.id });
+      expect(as[0].acao).toEqual({ tipo: 'suspender', registroId: escala.id, motivo: 'privilegiar a Sessão de Escala Anual de 06/01' });
     }
   });
 
@@ -78,6 +78,19 @@ describe('Casal: reservas que sobram no semestre', () => {
     const as = validar(ctx([confirmada, sobra, outroSem], [rec, freq])).filter((a) => a.premissaId === 'p-rec');
     expect(as).toHaveLength(1);
     expect(as[0].forca).toBe('preferencia');
-    expect(as[0].acao).toEqual({ tipo: 'suspender', registroId: sobra.id });
+    expect(as[0].acao).toMatchObject({ tipo: 'suspender', registroId: sobra.id });
+    expect(as[0].acao?.motivo).toMatch(/^já há Sessão de Casal confirmada no /);
+  });
+
+  test('duas Casais confirmadas no mesmo semestre: obrigatório na segunda, com o botão de suspender', () => {
+    const rec = premissa('recorrencia_mensal', T.casal, { diaSemana: 6, ocorrencias: [5], apenasReservar: true }, 'obrigatoria', 'p-rec');
+    const freq = premissa('frequencia_minima', T.casal, { quantidade: 1, periodo: 'semestre' });
+    const confirmada = reg(T.casal, '2027-01-30');
+    const segunda = reg(T.casal, '2027-05-29', { status: 'confirmado' });
+    const as = validar(ctx([confirmada, segunda], [rec, freq])).filter((a) => a.premissaId === 'p-rec');
+    expect(as).toHaveLength(1);
+    expect(as[0].forca).toBe('obrigatoria');
+    expect(as[0].mensagem).toMatch(/^Duas Sessão de Casal confirmadas no .*só pode haver uma\.$/);
+    expect(as[0].acao).toMatchObject({ tipo: 'suspender', registroId: segunda.id });
   });
 });

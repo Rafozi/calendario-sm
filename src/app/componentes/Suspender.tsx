@@ -1,27 +1,31 @@
 import { useCallback, type ReactNode } from 'react';
 import { definirStatus } from '../../dados/geracao';
 import { useConfirmacao } from './Confirmacao';
+import type { PedidoSuspender } from './ListaAlertas';
 import { filaMudou } from './filaPendentes';
 import { avisar } from './Retorno';
 
 /**
- * Suspender uma sessão confirmada que um alerta indica (ex.: Escala a até 2 dias de uma Escala Anual).
- * Pede confirmação, grava como descartada, avisa "Sessão suspensa." e chama `depois` com o id.
- * Devolve [diálogo para renderizar, suspender(id)]. `suspender` lança se a gravação falhar.
+ * Suspender uma sessão que um alerta indica (Escala perto de uma Escala Anual, reserva de Casal que sobrou…).
+ * O motivo do diálogo vem do próprio alerta. Pede confirmação, grava como descartada, avisa "Sessão suspensa."
+ * e chama `depois` com o id. Devolve [diálogo para renderizar, suspender(pedido)]. Lança se a gravação falhar.
  */
-export function useSuspender(depois: (id: string) => void | Promise<void>): [ReactNode, (id: string) => Promise<void>] {
+export function useSuspender(depois: (id: string) => void | Promise<void>): [ReactNode, (pedido: PedidoSuspender) => Promise<void>] {
   const [dialogo, confirmar] = useConfirmacao();
-  const suspender = useCallback(async (id: string) => {
+  const suspender = useCallback(async ({ registroId, motivo }: PedidoSuspender) => {
     const ok = await confirmar({
       titulo: 'Suspender esta sessão?',
-      texto: 'Ela sai do calendário para privilegiar a Escala Anual próxima, e o Gerar não a cria de novo neste ano.',
+      texto: <>
+        {motivo && <p>{motivo}</p>}
+        <p>Ela sai do calendário, e o Gerar não a cria de novo neste ano.</p>
+      </>,
       acao: 'Suspender',
     });
     if (!ok) return;
-    await definirStatus([id], 'descartado');
+    await definirStatus([registroId], 'descartado');
     avisar('Sessão suspensa.');
     filaMudou();
-    await depois(id);
+    await depois(registroId);
   }, [confirmar, depois]);
   return [dialogo, suspender];
 }

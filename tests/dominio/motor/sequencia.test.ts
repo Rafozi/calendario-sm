@@ -19,7 +19,9 @@ describe('intervalo', () => {
     expect(a[0].correcaoSugerida).toBe('Marcar uma Sessão Instrutiva até 17/03');
   });
   test('par todo no ano anterior não alerta; descartado não conta', () => {
-    expect(intervalo(p, ctx([reg(T.instrutiva, '2026-10-04'), reg(T.instrutiva, '2026-10-11')]))).toEqual([]);
+    // par todo em 2026 não alerta o intervalo; o ano de 2027 sem nenhuma Instrutiva sim (rede de segurança)
+    expect(intervalo(p, ctx([reg(T.instrutiva, '2026-10-04'), reg(T.instrutiva, '2026-10-11')])).map((a) => a.mensagem))
+      .toEqual(['Nenhuma Sessão Instrutiva em 2027']);
     const x = ctx([reg(T.instrutiva, '2027-03-07'), reg(T.instrutiva, '2027-04-25', { status: 'descartado' }), reg(T.instrutiva, '2027-05-09')]);
     expect(intervalo(p, x)).toEqual([]);
   });
@@ -68,7 +70,9 @@ describe('ordem_primeiras', () => {
     const p = premissa('ordem_primeiras', null, { sequencia: [T.ci, T.instrutiva] });
     const a = ordemPrimeiras(p, ctx([reg(T.instrutiva, '2027-03-07')]));
     expect(a.map((x) => x.mensagem)).toEqual(['Nenhuma Sessão de Caráter Instrutivo em 2027']);
-    expect(ordemPrimeiras(p, ctx([]))).toEqual([]);
+    // sequência inteira vazia também avisa (antes calava: o ano podia ficar sem nenhuma sem alerta)
+    expect(ordemPrimeiras(p, ctx([])).map((x) => x.mensagem))
+      .toEqual(['Nenhuma Sessão de Caráter Instrutivo em 2027', 'Nenhuma Sessão Instrutiva em 2027']);
   });
 });
 
