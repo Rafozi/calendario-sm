@@ -34,10 +34,23 @@ export default function ListaAlertas({ alertas, riscado = false, aoSuspender, re
       {alertas.map((a) => {
         const ids = riscado ? [] : a.registrosIds.filter((id) => id !== NOVO_ID && id !== atual);
         const Icone = riscado ? CircleCheck : a.forca === 'obrigatoria' ? CircleAlert : TriangleAlert;
-        const rotulo = (id: string, i: number) => {
+        // "Abrir qui, 22/07"; dois registros no mesmo dia (duas sessões no dia) ganham o título, para os links não
+        // saírem iguais: "Abrir qui, 22/07 (Sessão de Escala)". Se até o título repete, vai o número.
+        const base = (id: string) => {
           const data = registros?.get(id)?.data;
-          if (data) return `Abrir ${formatarDataCurta(data)}`;
-          return ids.length > 1 ? `Abrir registro ${i + 1}` : 'Abrir registro';
+          return data ? `Abrir ${formatarDataCurta(data)}` : null;
+        };
+        const repetido = (texto: string, de: (id: string) => string | null) => ids.filter((x) => de(x) === texto).length > 1;
+        const comTitulo = (id: string) => {
+          const b = base(id);
+          if (!b) return null;
+          const titulo = registros?.get(id)?.titulo;
+          return repetido(b, base) && titulo ? `${b} (${titulo})` : b;
+        };
+        const rotulo = (id: string, i: number) => {
+          const r = comTitulo(id);
+          if (!r) return ids.length > 1 ? `Abrir registro ${i + 1}` : 'Abrir registro';
+          return repetido(r, comTitulo) ? `${r} · ${ids.filter((x, j) => j <= i && comTitulo(x) === r).length}` : r;
         };
         // registro ainda não salvo ("Novo registro") não tem o que suspender: o natural é não criá-lo
         const alvo = !riscado && aoSuspender && a.acao?.tipo === 'suspender' && a.acao.registroId !== NOVO_ID ? a.acao : null;

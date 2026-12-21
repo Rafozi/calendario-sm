@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { atualizarPremissa, criarPremissa, excluirPremissa } from '../../dados/premissas';
 import { anoDePlanejamento } from '../../dominio/datas';
@@ -16,6 +16,8 @@ import { plural } from '../../dominio/plural';
 import { Voltar } from '../componentes/Voltar';
 import { avisar } from '../componentes/Retorno';
 import { useConfirmacao } from '../componentes/Confirmacao';
+import AvisoOffline from '../componentes/AvisoOffline';
+import { comRede, mensagemDeFalha } from '../erroDeRede';
 
 // A chave força um formulário novo ao ir de /premissas/:id para /premissas/nova.
 export default function PremissaForm() {
@@ -28,7 +30,7 @@ function Formulario({ id }: { id?: string }) {
   const [ano, setAno] = useState(() => anoDePlanejamento());
   const [dialogo, confirmar] = useConfirmacao();
   const anos = useMemo(() => [ano], [ano]);
-  const { premissas, tipos, registros, carregando, erro } = useContextoAnos(anos);
+  const { premissas, tipos, registros, carregando, erro, offlineDesde } = useContextoAnos(anos);
   const [r, setR] = useState<RascunhoPremissa | null>(null);
   const [tentou, setTentou] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -47,12 +49,15 @@ function Formulario({ id }: { id?: string }) {
   }, [id, r, original, carregando]);
 
   const idsTipos = useMemo(() => tipos.map((t) => t.id), [tipos]);
-  const erros = useMemo(() => (r ? validarRascunho(r, idsTipos) : []), [r, idsTipos]);
+  // regra de uma versão mais nova do app: este app não sabe validá-la nem prever os alertas (as tabelas de modelos
+  // não a conhecem, e a tela quebrava). Fica só o aviso "Esta regra é de uma versão mais nova do app", mais abaixo.
+  const modeloConhecido = !r || ehModeloConhecido(r.modelo);
+  const erros = useMemo(() => (r && modeloConhecido ? validarRascunho(r, idsTipos) : []), [r, idsTipos, modeloConhecido]);
 
   const previa = useMemo(() => {
-    if (!r || erros.length > 0) return null;
+    if (!r || !modeloConhecido || erros.length > 0) return null;
     return validar({ ano, premissas: [{ ...r, id: '__previa__', ordem: 0, ativa: true }], tipos, registros });
-  }, [r, erros, ano, tipos, registros]);
+  }, [r, modeloConhecido, erros, ano, tipos, registros]);
 
   // registros por id, para os links da prévia dizerem a data ("Abrir qua, 06/01")
   const porId = useMemo(() => new Map(registros.map((x) => [x.id, x])), [registros]);
@@ -73,12 +78,12 @@ function Formulario({ id }: { id?: string }) {
     if (erros.length > 0) return;
     setSalvando(true); setErroSalvar('');
     try {
-      if (id && original) await atualizarPremissa(id, r, original.ordem);
-      else await criarPremissa(r, proximaOrdem(premissas));
+      if (id && original) await comRede(() => atualizarPremissa(id, r, original.ordem));
+      else await comRede(() => criarPremissa(r, proximaOrdem(premissas)));
       avisar(id ? 'Premissa salva.' : 'Premissa criada.');
       navegar('/premissas');
-    } catch {
-      setErroSalvar('Não foi possível salvar. Tente de novo.');
+    } catch (e) {
+      setErroSalvar(mensagemDeFalha(e, 'Não foi possível salvar. Tente de novo.'));
     } finally {
       setSalvando(false);
     }
@@ -93,10 +98,21 @@ function Formulario({ id }: { id?: string }) {
     });
     if (!ok) return;
     setErroSalvar('');
-    try { await excluirPremissa(id); avisar('Premissa excluída.'); navegar('/premissas'); } catch { setErroSalvar('Não foi possível excluir. Tente de novo.'); }
+    try { await comRede(() => excluirPremissa(id)); avisar('Premissa excluída.'); navegar('/premissas'); }
+    catch (e) { setErroSalvar(mensagemDeFalha(e, 'Não foi possível excluir. Tente de novo.')); }
   }
 
-  const titulo = <>{dialogo}<Voltar para="/premissas" /><h1>{id ? 'Editar premissa' : 'Nova premissa'}</h1></>;
+  // a descrição cresce com o texto: com 2 linhas fixas, as premissas iniciais (3 a 4 linhas) apareciam cortadas ao meio
+  const campoDescricao = useRef<HTMLTextAreaElement>(null);
+  const descricao = r?.descricao;
+  useEffect(() => {
+    const el = campoDescricao.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [descricao]);
+
+  const titulo = <>{dialogo}<Voltar para="/premissas" /><h1>{id ? 'Editar premissa' : 'Nova premissa'}</h1><AvisoOffline desde={offlineDesde} /></>;
 
   if (erro) return <section>{titulo}<p className="erro">{erro}</p><Link to="/premissas">Voltar</Link></section>;
   if (id && !r) {
@@ -144,7 +160,7 @@ function Formulario({ id }: { id?: string }) {
       <p><strong>{info.nome}</strong><br /><small>{info.ajuda}</small></p>
       <form onSubmit={salvar}>
         <label>Descrição
-          <textarea aria-label="Descrição" rows={2} value={r.descricao} onChange={(e) => mudar({ descricao: e.target.value })} />
+          <textarea ref={campoDescricao} className="cresce-sozinha" aria-label="Descrição" rows={2} value={r.descricao} onChange={(e) => mudar({ descricao: e.target.value })} />
         </label>
         {exigeTipoAlvo(r.modelo, r.parametros) && (
           <label>Tipo de registro

@@ -283,13 +283,14 @@ button.registro:active { transform: none; }
 .pendente-linha .acoes { grid-column: 2 / -1; display: flex; gap: .125rem; flex-wrap: wrap; margin: .35rem 0 0 -.4rem; }
 .pendente-linha .acoes button { padding-inline: .55rem; gap: .3rem; }
 /* Celular: uma linha por item. Ações só com ícone (44px) na coluna da direita, na altura do título;
-   motivo numa linha só; o parágrafo de ajuda some (o estado vazio já explica). */
+   motivo em até 2 linhas; o parágrafo de ajuda some (o estado vazio já explica). */
 @media (max-width: 899px) {
   .pendente-linha { grid-template-columns: auto 2.25rem 1fr auto; column-gap: .55rem; row-gap: 0;
     padding: .7rem .25rem .7rem .875rem; }
   .pendente-linha .data strong { font-size: 1.125rem; }
   .pendente-linha .titulo { display: block; line-height: 1.35; }
-  .pendente-linha .motivo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* até 2 linhas: numa só, "Quinta, 49 dias da anterio…" cortava justamente o número que importa */
+  .pendente-linha .motivo { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .pendente-linha .acoes { grid-column: 4; grid-row: 1; flex-wrap: nowrap; gap: 0; margin: calc(.66rem - 22px) 0 0; }
   .pendente-linha .acoes button { width: 44px; min-height: 44px; height: 44px; padding: 0; }
   .pendente-linha .acoes .rotulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -550,3 +551,20 @@ details.alertas-ano { margin-top: 1.5rem; }
   .campo-premissa .opcoes { row-gap: 0; }
   .campo-premissa .opcoes label { min-height: 44px; min-width: 44px; }
 }
+
+/* Auditoria 6 */
+/* Excluir sem moldura (linhas de Tipos): só o texto na cor de perigo */
+button.fantasma.perigo { background: transparent; border-color: transparent; color: var(--erro); }
+@media (hover: hover) { button.fantasma.perigo:hover { background: var(--erro-suave); color: var(--erro); } }
+/* erro de uma linha da lista (ex.: tipo que não pode ser excluído), logo abaixo da linha clicada */
+.linha-com-erro > .erro { margin: 0 1rem .75rem; scroll-margin: 5rem; }
+/* descrição da premissa: a altura acompanha o texto (definida pela tela), sem alça nem barra de rolagem */
+textarea.cresce-sozinha { resize: none; overflow: hidden; field-sizing: content; }
+/* nível com horizonte: dias do mês que ainda não foram liberados */
+.dia.indisponivel { background: repeating-linear-gradient(135deg, var(--fundo) 0 6px, var(--superficie-2) 6px 12px); }
+.dia.indisponivel .numero { color: var(--texto-3); }
+.nota-limite { display: flex; align-items: center; gap: .35rem; margin: .6rem 0 0; }
+.nota-limite svg { flex: none; }
+/* tela de acesso desativado: o texto e a nota ficam centrados como a marca */
+.tela-entrada .caixa > p { text-align: center; }
+.tela-entrada .caixa > p.sutil { margin-top: .75rem; }

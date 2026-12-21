@@ -5,10 +5,10 @@ import type { Premissa } from '../dominio/motor/tipos';
 import type { Registro, TipoRegistro } from '../dominio/tipos';
 import { lerCache, salvarCache } from '../dados/cacheOffline';
 import { tiposEmCache } from './cacheTipos';
-import { ehErroDeRede } from './erroDeRede';
+import { SEM_CONEXAO, ehErroDeRede } from './erroDeRede';
 
 type Contexto = { premissas: Premissa[]; tipos: TipoRegistro[]; registros: Registro[] };
-export const SEM_CONEXAO = 'Sem conexão. Tente de novo quando a internet voltar.';
+export { SEM_CONEXAO };
 
 /** Premissas, tipos e registros para validar os anos pedidos (com 1 ano de margem de cada lado). */
 export function useContextoAnos(anos: number[]) {
@@ -25,43 +25,62 @@ export function useContextoAnos(anos: number[]) {
   const [recarregando, setRecarregando] = useState(false);
   const carregando = !de || pronto !== `${de}:${ate}` || recarregando;
 
-  const buscar = useCallback(async () => {
+  /** Desde quando valem os dados na tela, quando não vieram do servidor agora (cópia do aparelho, ou a recarga falhou). */
+  const [offlineDesde, setOfflineDesde] = useState<string | null>(null);
+
+  /** `recarga`: a tela já mostra dados buscados no servidor (depois de salvar, suspender…) e pede os de agora. */
+  const buscar = useCallback(async (recarga = false) => {
     if (!de) return;
     const meu = ++pedido.current;
     const chave = `contexto:${de}:${ate}`;
-    // cópia primeiro (aparece na hora, também sem internet), rede depois
     const copia = lerCache<Contexto>(chave);
-    const usarCopia = () => {
-      if (!copia) return false;
-      setPremissas(copia.dados.premissas); setTipos(copia.dados.tipos); setRegistros(copia.dados.registros);
-      return true;
+    // Sem rede: fica o que a tela tem e o aviso diz de quando é. Na primeira carga isso é a cópia do aparelho; numa
+    // recarga a cópia NÃO é reaplicada, porque é de antes da ação que pediu a recarga e desfaria na tela o que o
+    // editor acabou de fazer (auditoria 6, M2).
+    const semRede = () => {
+      if (!copia) { setErro(SEM_CONEXAO); return; }
+      if (!recarga) { setPremissas(copia.dados.premissas); setTipos(copia.dados.tipos); setRegistros(copia.dados.registros); }
+      setErro(''); setOfflineDesde(copia.salvoEm);
     };
     try {
       // sem internet não vai à rede: com o token vencido, a renovação do login tentaria por ~25 s antes de falhar
       if (!navigator.onLine) {
-        if (meu === pedido.current) setErro(usarCopia() ? '' : SEM_CONEXAO);
+        if (meu === pedido.current) semRede();
         return;
       }
-      if (copia && meu === pedido.current) usarCopia();
+      // cópia primeiro (aparece na hora), rede depois
+      if (copia && !recarga && meu === pedido.current) {
+        setPremissas(copia.dados.premissas); setTipos(copia.dados.tipos); setRegistros(copia.dados.registros);
+      }
       const [p, t, r] = await Promise.all([listarPremissas(), tiposEmCache(), listarRegistros(de, ate)]);
       if (meu !== pedido.current) return;
-      setPremissas(p); setTipos(t); setRegistros(r); setErro('');
+      setPremissas(p); setTipos(t); setRegistros(r); setErro(''); setOfflineDesde(null);
       salvarCache<Contexto>(chave, { premissas: p, tipos: t, registros: r });
     } catch (e) {
       if (meu !== pedido.current) return;
-      if (ehErroDeRede(e)) setErro(usarCopia() ? '' : SEM_CONEXAO);
+      if (ehErroDeRede(e)) semRede();
       else setErro('Não foi possível carregar as premissas.');
     } finally {
       if (meu === pedido.current) { setPronto(`${de}:${ate}`); setRecarregando(false); }
     }
   }, [de, ate]);
 
-  const recarregar = useCallback(async () => { if (!de) return; setRecarregando(true); await buscar(); }, [de, buscar]);
+  const recarregar = useCallback(async () => { if (!de) return; setRecarregando(true); await buscar(true); }, [de, buscar]);
 
   useEffect(() => {
+    setOfflineDesde(null);
     buscar();
     const p = pedido;
     return () => { p.current++; };
   }, [buscar]);
-  return { premissas, tipos, registros, carregando, erro, recarregar };
+
+  // a internet voltou: troca a cópia pelos dados de agora, sem piscar "Carregando…"
+  useEffect(() => {
+    if (!offlineDesde) return;
+    const reconectou = () => { buscar(true); };
+    addEventListener('online', reconectou);
+    return () => removeEventListener('online', reconectou);
+  }, [offlineDesde, buscar]);
+
+  return { premissas, tipos, registros, carregando, erro, recarregar, offlineDesde };
 }

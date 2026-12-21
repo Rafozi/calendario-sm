@@ -3,16 +3,75 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+# Só push em main e disparo manual: não há gatilho de pull request, então código de fork nunca vê os segredos.
 permissions:
   contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: true
 jobs:
-  build:
+  # Testes de banco (integração) e de tela (e2e) contra o projeto de TESTES do Supabase. Barram a publicação.
+  testes:
+    # proteção extra caso alguém acrescente um gatilho de pull request: a chave service_role não pode ir para fork
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Uma execução por vez no banco de testes (os testes criam e apagam dados, e o cadastro tem limite por hora).
+    # Não cancela a que está rodando: ela precisa chegar ao fim para apagar o que criou.
+    concurrency:
+      group: banco-de-testes
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Montar o .env.test com as chaves do projeto de testes
+        env:
+          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          TEST_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE_KEY }}
+          # só para comparar: os testes não podem apontar para o banco de produção
+          URL_DE_PRODUCAO: ${{ secrets.VITE_SUPABASE_URL }}
+        run: |
+          test -n "$TEST_SUPABASE_URL" -a -n "$TEST_SUPABASE_ANON_KEY" -a -n "$TEST_SUPABASE_SERVICE_ROLE_KEY" || {
+            echo "::error::Faltam os segredos TEST_SUPABASE_URL, TEST_SUPABASE_ANON_KEY e TEST_SUPABASE_SERVICE_ROLE_KEY (ver docs/operacao/ci.md)"; exit 1; }
+          if [ "${TEST_SUPABASE_URL%/}" = "${URL_DE_PRODUCAO%/}" ]; then
+            echo "::error::TEST_SUPABASE_URL é o banco de produção. Os testes criam e apagam dados: use o projeto de testes."; exit 1
+          fi
+          umask 077
+          # printf com os valores vindos do ambiente: nada aparece no log
+          printf '%s=%s\n' \
+            VITE_SUPABASE_URL "$TEST_SUPABASE_URL" \
+            VITE_SUPABASE_ANON_KEY "$TEST_SUPABASE_ANON_KEY" \
+            SUPABASE_URL "$TEST_SUPABASE_URL" \
+            SUPABASE_ANON_KEY "$TEST_SUPABASE_ANON_KEY" \
+            SUPABASE_SERVICE_ROLE_KEY "$TEST_SUPABASE_SERVICE_ROLE_KEY" > .env.test
+      - name: Testes de integração (banco, regras de acesso)
+        run: npm run test:integracao
+      - name: Instalar o navegador dos testes de tela
+        run: npx playwright install --with-deps chromium
+      - name: Testes de tela (e2e)
+        # um por vez: em paralelo os cadastros batem no limite do Supabase. Uma nova tentativa cobre oscilação de rede.
+        run: npm run test:e2e -- --workers=1 --retries=1 --trace=retain-on-failure --reporter=github,list,html
+        env:
+          CI: 'true'
+          PLAYWRIGHT_HTML_OPEN: never
+      - name: Guardar o relatório dos testes de tela
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'playwright-${{ github.run_number }}-${{ github.run_attempt }}'
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Apagar o .env.test
+        if: always()
+        run: rm -f .env.test
+
+  build:
+    needs: testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,16 +80,26 @@ jobs:
       # revisão automática do código (avisos não barram; erros barram) e checagem de tipos antes de publicar
       - run: npx oxlint src
       - run: npx tsc --noEmit -p tsconfig.app.json
+      # unidade (motor, datas, dados) e fumaça das telas com jsdom; sem rede e sem segredo
       - run: npm test
+      # o build de produção usa só as chaves de produção; as de teste ficam no job `testes`
       - run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
+
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    # uma publicação por vez; a que está no meio termina
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
     steps:
       - id: d

@@ -89,14 +89,18 @@ export const proximidadeAlvo: Validador = (p, ctx) => {
   return pr.meses.flatMap((mes) => {
     const de = paraISO(ctx.ano, mes, Math.max(1, pr.dia - pr.tolerancia));
     const ate = paraISO(ctx.ano, mes, Math.min(diasNoMes(ctx.ano, mes), pr.dia + pr.tolerancia));
+    // o mês já tem a sua (em qualquer dia): a de origem perto do dia fica como está. É a mesma conta do Gerar, que não
+    // cria uma segunda no mês; sem isso, a Sessão de Escala do 3º sábado ganhava "deveria ser Transmissão" mesmo com a
+    // Transmissão lançada à mão em outro dia (auditoria 6, B2)
+    const temResultante = ocorrencias(ctx, p.tipo_alvo_id, ctx.ano).some((r) => mesDe(r.data) === mes);
+    if (temResultante) return [];
     const origens = ocorrencias(ctx, pr.tipoOrigemId, ctx.ano).filter((r) => r.data >= de && r.data <= ate);
     if (origens.length > 0) {
       return origens.map((o) => alerta(p, `${mes}:${o.id}`, [o.id],
         `A ${nomeOri} de ${fmt(o.data)} está a até ${pr.tolerancia} dias do dia ${pr.dia}: deveria ser ${nomeRes}`,
         `Trocar o tipo para ${nomeRes}`));
     }
-    const temResultante = ocorrencias(ctx, p.tipo_alvo_id, ctx.ano).some((r) => mesDe(r.data) === mes);
-    return temResultante ? [] : [alerta(p, `${mes}`, [], `Falta ${nomeRes} em ${NOMES_MESES_MIN[mes - 1]}`,
+    return [alerta(p, `${mes}`, [], `Falta ${nomeRes} em ${NOMES_MESES_MIN[mes - 1]}`,
       `Criar uma ${nomeRes} extra perto do dia ${pr.dia}`)];
   });
 };

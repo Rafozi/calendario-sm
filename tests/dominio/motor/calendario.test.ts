@@ -66,6 +66,10 @@ describe('proximidade_alvo', () => {
     expect(a[0].mensagem).toBe('A Sessão de Escala de 20/03 está a até 3 dias do dia 22: deveria ser Transmissão da Assistência');
     expect(a[0].correcaoSugerida).toBe('Trocar o tipo para Transmissão da Assistência');
   });
+  test('mês que já tem a Transmissão em outro dia: a Escala perto do dia 22 fica como está (auditoria 6, B2)', () => {
+    const regs = [reg(T.escala, '2027-03-20'), reg(T.transmissao, '2027-03-09'), reg(T.transmissao, '2027-01-23')];
+    expect(proximidadeAlvo(p, ctx(regs))).toEqual([]);
+  });
   test('mês sem Escala na janela e sem Transmissão pede extra', () => {
     const a = proximidadeAlvo(p, ctx([reg(T.escala, '2027-01-16'), reg(T.transmissao, '2027-03-20')]));
     expect(a.map((x) => x.mensagem)).toEqual(['Falta Transmissão da Assistência em janeiro']);

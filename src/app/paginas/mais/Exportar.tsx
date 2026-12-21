@@ -4,6 +4,7 @@ import { listarRegistrosParaExportar, montarBackup } from '../../../dados/export
 import { anoDePlanejamento, deISO, hojeBrasil } from '../../../dominio/datas';
 import { nomeArquivo, registrosParaCsv } from '../../../dominio/exportar';
 import { Voltar } from '../../componentes/Voltar';
+import { SEM_CONEXAO, comRede, ehErroDeRede } from '../../erroDeRede';
 
 const TODOS = 'todos';
 
@@ -21,11 +22,14 @@ export default function Exportar() {
   const [ano, setAno] = useState(String(anoDePlanejamento()));
   const [incluirDescartados, setIncluirDescartados] = useState(false);
   const [ocupado, setOcupado] = useState(false);
-  const [erro, setErro] = useState(false);
+  const [erro, setErro] = useState('');
 
   async function executar(acao: () => Promise<void>) {
-    setOcupado(true); setErro(false);
-    try { await acao(); } catch { setErro(true); } finally { setOcupado(false); }
+    setOcupado(true); setErro('');
+    // sem internet falha na hora, em vez de ficar em "Preparando…" até a renovação do login desistir
+    try { await comRede(acao); }
+    catch (e) { setErro(ehErroDeRede(e) ? SEM_CONEXAO : 'Não foi possível exportar. Confira a internet e tente de novo.'); }
+    finally { setOcupado(false); }
   }
 
   const baixarCsv = () => executar(async () => {
@@ -63,7 +67,7 @@ export default function Exportar() {
       <button type="button" onClick={baixarBackup} disabled={ocupado}>Baixar backup</button>
 
       {ocupado && <p className="carregando" role="status">Preparando…</p>}
-      {erro && <p className="erro" role="alert">Não foi possível exportar. Confira a internet e tente de novo.</p>}
+      {erro && <p className="erro" role="alert">{erro}</p>}
     </section>
   );
 }

@@ -5,6 +5,9 @@ import { entrarComBiometria, suportaBiometria } from '../../dados/biometria';
 import { supabase } from '../../dados/supabase';
 import { useSessao } from '../sessao';
 import TelaEntrada from '../componentes/TelaEntrada';
+import { ehErroDeRede } from '../erroDeRede';
+
+const SEM_INTERNET = 'Sem conexão. Confira a internet e tente de novo.';
 
 export default function Entrar() {
   const { usuario } = useSessao();
@@ -27,10 +30,18 @@ export default function Entrar() {
   async function enviar(e: FormEvent) {
     e.preventDefault();
     setEnviando(true); setErro('');
-    const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
+    // sem internet nem tenta: o que falhou foi a conexão, não a senha
+    if (!navigator.onLine) { setEnviando(false); setErro(SEM_INTERNET); return; }
+    let falha: unknown = null;
+    try { falha = (await supabase.auth.signInWithPassword({ email, password: senha })).error; }
+    catch (e2) { falha = e2; }
     setEnviando(false);
-    if (error) setErro('E-mail ou senha incorretos.');
-    else navegar('/');
+    if (!falha) { navegar('/'); return; }
+    // status 400 é a resposta do servidor para credenciais erradas; rede fora ou servidor com problema não é "senha incorreta"
+    const status = typeof falha === 'object' && 'status' in falha ? Number((falha as { status: unknown }).status) : 0;
+    if (ehErroDeRede(falha) || (falha as { name?: string }).name === 'AuthRetryableFetchError' || !status) setErro(SEM_INTERNET);
+    else if (status >= 500 || status === 429) setErro('Não foi possível entrar agora. Tente de novo em instantes.');
+    else setErro('E-mail ou senha incorretos.');
   }
 
   return (
@@ -44,7 +55,7 @@ export default function Entrar() {
       <form onSubmit={enviar}>
         <label>E-mail<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label>Senha<input type="password" required autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} /></label>
-        {erro && <p className="erro">{erro}</p>}
+        {erro && <p className="erro" role="alert">{erro}</p>}
         <button disabled={enviando}>{enviando ? 'Entrando…' : 'Entrar'}</button>
       </form>
       <p className="rodape"><Link to="/recuperar">Esqueci minha senha</Link></p>

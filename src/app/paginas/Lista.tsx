@@ -1,6 +1,6 @@
 import { ListFilter, Search, X } from 'lucide-react';
-import { useDeferredValue, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { filtrarPorNome } from '../../dominio/busca';
 import { hojeBrasil, somarDias } from '../../dominio/datas';
 import { anteriores, proximos } from '../../dominio/lista';
@@ -16,10 +16,17 @@ export default function Lista() {
   const { editor } = useSessao();
   const navegar = useNavigate();
   const [filtro, setFiltro] = useState<Filtro>(FILTRO_PADRAO);
-  const [verAnteriores, setVerAnteriores] = useState(false);
+  // Busca e período ficam guardados na entrada do histórico desta tela: abrir um registro e voltar devolve a Lista
+  // como estava (auditoria 6, B8); chegar pela aba começa do zero. Não vai para a URL: o que se digita não fica no endereço.
+  const local = useLocation();
+  const guardado = local.state as { termo?: unknown; verAnteriores?: unknown } | null;
+  const [verAnteriores, setVerAnteriores] = useState(guardado?.verAnteriores === true);
   const { tipos, registros, carregando, offlineDesde, erro, recarregar } = useDadosCalendario(somarDias(hoje, -366), somarDias(hoje, 800));
   const porTipo = useMemo(() => new Map(tipos.map((t) => [t.id, t])), [tipos]);
-  const [termo, setTermo] = useState('');
+  const [termo, setTermo] = useState(typeof guardado?.termo === 'string' ? guardado.termo : '');
+  useEffect(() => {
+    navegar('.', { replace: true, state: termo || verAnteriores ? { termo, verAnteriores } : null });
+  }, [termo, verAnteriores, navegar]);
   const termoAdiado = useDeferredValue(termo);
   const visiveis = useMemo(() => filtrarPorNome(filtrar(registros, filtro), termoAdiado), [registros, filtro, termoAdiado]);
   const buscando = termo.trim() !== '';

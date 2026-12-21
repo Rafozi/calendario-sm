@@ -14,9 +14,25 @@ export interface Sugestao {
   /** confirmado: data certa por premissa obrigatória (Escala, Escala Anual, Transmissão); pendente: o resto */
   status: 'pendente' | 'confirmado';
 }
+/**
+ * Registro que já existe e muda de tipo no lugar de nascer uma sugestão nova: a Sessão de Escala registrada no sábado
+ * da Transmissão vira a Transmissão da Assistência (decisão do dono, auditoria 6). Um dia, uma sessão.
+ */
+export interface Conversao {
+  registroId: string; data: DataISO; tipoAnteriorId: string; novoTipoId: string;
+  titulo: string; status: 'pendente' | 'confirmado';
+  /**
+   * Chave de geração depois da conversão. A Escala que o Gerar criou passa a ter a chave da Transmissão do mês (é o
+   * registro que o Gerar teria criado); a Escala lançada à mão continua sem chave (continua sendo um registro manual).
+   */
+  chaveGeracao: string | null;
+  premissaId: string; motivo: string;
+}
 export interface ResultadoGeracao {
   /** sugestões novas, para gravar (confirmadas ou pendentes, conforme `status`) */
   sugestoes: Sugestao[];
+  /** registros existentes que mudam de tipo (aplicar antes de gravar as sugestões) */
+  conversoes: Conversao[];
   /** conferência final: `validar` do ano com as sugestões */
   alertas: Alerta[];
   /** ocorrências que o motor não conseguiu sugerir */
@@ -33,6 +49,53 @@ const PESO_RESSALVA: Record<string, number> = {
   janela_primeira: 1, ordem_primeiras: 1, intervalo: 2, excecao_limitada: 2, frequencia_minima: 2,
   dia_semana: 3, condicao_livre: 3,
 };
+/** Peso de cada alerta obrigatório ou ressalva: os de PESO_RESSALVA e, o mais pesado, duas sessões no mesmo dia. */
+const PESO: Record<string, number> = { ...PESO_RESSALVA, uma_sessao_por_dia: 3 };
+
+/**
+ * Custo de uma data candidata. Compara-se campo a campo, na ordem de `ORDEM_DO_CUSTO`; menor é melhor.
+ * - obrig: alertas obrigatórios novos (fora "nenhum fim de semana livre no mês"), mais os intervalos obrigatórios que
+ *   ficariam quebrados no caminho até o registro que já existe à frente, mais 1 se o tipo seguinte da ordem das
+ *   primeiras ficaria sem data;
+ * - pesoObrig: o peso desses alertas (errar o dia da semana pesa mais que o intervalo, que pesa mais que a janela);
+ * - colados: intervalos curtos demais no caminho até o registro à frente (o dono prefere o longo ao colado);
+ * - fds: vezes em que um mês fica sem fim de semana livre. Vem depois dos intervalos quebrados: quando só dá para
+ *   respeitar o intervalo ocupando o último fim de semana livre do mês, o intervalo ganha e a data é sugerida mesmo
+ *   assim (decisão do dono, auditoria 6); fica pendente e o alerta do fim de semana aparece. Mas vem antes do tamanho
+ *   do excesso: se o intervalo quebra de qualquer jeito, não se gasta o fim de semana livre só para quebrar menos;
+ * - excesso: dias além do intervalo máximo obrigatório, aqui e no caminho;
+ * - fora: a data está fora da janela da ocorrência (só entra na disputa quando nenhuma data da janela sai limpa);
+ * - ressalvas, peso, desejaveis: alertas de preferência novos, o peso deles e premissas desejáveis contrariadas.
+ */
+interface Custo {
+  obrig: number; pesoObrig: number; colados: number; fds: number; excesso: number; fora: number;
+  ressalvas: number; peso: number; desejaveis: number;
+}
+const ORDEM_DO_CUSTO: (keyof Custo)[] = ['obrig', 'pesoObrig', 'colados', 'fds', 'excesso', 'fora', 'ressalvas', 'peso', 'desejaveis'];
+const CUSTO_ZERO: Custo = { obrig: 0, pesoObrig: 0, fora: 0, colados: 0, excesso: 0, fds: 0, ressalvas: 0, peso: 0, desejaveis: 0 };
+function compararCusto(a: Custo, b: Custo): number {
+  for (const k of ORDEM_DO_CUSTO) if (a[k] !== b[k]) return a[k] - b[k];
+  return 0;
+}
+/** O que ainda vai dar errado no caminho de uma data até o registro que já existe à frente (ver `caminhoAte`). */
+interface Adiante { quebrados: number; colados: number; excesso: number; fds: number }
+const ADIANTE_ZERO: Adiante = { quebrados: 0, colados: 0, excesso: 0, fds: 0 };
+interface Escolha {
+  data: DataISO; ressalvas: Alerta[];
+  /** alertas obrigatórios novos da data; `duros`: quantos deles não são "nenhum fim de semana livre no mês" */
+  obrigatorios: Alerta[]; duros: number;
+  custo: Custo;
+}
+interface OpcoesMelhor {
+  oculto?: (r: Registro) => boolean;
+  adiante?: (data: DataISO) => Adiante;
+  excesso?: (data: DataISO) => number;
+  semLugar?: (data: DataISO) => number;
+  fora?: boolean;
+  /** para na primeira data sem alerta obrigatório (só interessa saber se existe uma) */
+  bastaSemObrigatorio?: boolean;
+}
+
 const MODELOS_FIXOS = new Set(['recorrencia_mensal', 'data_fixa_anual', 'proximidade_alvo']);
 const MODELOS_FLEXIVEIS = new Set(['intervalo', 'janela_primeira', 'frequencia_minima']);
 
@@ -50,24 +113,49 @@ export function gerar(ctx: ContextoAno, chavesExistentes: ChavesGeracao = new Se
   g.flexiveis();
   return {
     sugestoes: g.sugestoes,
+    conversoes: g.conversoes,
     alertas: validar({ ...ctx, registros: g.registros }),
     naoSugeridas: g.naoSugeridas,
   };
 }
 
+/** Os registros como ficam depois das conversões (o mesmo que `aplicarConversoes` de src/dados grava no banco). */
+export function aplicarConversoes(registros: Registro[], conversoes: Conversao[]): Registro[] {
+  if (conversoes.length === 0) return registros;
+  const porId = new Map(conversoes.map((c) => [c.registroId, c]));
+  return registros.map((r) => {
+    const c = porId.get(r.id);
+    if (!c) return r;
+    // a Escala gerada vira o registro que o Gerar criaria (chave do mês e motivo); a manual continua manual, sem chave
+    return { ...r, tipo_id: c.novoTipoId, titulo: c.titulo, status: c.status,
+      ...(c.chaveGeracao ? { chave_geracao: c.chaveGeracao, descricao: c.motivo } : {}) };
+  });
+}
+
 class Gerador {
   registros: Registro[];
   sugestoes: Sugestao[] = [];
+  conversoes: Conversao[] = [];
   naoSugeridas: Alerta[] = [];
   private ativas: Premissa[];
   private inicio: DataISO;
   private fim: DataISO;
   private ctx: ContextoAno;
   private chaves: ChavesGeracao;
+  private modeloDaPremissa: Map<string, string>;
+  /** premissas "um dia, uma sessão": a geral e as de "dia livre: o próprio dia" */
+  private premissasDiaOcupado: Set<string>;
+  /** premissas "pelo menos N fins de semana livres no período" */
+  private premissasFimDeSemanaLivre: Set<string>;
 
   constructor(ctx: ContextoAno, chaves: ChavesGeracao) {
     this.ctx = ctx;
     this.chaves = chaves;
+    this.modeloDaPremissa = new Map(ctx.premissas.map((p) => [p.id, p.modelo]));
+    this.premissasDiaOcupado = new Set(ctx.premissas.filter((p) => p.modelo === 'uma_sessao_por_dia'
+      || (p.modelo === 'condicao_livre' && (p.parametros as unknown as ParamsCondicaoLivre)?.exige === 'proprio_dia')).map((p) => p.id));
+    this.premissasFimDeSemanaLivre = new Set(ctx.premissas.filter((p) => p.modelo === 'frequencia_minima'
+      && (p.parametros as unknown as ParamsFrequenciaMinima)?.alvo === 'fim_de_semana_livre').map((p) => p.id));
     this.registros = [...ctx.registros];
     const tipos = new Set(ctx.tipos.map((t) => t.id));
     const ativas = ctx.premissas.filter((p) => p.ativa).sort((a, b) => a.ordem - b.ordem);
@@ -181,14 +269,31 @@ class Gerador {
         }
         if (data && datasOrigem.has(data)) naJanela.push(data);
       }
-      naJanela.forEach((d) => conv.add(d));
       const chave = `${p.tipo_alvo_id}:${this.ctx.ano}-${String(mes).padStart(2, '0')}`;
+      // a Transmissão do mês já existe (em qualquer dia): nada a fazer. A Escala do 3º sábado só deixa de ser gerada se
+      // a Transmissão estiver nele (ela é aceita no lugar); com a Transmissão em outro dia, a Escala sai normalmente.
       const jaTem = this.registros.some((r) => r.tipo_id === p.tipo_alvo_id && conta(r) && r.data >= inicioMes && r.data <= fimMes);
-      if (this.existe(chave) || jaTem) continue;
+      if (jaTem) continue;
+      naJanela.forEach((d) => conv.add(d));
+      if (this.existe(chave)) continue;
       if (!data) continue;
       // Transmissão é obrigatória: nasce confirmada, convertida de uma Escala ou extra (decisão do núcleo, 20/12/2026)
-      this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: p.id, motivo,
-        status: p.forca === 'obrigatoria' ? 'confirmado' : 'pendente' });
+      const status = p.forca === 'obrigatoria' ? 'confirmado' : 'pendente';
+      // o sábado já tem uma Sessão de Escala registrada (gerada antes ou lançada à mão): ela vira a Transmissão, em vez
+      // de nascer uma segunda sessão no dia (decisão do dono, auditoria 6)
+      const diaEscolhido = data;
+      const escala = this.registros.find((r) => r.data === diaEscolhido && conta(r) && r.tipo_id === pr.tipoOrigemId);
+      if (escala) {
+        const chaveNova = escala.chave_geracao ? chave : null;
+        this.conversoes.push({
+          registroId: escala.id, data, tipoAnteriorId: escala.tipo_id, novoTipoId: p.tipo_alvo_id!, titulo: nome, status,
+          chaveGeracao: chaveNova, premissaId: p.id,
+          motivo: `${nome}: a ${nomeOri} já registrada em ${fmt(data)} vira ${nome} (um dia, uma sessão).`,
+        });
+        this.registros = aplicarConversoes(this.registros, this.conversoes.slice(-1));
+        continue;
+      }
+      this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: p.id, motivo, status });
     }
   }
 
@@ -302,9 +407,9 @@ class Gerador {
     const premissasIntervalo = doTipo.filter((p) => p.modelo === 'intervalo');
     const intervalos = premissasIntervalo.map((p) => p.parametros as unknown as ParamsIntervalo);
     // janela das ocorrências seguintes: a mais larga entre todas as premissas de intervalo (o melhor() prefere as datas
-    // que atendem as de preferência)
+    // que atendem as de preferência). Intervalo só com mínimo ("pelo menos 60 dias"): a janela vai até 20 dias depois.
     const minimo = Math.min(...intervalos.map((i) => i.minimo ?? 1));
-    const maximo = Math.max(...intervalos.map((i) => i.maximo ?? i.minimo ?? 90));
+    const maximo = Math.max(...intervalos.map((i) => i.maximo ?? (i.minimo != null ? i.minimo + 20 : 90)));
     // limite rígido para a primeira do ano: só os intervalos obrigatórios. Um intervalo de preferência ou desejável
     // nunca pode deixar o ano sem nenhuma ocorrência (ex.: Direção de 75 a 105 dias depois de uma em 29/12).
     const obrigatorios = premissasIntervalo.filter((p) => p.forca === 'obrigatoria')
@@ -313,12 +418,15 @@ class Gerador {
     // alcance de uma ocorrência: o maior intervalo obrigatório. Sem intervalo obrigatório (Quadro, Direção), o mais largo,
     // porque sem nenhum teto um registro manual no meio do ano viraria "a primeira" e o começo do ano ficaria vazio.
     const maximosObrigatorios = obrigatorios.filter((i) => i.maximo != null).map((i) => i.maximo!);
-    const alcance = maximosObrigatorios.length > 0 ? Math.max(...maximosObrigatorios) : maximo;
-    const falta = maximosObrigatorios.length > 0 ? this.faltaAteProxima(doTipo, minimoObrigatorio, alcance) : undefined;
+    const temMaximoObrigatorio = maximosObrigatorios.length > 0;
+    const alcance = temMaximoObrigatorio ? Math.max(...maximosObrigatorios) : maximo;
     const janelaObrig = doTipo.find((p) => p.modelo === 'janela_primeira' && p.forca === 'obrigatoria');
     const driver = doTipo.find((p) => p.modelo === 'intervalo')!;
+    const nome = nomeTipo(this.ctx, tipoId);
     const ativosDoTipo = () => this.registros.filter((r) => r.tipo_id === tipoId && conta(r))
       .sort((a, b) => a.data.localeCompare(b.data));
+    const caminhos = new Map<DataISO, (data: DataISO) => Adiante>(); // um cálculo por registro à frente
+    const diaPossivel = this.diaPossivel(doTipo);
 
     let anterior: Registro | undefined = ativosDoTipo().filter((r) => r.data < this.inicio).pop();
     for (let k = 1; k <= MAX_OCORRENCIAS; k++) {
@@ -326,18 +434,23 @@ class Gerador {
       let de: DataISO; let ate: DataISO; let cortadaNoFimDoAno = false;
       // sem ocorrência no ano ainda (k = 1, ou as anteriores foram descartadas): janela da primeira do ano
       const primeiraDoAno = !anterior || anterior.data < this.inicio;
+      // A anterior ficou longe demais (mais que o alcance antes de 01/01: a última do ano anterior foi descartada,
+      // excluída ou marcada cedo): conta como "sem anterior". Nenhuma data do ano ficaria ao alcance dela; antes todas
+      // eram recusadas e o ano saía sem o tipo (auditoria 6, A1-d). A conferência final aponta o intervalo longo.
+      const longe = primeiraDoAno && !!anterior && somarDias(anterior.data, alcance) < this.inicio;
+      const base = longe ? undefined : anterior;
+      const jp = primeiraDoAno && k === 1 ? janelaObrig?.parametros as unknown as ParamsJanelaPrimeira | undefined : undefined;
       if (primeiraDoAno) {
-        const jp = janelaObrig?.parametros as unknown as ParamsJanelaPrimeira | undefined;
-        de = jp && k === 1 ? `${this.ctx.ano}-${jp.de}` : this.inicio;
-        ate = jp && k === 1 ? `${this.ctx.ano}-${jp.ate}` : this.fim;
-        if (anterior) de = maiorData(de, somarDias(anterior.data, minimoObrigatorio));
+        de = jp ? `${this.ctx.ano}-${jp.de}` : this.inicio;
+        ate = jp ? `${this.ctx.ano}-${jp.ate}` : this.fim;
+        if (base) de = maiorData(de, somarDias(base.data, minimoObrigatorio));
         // janela invertida: usa a janela obrigatória inteira e deixa a conferência apontar o que não foi atendido
-        if (de > ate && jp && k === 1) de = `${this.ctx.ano}-${jp.de}`;
+        if (de > ate && jp) de = `${this.ctx.ano}-${jp.de}`;
         // sem janela obrigatória, a primeira do ano fica ao alcance da anterior (intervalo máximo). Sem esse teto, um
         // registro manual no meio do ano (ex.: Instrutiva em 10/09) puxava a "primeira" para depois dele e o começo do
         // ano ficava vazio.
-        if (!(jp && k === 1)) {
-          const teto = somarDias(anterior ? anterior.data : this.inicio, alcance);
+        if (!jp) {
+          const teto = somarDias(base ? base.data : this.inicio, alcance);
           if (teto >= de) ate = menorData(ate, teto);
         }
       } else {
@@ -361,39 +474,74 @@ class Gerador {
       // Com janela obrigatória da primeira (Direção até 28/02), a própria janela é o limite: um registro dentro dela é a
       // primeira, por mais longe que esteja da anterior (auditoria 5: Direção manual em 12/02 e outra sugerida em 13/02).
       // Nos outros casos, só o alcance obrigatório limita; um intervalo de preferência não.
-      const limite = primeiraDoAno && anterior && !(janelaObrig && k === 1)
-        ? menorData(ate, somarDias(anterior.data, alcance)) : ate;
-      const existente = ativosDoTipo().find((r) => r.data >= this.inicio && r.data <= this.fim
-        && (!anterior || r.data > anterior.data) && r.data <= limite);
+      const limite = primeiraDoAno && base && !jp ? menorData(ate, somarDias(base.data, alcance)) : ate;
+      const doAno = ativosDoTipo().filter((r) => r.data >= this.inicio && r.data <= this.fim);
+      const existente = doAno.find((r) => (!anterior || r.data > anterior.data) && r.data <= limite);
       if (existente) { anterior = existente; continue; }
-      // a próxima já existente (manual ou confirmada) logo depois da janela: o melhor() a enxerga e prefere uma data
-      // compatível com ela. Só o que está além do alcance obrigatório de qualquer candidata fica de fora da avaliação.
-      // Sem intervalo obrigatório (Quadro, Direção), nada depois da janela entra: trocar o intervalo de preferência com
-      // a manual por outra ressalva tirava o 1º Quadro de jan–fev e a Direção (que vem depois dele) ficava sem data.
-      const visivelAte = somarDias(ate, maximosObrigatorios.length > 0 ? alcance : 0);
-      const proxima = ativosDoTipo().find((r) => r.data > ate && r.data <= this.fim && r.data <= visivelAte);
-      // a próxima existente mais adiante (fora da avaliação): entre as candidatas, as que ainda chegam a ela com
-      // intervalos obrigatórios (ex.: Instrutiva manual em 25/06: 23/01 → 09/04 → 25/06, e não 16/01 → 26/03 → 91 dias)
-      const adiante = ativosDoTipo().find((r) => r.data > visivelAte && r.data <= this.fim);
-      const escolha = this.melhor(tipoId, diasEntre(de, ate), visivelAte, adiante && falta && ((d) => falta(d, adiante.data)));
+      // a próxima já existente (manual ou confirmada) depois da janela. Na avaliação das candidatas ela fica de fora
+      // (seria "longe demais" de qualquer data do começo do ano até as do meio serem sugeridas). Com intervalo máximo
+      // obrigatório (Instrutiva), o caminho até ela entra na conta pelo `caminhoAte`; sem ele (Quadro, Direção), nada
+      // depois da janela pesa: trocar o intervalo de preferência com a manual por outra ressalva tirava o 1º Quadro de
+      // jan–fev e a Direção (que vem depois dele) ficava sem data.
+      const proxima = doAno.find((r) => r.data > ate);
+      const alvo = temMaximoObrigatorio ? proxima : undefined;
+      if (alvo && !caminhos.has(alvo.data)) caminhos.set(alvo.data, this.caminhoAte(tipoId, doTipo, alvo.data, minimoObrigatorio, alcance));
+      const opcoes: OpcoesMelhor = {
+        oculto: (r) => r.tipo_id === tipoId && ((r.data > ate && r.data <= this.fim) || (longe && r.data < this.inicio)),
+        adiante: alvo && caminhos.get(alvo.data),
+        excesso: temMaximoObrigatorio && base ? (d) => Math.max(0, diferencaDias(base.data, d) - alcance) : undefined,
+        semLugar: primeiraDoAno ? this.semLugarParaOSeguinte(tipoId) : undefined,
+      };
+      let escolha = this.melhor(tipoId, diasEntre(de, ate), opcoes);
       // a janela continua no ano seguinte: se aqui só sobra data com ressalva (ex.: Direção numa quarta em 30/12),
       // a próxima ocorrência fica para a geração daquele ano
-      if (cortadaNoFimDoAno && (!escolha || escolha.ressalvas.length > 0)) return;
-      // Entre "longe demais" e "perto demais", fica o longe (decisão do dono, 20/12/2026): se nenhuma data cabe sem
-      // alerta obrigatório, ou se a melhor fica colada na próxima sem melhorar nada, não sugere esta e segue a partir
-      // da próxima (ex.: Instrutiva de 14/11 e manual em 06/02: fica o intervalo de 84 dias, e não uma a 21 dias).
-      if (proxima && (!escolha || (diferencaDias(escolha.data, proxima.data) < minimo && !escolha.melhora))) {
-        if (!escolha) {
-          this.naoSugeridas.push(naoSugerida(driver, chave, `Nenhuma data para ${nomeTipo(this.ctx, tipoId)} entre `
-            + `${fmt(de)} e ${fmt(ate)} cabe antes da de ${fmt(proxima.data)}: fica o intervalo longo até ela`));
+      if (cortadaNoFimDoAno && (!escolha || escolha.obrigatorios.length > 0 || escolha.ressalvas.length > 0)) {
+        // ...a menos que o pedaço da janela que cai no ano seguinte não tenha nenhum dia em que o tipo possa cair (ex.:
+        // sobram 01/01 a 03/01 e nenhum é domingo): deixar para lá quebraria o intervalo obrigatório, então fica a
+        // data deste ano, mesmo com ressalva de preferência
+        const sobraLa = diasEntre(somarDias(this.fim, 1), somarDias(anterior!.data, alcance)).some(diaPossivel);
+        if (!(temMaximoObrigatorio && escolha && escolha.custo.obrig === 0 && !sobraLa)) return;
+      }
+      // Nenhuma data da janela sai sem alerta obrigatório: em vez de desistir do tipo (o ano ficava sem ele), olha também
+      // as datas vizinhas, sem chegar mais perto da anterior que o mínimo obrigatório nem passar da próxima existente,
+      // e fica com a menos ruim (auditoria 6, A1).
+      if (!escolha || escolha.custo.obrig > 0) {
+        const deFora = primeiraDoAno ? (base ? maiorData(this.inicio, somarDias(base.data, minimoObrigatorio)) : this.inicio) : de;
+        let ateFora = menorData(this.fim, somarDias(maiorData(ate, somarDias(base ? base.data : this.inicio, alcance)), alcance));
+        if (proxima) ateFora = menorData(ateFora, somarDias(proxima.data, -1));
+        const vizinhas = diasEntre(deFora, ateFora).filter((d) => d < de || d > ate);
+        const outra = vizinhas.length > 0 ? this.melhor(tipoId, vizinhas, { ...opcoes, fora: true }) : null;
+        if (outra && (!escolha || compararCusto(outra.custo, escolha.custo) < 0)) escolha = outra;
+      }
+      // Com um registro à frente, entre "longe demais" e "perto demais" fica o longe (decisão do dono, 20/12/2026): se
+      // sugerir aqui não deixa o caminho até ele melhor do que ir direto (menos intervalos quebrados, nenhuma colada,
+      // menor excesso), não sugere esta e segue a partir dele (ex.: Instrutiva de 14/11 e manual em 20/02: fica o
+      // intervalo de 98 dias, e não uma a 35 dias da manual).
+      if (alvo) {
+        const direto = base ? penalidade(diferencaDias(base.data, alvo.data), minimoObrigatorio, alcance) : null;
+        // conta de alertas obrigatórios dos dois lados; o fim de semana livre que a própria data gasta entra na conta de
+        // quem sugere (os do resto do caminho não: cada passo seguinte decide o seu)
+        const fdsDaData = escolha ? escolha.obrigatorios.length - escolha.duros : 0;
+        const pula = !escolha || (direto
+          ? compararCusto({ ...CUSTO_ZERO, obrig: direto.quebrados, colados: direto.colados, excesso: direto.excesso },
+            { ...CUSTO_ZERO, obrig: escolha.custo.obrig + fdsDaData, colados: escolha.custo.colados, excesso: escolha.custo.excesso }) <= 0
+          : escolha.custo.colados > 0);
+        if (pula) {
+          if (direto && direto.quebrados > 0) {
+            this.naoSugeridas.push(naoSugerida(driver, chave, `Nenhuma data para ${nome} entre `
+              + `${fmt(de)} e ${fmt(ate)} cabe antes da de ${fmt(alvo.data)}: fica o intervalo longo até ela`));
+          }
+          anterior = alvo;
+          continue;
         }
-        anterior = proxima;
-        continue;
       }
       if (!escolha) {
+        // nem a menos ruim existe (todos os dias possíveis já têm sessão): avisa como obrigatória, porque falta uma
+        // sessão do tipo, e segue a cadeia a partir do fim desta janela, em vez de abandonar o resto do ano
         this.naoSugeridas.push(naoSugerida(driver, chave,
-          `Não foi possível sugerir ${nomeTipo(this.ctx, tipoId)} entre ${fmt(de)} e ${fmt(ate)}`));
-        return;
+          `Não foi possível sugerir ${nome} entre ${fmt(de)} e ${fmt(ate)}`, 'obrigatoria'));
+        anterior = marcador(tipoId, ate, chave);
+        continue;
       }
       const s = this.sugestao(tipoId, escolha, chave, driver, anterior);
       this.adicionar(s);
@@ -419,7 +567,7 @@ class Gerador {
           const n = this.registros.filter((r) => r.tipo_id === tipoId && conta(r) && r.data >= de && r.data <= ate).length;
           if (n >= pr.quantidade || this.existe(chave)) continue;
           const escolha = this.melhor(tipoId, diasEntre(de, ate));
-          if (!escolha) {
+          if (!escolha || escolha.obrigatorios.length > 0) {
             this.naoSugeridas.push(naoSugerida(p, chave,
               `Não foi possível sugerir ${nomeTipo(this.ctx, tipoId)} entre ${fmt(de)} e ${fmt(ate)}`));
             continue;
@@ -431,85 +579,162 @@ class Gerador {
   }
 
   /**
-   * Melhor data: não cria alerta obrigatório novo; menos alertas de preferência novos; no empate, as ressalvas
-   * mais leves (ver PESO_RESSALVA); depois menos premissas desejáveis contrariadas; por fim, a mais cedo.
+   * Melhor data entre as candidatas, pelo `Custo` (ver `ORDEM_DO_CUSTO`): menos alertas obrigatórios novos (contando os
+   * intervalos que ficariam quebrados até o registro à frente); depois não usar o último fim de semana livre do mês;
+   * depois menos alertas de preferência, as ressalvas mais leves (ver PESO), menos premissas desejáveis contrariadas;
+   * por fim, a mais cedo. Uma data limpa (sem alerta obrigatório) sempre ganha de uma com alerta: o resultado só traz
+   * alerta obrigatório quando nenhuma candidata escapa (a "menos ruim"). Dia que já tem outra sessão nunca é escolhido.
+   *
+   * `oculto`: registros que ficam de fora da avaliação. Na cadeia de intervalos, uma ocorrência manual lá na frente
+   * (ex.: Instrutiva em 10/09) seria "longe demais" de qualquer data do começo do ano, até as do meio serem sugeridas.
    */
-  /**
-   * `ocultarDepoisDe`: registros do mesmo tipo, no ano, depois dessa data ficam de fora da avaliação. Na cadeia de
-   * intervalos, uma ocorrência manual lá na frente (ex.: Instrutiva em 10/09) seria "longe demais" de qualquer data do
-   * começo do ano, até as do meio serem sugeridas, e todas as candidatas seriam recusadas. Quem chama passa o fim da
-   * janela mais o alcance obrigatório: a manual que pode ser a próxima continua na conta (auditoria 5).
-   * `melhora`: a data escolhida deixa o ano com menos alertas (obrigatórios, depois de preferência) do que sem ela.
-   */
-  private melhor(tipoId: string, candidatas: DataISO[], ocultarDepoisDe?: DataISO, falta?: (data: DataISO) => number):
-    { data: DataISO; ressalvas: Alerta[]; melhora: boolean } | null {
-    const visiveis = ocultarDepoisDe
-      ? this.registros.filter((r) => !(r.tipo_id === tipoId && r.data > ocultarDepoisDe && r.data <= this.fim))
-      : this.registros;
+  private melhor(tipoId: string, candidatas: DataISO[], op: OpcoesMelhor = {}): Escolha | null {
+    const visiveis = op.oculto ? this.registros.filter((r) => !op.oculto!(r)) : this.registros;
     const base = { ...this.ctx, registros: visiveis };
     const antes = validarTudo(base);
-    const modelo = new Map(this.ctx.premissas.map((p) => [p.id, p.modelo]));
-    const peso = (as: Alerta[]) => as.reduce((t, a) => t + (PESO_RESSALVA[modelo.get(a.premissaId) ?? ''] ?? 2), 0);
-    let melhor: { data: DataISO; ressalvas: Alerta[]; peso: number; desejaveis: number; melhora: boolean; falta: number } | null = null;
-    const saldo = (as: Alerta[], forca: Alerta['forca']) => as.filter((a) => a.forca === forca).length;
+    const peso = (as: Alerta[]) => as.reduce((t, a) => t + (PESO[this.modeloDaPremissa.get(a.premissaId) ?? ''] ?? 2), 0);
+    let melhor: Escolha | null = null;
     for (const data of candidatas) {
       const teste: Registro = {
         id: '__candidata__', tipo_id: tipoId, data, hora: null, titulo: '', descricao: null,
         status: 'pendente', origem: 'motor', chave_geracao: null, atualizado_em: '',
       };
       const depois = validarTudo({ ...base, registros: [...visiveis, teste] });
-      const { novos, resolvidos } = compararAlertas(antes, depois, teste.id);
-      if (novos.some((a) => a.forca === 'obrigatoria')) continue;
+      const { novos } = compararAlertas(antes, depois, teste.id);
+      const obrigatorios = novos.filter((a) => a.forca === 'obrigatoria');
+      // um dia, uma sessão: tipo que muda de dia nunca vai para um dia que já tem outra, nem como "menos ruim"
+      if (obrigatorios.some((a) => this.premissasDiaOcupado.has(a.premissaId))) continue;
+      const fds = obrigatorios.filter((a) => this.premissasFimDeSemanaLivre.has(a.premissaId));
+      const duros = obrigatorios.filter((a) => !this.premissasFimDeSemanaLivre.has(a.premissaId));
       const ressalvas = novos.filter((a) => a.forca === 'preferencia');
-      const desejaveis = novos.length - ressalvas.length;
-      const p = peso(ressalvas);
-      const n = ressalvas.length; const m = melhor?.ressalvas.length ?? 0;
-      // antes de tudo, a que deixa a próxima existente ao alcance (o que falta viraria alerta obrigatório adiante)
-      const f = falta?.(data) ?? 0;
-      if (!melhor || f < melhor.falta || (f === melhor.falta
-        && (n < m || (n === m && (p < melhor.peso || (p === melhor.peso && desejaveis < melhor.desejaveis)))))) {
-        const obrig = -saldo(resolvidos, 'obrigatoria');
-        const pref = saldo(novos, 'preferencia') - saldo(resolvidos, 'preferencia');
-        melhor = { data, ressalvas, peso: p, desejaveis, melhora: obrig < 0 || (obrig === 0 && pref < 0), falta: f };
-      }
-      if (melhor.falta === 0 && melhor.ressalvas.length === 0 && melhor.desejaveis === 0) break;
+      const adiante = op.adiante?.(data) ?? ADIANTE_ZERO;
+      const semLugar = duros.length === 0 ? op.semLugar?.(data) ?? 0 : 0;
+      const custo: Custo = {
+        obrig: duros.length + adiante.quebrados + semLugar,
+        pesoObrig: peso(duros) + 2 * adiante.quebrados + semLugar,
+        fora: op.fora ? 1 : 0,
+        colados: adiante.colados,
+        excesso: (op.excesso?.(data) ?? 0) + adiante.excesso,
+        fds: fds.length + adiante.fds,
+        ressalvas: ressalvas.length, peso: peso(ressalvas),
+        desejaveis: novos.length - ressalvas.length - obrigatorios.length,
+      };
+      if (!melhor || compararCusto(custo, melhor.custo) < 0) melhor = { data, ressalvas, obrigatorios, duros: duros.length, custo };
+      if (compararCusto({ ...melhor.custo, fora: 0 }, CUSTO_ZERO) === 0) break;
+      if (op.bastaSemObrigatorio && melhor.custo.obrig === 0 && melhor.custo.fds === 0) break;
     }
-    return melhor && { data: melhor.data, ressalvas: melhor.ressalvas, melhora: melhor.melhora };
+    return melhor;
+  }
+
+  /** Dia em que o tipo pode cair de verdade: no dia da semana obrigatório e sem outra sessão. */
+  private diaPossivel(doTipo: Premissa[]): (data: DataISO) => boolean {
+    // premissa com parâmetros quebrados (sem a lista de dias) não limita nada aqui: a conferência já avisa dela
+    const diasObrigatorios = doTipo.filter((p) => p.modelo === 'dia_semana' && p.forca === 'obrigatoria')
+      .map((p) => (p.parametros as unknown as ParamsDiaSemana).dias).filter((dias) => Array.isArray(dias));
+    const ctxAtual = this.ctxAtual();
+    return (d) => diasObrigatorios.every((dias) => dias.includes(diaDaSemana(d))) && sessoesNoDia(ctxAtual, d).length === 0;
   }
 
   /**
-   * Quanto falta para chegar de uma data a um registro existente lá na frente só com intervalos obrigatórios
-   * (`minimo` a `maximo` dias, só em múltiplos de 7 se o tipo tem um único dia da semana obrigatório): 0 se dá para
-   * chegar; senão, os dias que o intervalo longo inevitável passa do máximo (o dono prefere o longo ao colado).
+   * Caminho de uma data até um registro que já existe lá na frente (`alvo`), andando só por datas em que o tipo pode
+   * cair de verdade: dia da semana obrigatório e dia sem outra sessão (auditoria 6, M1: antes contava passos de 63, 70
+   * ou 77 dias sem ver se aqueles domingos estavam livres). Devolve o melhor caminho possível a partir da data: menos
+   * intervalos fora de `minimo`–`maximo`; depois nenhum curto demais (o dono prefere o longo ao colado); depois o menor
+   * excesso sobre o máximo; depois menos vezes ocupando o último fim de semana livre de um mês (o intervalo pesa mais
+   * que o fim de semana livre: decisão do dono, auditoria 6).
    */
-  private faltaAteProxima(doTipo: Premissa[], minimo: number, maximo: number) {
-    const dias = doTipo.filter((p) => p.modelo === 'dia_semana' && p.forca === 'obrigatoria')
-      .map((p) => (p.parametros as unknown as ParamsDiaSemana).dias);
-    const semanal = dias.some((d) => d.length === 1);
-    const passos: number[] = [];
-    for (let d = minimo; d <= maximo; d++) if (!semanal || d % 7 === 0) passos.push(d);
-    const alcancavel: boolean[] = [true]; // alcancavel[g]: dá para andar g dias com intervalos obrigatórios
-    const fim = 2 * 366;
-    for (let g = 1; g <= fim; g++) alcancavel[g] = passos.some((p) => p <= g && alcancavel[g - p]);
-    return (de: DataISO, ate: DataISO): number => {
-      const g = diferencaDias(de, ate);
-      if (g > fim || alcancavel[g]) return 0;
-      // a melhor cadeia termina num intervalo longo: quanto ele passa do máximo
-      for (let r = g - maximo - 1; r >= 0; r--) if (alcancavel[r]) return g - r - maximo;
-      return Number.MAX_SAFE_INTEGER; // perto demais: pior que qualquer intervalo longo
+  private caminhoAte(tipoId: string, doTipo: Premissa[], alvo: DataISO, minimo: number, maximo: number): (data: DataISO) => Adiante {
+    const validas = diasEntre(this.inicio, somarDias(alvo, -1)).filter(this.diaPossivel(doTipo));
+    // datas que, com uma sessão do tipo, deixam um mês sem fim de semana livre
+    const premissasFds = this.ativas.filter((p) => p.forca === 'obrigatoria' && this.premissasFimDeSemanaLivre.has(p.id));
+    const ctxFds = { ...this.ctx, premissas: premissasFds, registros: this.registros };
+    const antesFds = new Set(premissasFds.length > 0 ? validarTudo(ctxFds).map((a) => a.chave) : []);
+    const memoFds = new Map<DataISO, number>();
+    const usaFds = (data: DataISO): number => {
+      if (premissasFds.length === 0) return 0;
+      let n = memoFds.get(data);
+      if (n === undefined) {
+        const teste: Registro = { id: '__caminho__', tipo_id: tipoId, data, hora: null, titulo: '', descricao: null,
+          status: 'pendente', origem: 'motor', chave_geracao: null, atualizado_em: '' };
+        n = validarTudo({ ...ctxFds, registros: [...this.registros, teste] }).filter((a) => !antesFds.has(a.chave)).length;
+        memoFds.set(data, n);
+      }
+      return n;
     };
+    const menor = (a: Adiante, b: Adiante) => (a.quebrados - b.quebrados || a.colados - b.colados || a.excesso - b.excesso || a.fds - b.fds) < 0;
+    const custo = new Map<DataISO, Adiante>();
+    const apartirDe = (x: DataISO): Adiante => {
+      let m: Adiante = { ...penalidade(diferencaDias(x, alvo), minimo, maximo), fds: 0 }; // direto até o alvo
+      for (const y of validas) {
+        if (y <= x) continue;
+        const resto = custo.get(y)!; const passo = penalidade(diferencaDias(x, y), minimo, maximo);
+        const total = { quebrados: passo.quebrados + resto.quebrados, colados: passo.colados + resto.colados,
+          excesso: passo.excesso + resto.excesso, fds: usaFds(y) + resto.fds };
+        if (menor(total, m)) m = total;
+      }
+      return m;
+    };
+    for (let i = validas.length - 1; i >= 0; i--) custo.set(validas[i], apartirDe(validas[i]));
+    return (data) => custo.get(data) ?? apartirDe(data);
   }
 
-  private sugestao(tipoId: string, escolha: { data: DataISO; ressalvas: Alerta[] }, chave: string,
+  /**
+   * Ordem das primeiras do ano (Quadro → Direção → Caráter Instrutivo), quando um tipo mais adiante na ordem já tem a
+   * sua primeira (ex.: Caráter Instrutivo lançado à mão em 05/02) e o tipo do meio ainda não: a primeira deste tipo
+   * precisa deixar lugar para a do meio, antes daquela. Devolve, para cada data candidata, 1 se o tipo seguinte ficaria
+   * sem nenhuma data livre de alerta obrigatório. Sem isso o Quadro saía em 17/02 e a Direção, que tem de vir depois do
+   * Quadro e antes do Caráter Instrutivo, ficava sem data: o ano saía sem Direção (auditoria 6, A1-a).
+   */
+  private semLugarParaOSeguinte(tipoId: string): ((data: DataISO) => number) | undefined {
+    const primeira = (t: string) => this.registros.filter((r) => r.tipo_id === t && conta(r) && r.data >= this.inicio && r.data <= this.fim)
+      .map((r) => r.data).sort()[0] as DataISO | undefined;
+    for (const p of this.ativas.filter((x) => x.modelo === 'ordem_primeiras' && x.forca === 'obrigatoria')) {
+      const seq = (p.parametros as unknown as ParamsOrdemPrimeiras).sequencia;
+      const i = seq.indexOf(tipoId);
+      const seguinte = seq[i + 1];
+      // se o seguinte já tem a sua primeira, a conferência normal já compara as duas datas
+      if (i < 0 || !seguinte || primeira(tipoId) || primeira(seguinte)) continue;
+      const teto = seq.slice(i + 2).map(primeira).find((d) => d !== undefined);
+      if (!teto) continue;
+      const janela = this.ativas.find((x) => x.modelo === 'janela_primeira' && x.forca === 'obrigatoria' && x.tipo_alvo_id === seguinte)
+        ?.parametros as unknown as ParamsJanelaPrimeira | undefined;
+      const memo = new Map<DataISO, number>();
+      return (data) => {
+        let n = memo.get(data);
+        if (n !== undefined) return n;
+        const de = maiorData(somarDias(data, 1), janela ? `${this.ctx.ano}-${janela.de}` : this.inicio);
+        const ate = menorData(somarDias(teto, -1), janela ? `${this.ctx.ano}-${janela.ate}` : this.fim);
+        n = 1;
+        if (de <= ate) {
+          this.registros.push({ id: '__primeira__', tipo_id: tipoId, data, hora: null, titulo: '', descricao: null,
+            status: 'pendente', origem: 'motor', chave_geracao: null, atualizado_em: '' });
+          try {
+            const e = this.melhor(seguinte, diasEntre(de, ate), { bastaSemObrigatorio: true,
+              oculto: (r) => r.tipo_id === seguinte && r.data > ate && r.data <= this.fim });
+            if (e && e.custo.obrig === 0) n = 0;
+          } finally { this.registros.pop(); }
+        }
+        memo.set(data, n);
+        return n;
+      };
+    }
+    return undefined;
+  }
+
+  private sugestao(tipoId: string, escolha: { data: DataISO; ressalvas: Alerta[]; obrigatorios?: Alerta[] }, chave: string,
     driver: Premissa, anterior?: Registro): Sugestao {
     const nome = nomeTipo(this.ctx, tipoId);
     const partes = [NOMES_DIAS[diaDaSemana(escolha.data)]];
     if (anterior && anoDe(anterior.data) >= this.ctx.ano - 1) {
       partes.push(`${diferencaDias(anterior.data, escolha.data)} dias da anterior`);
     }
-    partes.push(escolha.ressalvas.length === 0
-      ? 'atende todas as preferências'
-      : `ressalvas: ${escolha.ressalvas.map((a) => a.mensagem).join('; ')}`);
+    const obrigatorios = escolha.obrigatorios ?? [];
+    // a "menos ruim": nenhuma data escapava de alerta obrigatório; a sugestão sai mesmo assim, dizendo qual ficou
+    if (obrigatorios.length > 0) {
+      partes.push(`nenhuma data sem alerta obrigatório; esta fica com: ${obrigatorios.map((a) => a.mensagem).join('; ')}`);
+    }
+    if (escolha.ressalvas.length > 0) partes.push(`ressalvas: ${escolha.ressalvas.map((a) => a.mensagem).join('; ')}`);
+    else if (obrigatorios.length === 0) partes.push('atende todas as preferências');
     return {
       tipoId, data: escolha.data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: driver.id,
       motivo: `${nome} em ${formatarDataCurta(escolha.data)}: ${partes.join(', ')}.`, status: 'pendente',
@@ -517,9 +742,19 @@ class Gerador {
   }
 }
 
-/** Ocorrência que o motor não conseguiu sugerir: o alerta tem a força da premissa que pedia a ocorrência. */
-function naoSugerida(p: Premissa, chave: string, mensagem: string): Alerta {
-  return { chave: `nao:${chave}`, forca: p.forca, premissaId: p.id, registrosIds: [], mensagem };
+/**
+ * Ocorrência que o motor não conseguiu sugerir: o alerta tem a força da premissa que pedia a ocorrência, a menos que
+ * quem chama diga outra (na cadeia de intervalos, faltar uma sessão do tipo é sempre obrigatório).
+ */
+function naoSugerida(p: Premissa, chave: string, mensagem: string, forca: Alerta['forca'] = p.forca): Alerta {
+  return { chave: `nao:${chave}`, forca, premissaId: p.id, registrosIds: [], mensagem };
+}
+
+/** Um intervalo de `dias` entre duas ocorrências: dentro de `minimo`–`maximo`, curto demais ou longo demais. */
+function penalidade(dias: number, minimo: number, maximo: number): Omit<Adiante, 'fds'> {
+  if (dias < minimo) return { quebrados: 1, colados: 1, excesso: 0 };
+  if (dias > maximo) return { quebrados: 1, colados: 0, excesso: dias - maximo };
+  return { quebrados: 0, colados: 0, excesso: 0 };
 }
 
 /** Registro de mentira só para servir de "anterior" no cálculo do intervalo. */

@@ -2,7 +2,7 @@ import { Check, CalendarClock, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listarTipos } from '../../dados/cadastros';
-import { definirStatus, listarConfirmadosDoTipo, listarPendentes, voltarParaPendente } from '../../dados/geracao';
+import { decidirPendentes, listarConfirmadosDoTipo, listarPendentes, tamanhoDaFila, voltarParaPendente } from '../../dados/geracao';
 import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta } from '../../dominio/datas';
 import { proximos } from '../../dominio/lista';
 import type { Registro, TipoRegistro } from '../../dominio/tipos';
@@ -12,6 +12,7 @@ import { listarPremissas } from '../../dados/premissas';
 import { escolhasDeCasal, motivoSemTitulo, tipoCasal } from '../../dominio/pendentes';
 import { useConfirmacao } from '../componentes/Confirmacao';
 import { filaMudou } from '../componentes/filaPendentes';
+import { comRede, mensagemDeFalha } from '../erroDeRede';
 
 
 /** Quanto tempo o "Desfazer" fica na tela depois de confirmar ou descartar. */
@@ -24,7 +25,9 @@ export default function Pendentes() {
   const [carregando, setCarregando] = useState(true);
   const [tiposProntos, setTiposProntos] = useState(false);
   const [erro, setErro] = useState(false);
-  const [erroSalvar, setErroSalvar] = useState(false);
+  const [erroSalvar, setErroSalvar] = useState('');
+  // parte do que o editor mandou confirmar ou descartar já tinha sido decidida por outra pessoa (a fila estava velha)
+  const [jaDecididos, setJaDecididos] = useState(0);
   const [salvando, setSalvando] = useState(false);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [dialogo, confirmar] = useConfirmacao();
@@ -35,7 +38,7 @@ export default function Pendentes() {
 
   const recarregar = useCallback(async () => {
     try {
-      const lista = await listarPendentes();
+      const lista = await comRede(listarPendentes);
       setPendentes(lista);
       setSelecionados((s) => new Set([...s].filter((id) => lista.some((r) => r.id === id))));
       setErro(false);
@@ -48,9 +51,13 @@ export default function Pendentes() {
 
   useEffect(() => {
     // espera os tipos para não mostrar "Registro" no lugar do tipo por um instante
-    listarTipos().then(setTipos).catch(() => setTipos([])).finally(() => setTiposProntos(true));
+    comRede(listarTipos).then(setTipos).catch(() => setTipos([])).finally(() => setTiposProntos(true));
     recarregar();
   }, [recarregar]);
+  // depois de uma ação: sem internet a fila fica como está (a mensagem da ação já diz "Sem conexão"), em vez de sumir
+  const atualizarFila = async () => { if (navigator.onLine) await recarregar(); };
+  const tentarDeNovo = () => { setCarregando(true); setErro(false); recarregar(); };
+  const FALHA_SALVAR = 'Não foi possível salvar. Tente de novo.';
 
   // semestres com mais de um 5º sábado reservado para a Sessão de Casal: o editor escolhe o mês
   // as Casais já confirmadas tiram o semestre da pergunta
@@ -59,13 +66,13 @@ export default function Pendentes() {
   const [idCasal, setIdCasal] = useState<string | undefined>();
   useEffect(() => {
     let vivo = true;
-    listarPremissas().then((ps) => { if (vivo) setIdCasal(tipoCasal(ps)); }).catch(() => {});
+    comRede(listarPremissas).then((ps) => { if (vivo) setIdCasal(tipoCasal(ps)); }).catch(() => {});
     return () => { vivo = false; };
   }, []);
   useEffect(() => {
     if (!idCasal) return;
     let vivo = true;
-    listarConfirmadosDoTipo(idCasal).then((l) => { if (vivo) setCasaisConfirmadas(l); }).catch(() => {});
+    comRede(() => listarConfirmadosDoTipo(idCasal)).then((l) => { if (vivo) setCasaisConfirmadas(l); }).catch(() => {});
     return () => { vivo = false; };
   }, [idCasal, pendentes]);
   const escolhas = useMemo(() => escolhasDeCasal(pendentes, idCasal, casaisConfirmadas), [pendentes, idCasal, casaisConfirmadas]);
@@ -88,18 +95,22 @@ export default function Pendentes() {
       });
       if (!ok) return;
     }
-    setSalvando(true);
+    setSalvando(true); setJaDecididos(0);
     try {
-      await definirStatus(ids, status);
-      setErroSalvar(false);
+      // só muda quem ainda está pendente: o que outra pessoa já confirmou ou descartou fica como ela deixou
+      const mudados = await comRede(() => decidirPendentes(ids, status));
+      setErroSalvar('');
       setSelecionados((s) => new Set([...s].filter((id) => !ids.includes(id))));
-      lembrarDesfazer([{ ids, status }], plural(ids.length, status === 'confirmado' ? 'confirmado' : 'descartado'));
+      setJaDecididos(ids.length - mudados.length);
+      // o Desfazer só volta o que esta ação mudou
+      if (mudados.length > 0) lembrarDesfazer([{ ids: mudados, status }], plural(mudados.length, status === 'confirmado' ? 'confirmado' : 'descartado'));
+      else { clearTimeout(relogio.current); setDesfazer(null); }
       filaMudou();
-    } catch {
-      setErroSalvar(true);
+    } catch (e) {
+      setErroSalvar(mensagemDeFalha(e, FALHA_SALVAR));
     } finally {
       setSalvando(false);
-      await recarregar();
+      await atualizarFila();
     }
   }
 
@@ -112,26 +123,29 @@ export default function Pendentes() {
   /** Casal: confirma o mês escolhido e descarta os outros 5º sábados do semestre. */
   async function escolherCasal(escolhida: Registro, opcoes: Registro[]) {
     const outras = opcoes.filter((r) => r.id !== escolhida.id).map((r) => r.id);
-    setSalvando(true);
+    setSalvando(true); setJaDecididos(0);
     try {
-      await definirStatus([escolhida.id], 'confirmado');
+      const confirmada = await comRede(() => decidirPendentes([escolhida.id], 'confirmado'));
+      // outra pessoa já decidiu esta reserva: não descarta as outras por conta de uma escolha que não valeu
+      if (confirmada.length === 0) { setJaDecididos(1); clearTimeout(relogio.current); setDesfazer(null); return; }
+      let descartadas: string[];
       try {
-        await definirStatus(outras, 'descartado');
+        descartadas = await decidirPendentes(outras, 'descartado');
       } catch (e) {
         // não deixa a escolha pela metade: volta a escolhida para pendente
         await voltarParaPendente([escolhida.id], 'confirmado').catch(() => {});
         throw e;
       }
-      setErroSalvar(false);
+      setErroSalvar('');
       setSelecionados((s) => new Set([...s].filter((id) => id !== escolhida.id && !outras.includes(id))));
-      lembrarDesfazer([{ ids: [escolhida.id], status: 'confirmado' }, { ids: outras, status: 'descartado' }],
+      lembrarDesfazer([{ ids: [escolhida.id], status: 'confirmado' }, { ids: descartadas, status: 'descartado' }],
         `Casal em ${formatarDataCurta(escolhida.data)}`);
       filaMudou();
-    } catch {
-      setErroSalvar(true);
+    } catch (e) {
+      setErroSalvar(mensagemDeFalha(e, FALHA_SALVAR));
     } finally {
       setSalvando(false);
-      await recarregar();
+      await atualizarFila();
     }
   }
 
@@ -140,12 +154,12 @@ export default function Pendentes() {
     clearTimeout(relogio.current);
     const { partes } = desfazer;
     setDesfazer(null);
-    setSalvando(true);
+    setSalvando(true); setJaDecididos(0);
     try {
-      for (const p of partes) await voltarParaPendente(p.ids, p.status);
-      setErroSalvar(false); filaMudou();
-    } catch { setErroSalvar(true); }
-    finally { setSalvando(false); await recarregar(); }
+      await comRede(async () => { for (const p of partes) await voltarParaPendente(p.ids, p.status); });
+      setErroSalvar(''); filaMudou();
+    } catch (e) { setErroSalvar(mensagemDeFalha(e, FALHA_SALVAR)); }
+    finally { setSalvando(false); await atualizarFila(); }
   }
 
   function alternar(id: string) {
@@ -166,11 +180,26 @@ export default function Pendentes() {
         <button type="button" onClick={() => navegar('/registrar/novo')}><Plus aria-hidden /> Novo registro</button>
       </header>
 
-      <h2 className="sem-topo pendentes-titulo">Pendentes <span className="sutil num">{carregando ? '' : pendentes.length}</span></h2>
+      <h2 className="sem-topo pendentes-titulo">Pendentes <span className="sutil num">{carregando || erro ? '' : tamanhoDaFila(pendentes.length, escolhas)}</span></h2>
       <p className="sutil ajuda-pendentes">Sugestões do motor e registros a confirmar. Confirme, mova para outra data ou descarte.</p>
-      {erroSalvar && <p className="erro" role="alert">Não foi possível salvar. Tente de novo.</p>}
+      {erroSalvar && <p className="erro" role="alert">{erroSalvar}</p>}
+      {jaDecididos > 0 && (
+        <p className="aviso" role="status">
+          <span>
+            {jaDecididos === 1
+              ? '1 registro já tinha sido confirmado ou descartado por outra pessoa e ficou como ela deixou.'
+              : `${jaDecididos} registros já tinham sido confirmados ou descartados por outra pessoa e ficaram como ela deixou.`}
+            {' '}A fila abaixo está atualizada.
+          </span>
+        </p>
+      )}
       {carregando || !tiposProntos ? <p className="carregando">Carregando…</p>
-        : erro ? <p className="erro" role="alert">Não foi possível carregar os pendentes. Confira a internet.</p>
+        : erro ? (
+          <p className="erro" role="alert">
+            Não foi possível carregar os pendentes. Confira a internet.{' '}
+            <button type="button" className="link" onClick={tentarDeNovo}>Tentar de novo</button>
+          </p>
+        )
         : pendentes.length === 0 ? <p className="vazio">Nenhum registro pendente. Para criar as sugestões do ano, use “Gerar” na aba Premissas.</p>
         : <>
           {escolhas.map((e) => (

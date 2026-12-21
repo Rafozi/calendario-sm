@@ -1,0 +1,157 @@
+/**
+ * Prova do processo de `docs/operacao/versao.md`, para ele não depender de memória:
+ * - todo modelo de premissa que o banco aceita é conhecido deste app (e vice-versa);
+ * - uma migração que acrescenta um modelo também sobe `app_config.versao_minima`, na própria migração;
+ * - a última `versao_minima` das migrações é a `VERSAO_APP`, seja qual for a forma de escrever (insert ou update).
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { VERSAO_APP } from '../../src/app/versao';
+import { MODELO_INFO, ehModeloConhecido } from '../../src/dominio/motor/formulario';
+import { MODELOS } from '../../src/dominio/motor/tipos';
+
+interface Migracao { arquivo: string; numero: number; sql: string }
+
+/** A migração 20 criou o contrato de versão; antes dela não havia `versao_minima` para subir. */
+const PRIMEIRA_COM_CONTRATO = 20;
+
+const semComentarios = (sql: string) => sql.replace(/--.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** Lista de modelos do último `check (modelo in (...))` do texto; null se a migração não mexe nisso. */
+export function modelosAceitos(sql: string): string[] | null {
+  const achados = [...semComentarios(sql).matchAll(/check\s*\(\s*\(?\s*modelo\s+in\s*\(([^)]*)\)/gi)];
+  const ultimo = achados.at(-1);
+  return ultimo ? [...ultimo[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : null;
+}
+
+/**
+ * O valor de `versao_minima` que a migração grava; null se não grava. Reconhece
+ * `insert into app_config (chave, valor) values ('versao_minima', 'N')` (com ou sem `on conflict`) e
+ * `update app_config set valor = 'N' where chave = 'versao_minima'`. Vale a última ocorrência do texto.
+ */
+export function versaoMinimaGravada(sql: string): number | null {
+  const limpo = semComentarios(sql);
+  const formas = [
+    /\(\s*'versao_minima'\s*,\s*'?(\d+)'?\s*\)/gi,
+    /update\s+(?:public\.)?app_config\s+set\s+valor\s*=\s*'?(\d+)'?(?:::text)?\s+where\s+chave\s*=\s*'versao_minima'/gi,
+  ];
+  const achados = formas.flatMap((f) => [...limpo.matchAll(f)]).sort((a, b) => a.index - b.index);
+  const ultimo = achados.at(-1);
+  return ultimo ? Number(ultimo[1]) : null;
+}
+
+/** Migrações que quebram o processo: acrescentam modelo sem subir a versão, ou sobem para um número errado. */
+export function problemasDeVersao(migracoes: Migracao[]): string[] {
+  const problemas: string[] = [];
+  let aceitos: string[] = [];
+  for (const m of migracoes) {
+    const lista = modelosAceitos(m.sql);
+    const versao = versaoMinimaGravada(m.sql);
+    if (versao !== null && versao > m.numero) {
+      problemas.push(`${m.arquivo}: versao_minima ${versao} é maior do que o número da migração (${m.numero})`);
+    }
+    if (!lista) continue;
+    const novos = lista.filter((x) => !aceitos.includes(x));
+    aceitos = lista;
+    if (m.numero < PRIMEIRA_COM_CONTRATO || novos.length === 0) continue;
+    if (versao === null) {
+      problemas.push(`${m.arquivo}: acrescenta o modelo ${novos.join(', ')} e não sobe versao_minima`);
+    } else if (versao !== m.numero) {
+      problemas.push(`${m.arquivo}: acrescenta o modelo ${novos.join(', ')} e grava versao_minima ${versao}; deveria ser ${m.numero}`);
+    }
+  }
+  return problemas;
+}
+
+const DIR = 'supabase/migrations';
+const migracoes: Migracao[] = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort().map((arquivo) => ({
+  arquivo,
+  // 20261220000021_nome.sql → 21
+  numero: Number(arquivo.slice(8, 14)),
+  sql: readFileSync(`${DIR}/${arquivo}`, 'utf8'),
+}));
+
+describe('leitura das migrações (com SQL de exemplo)', () => {
+  it('acha a lista de modelos na criação da tabela e no `add constraint`', () => {
+    expect(modelosAceitos("create table premissas (modelo text not null check (modelo in ('a', 'b')));")).toEqual(['a', 'b']);
+    expect(modelosAceitos(`alter table premissas add constraint premissas_modelo_check check (modelo in ('a',
+      'b', 'c'));`)).toEqual(['a', 'b', 'c']);
+    expect(modelosAceitos('alter table premissas add column x int;')).toBeNull();
+    expect(modelosAceitos("-- check (modelo in ('comentado'))\nselect 1;")).toBeNull();
+  });
+
+  it('acha versao_minima nas duas formas de escrever', () => {
+    expect(versaoMinimaGravada("insert into app_config (chave, valor) values ('versao_minima', '20')\n  on conflict (chave) do update set valor = excluded.valor;")).toBe(20);
+    expect(versaoMinimaGravada("update app_config set valor = '22' where chave = 'versao_minima';")).toBe(22);
+    expect(versaoMinimaGravada("UPDATE public.app_config\n  SET valor = '23'\n  WHERE chave = 'versao_minima';")).toBe(23);
+    expect(versaoMinimaGravada("-- update app_config set valor = '99' where chave = 'versao_minima';\nselect 1;")).toBeNull();
+    expect(versaoMinimaGravada('grant all on app_config to service_role;')).toBeNull();
+  });
+
+  const base: Migracao = { arquivo: '18_base.sql', numero: 18, sql: "alter table premissas add constraint c check (modelo in ('a'));" };
+
+  it('migração que acrescenta um modelo sem subir a versão é acusada', () => {
+    const esquecida: Migracao = { arquivo: '22_modelo_novo.sql', numero: 22,
+      sql: "alter table premissas add constraint c check (modelo in ('a', 'novo'));" };
+    expect(problemasDeVersao([base, esquecida])).toEqual(['22_modelo_novo.sql: acrescenta o modelo novo e não sobe versao_minima']);
+  });
+
+  it('com a versão na própria migração (insert ou update), passa', () => {
+    const lista = "alter table premissas add constraint c check (modelo in ('a', 'novo'));";
+    for (const versao of [
+      "insert into app_config (chave, valor) values ('versao_minima', '22') on conflict (chave) do update set valor = excluded.valor;",
+      "update app_config set valor = '22' where chave = 'versao_minima';",
+    ]) {
+      expect(problemasDeVersao([base, { arquivo: '22.sql', numero: 22, sql: `${lista}\n${versao}` }])).toEqual([]);
+    }
+  });
+
+  it('versão com número diferente do da migração é acusada', () => {
+    const sql = "alter table premissas add constraint c check (modelo in ('a', 'novo'));\nupdate app_config set valor = '21' where chave = 'versao_minima';";
+    expect(problemasDeVersao([base, { arquivo: '22.sql', numero: 22, sql }])).toHaveLength(1);
+    const adiantada = "update app_config set valor = '30' where chave = 'versao_minima';";
+    expect(problemasDeVersao([base, { arquivo: '22.sql', numero: 22, sql: adiantada }])).toHaveLength(1);
+  });
+
+  it('retirar um modelo ou repetir a mesma lista não exige versão nova', () => {
+    expect(problemasDeVersao([base, { arquivo: '22.sql', numero: 22, sql: base.sql }])).toEqual([]);
+  });
+});
+
+describe('migrações do repositório × app', () => {
+  const ultimaLista = migracoes.map((m) => modelosAceitos(m.sql)).filter((l) => l !== null).at(-1) ?? [];
+
+  it('as migrações são lidas e numeradas em ordem', () => {
+    expect(migracoes.length).toBeGreaterThan(20);
+    expect(migracoes.every((m) => Number.isInteger(m.numero) && m.numero > 0)).toBe(true);
+    expect(migracoes.map((m) => m.numero)).toEqual([...migracoes.map((m) => m.numero)].sort((a, b) => a - b));
+    expect(new Set(migracoes.map((m) => m.numero)).size).toBe(migracoes.length);
+  });
+
+  it('todo modelo que o banco aceita é conhecido deste app', () => {
+    expect(ultimaLista.length).toBeGreaterThan(0);
+    expect(ultimaLista.filter((m) => !ehModeloConhecido(m))).toEqual([]);
+    expect(ultimaLista.filter((m) => !Object.hasOwn(MODELO_INFO, m))).toEqual([]);
+  });
+
+  it('todo modelo que o app oferece é aceito pelo banco', () => {
+    expect(MODELOS.filter((m) => !ultimaLista.includes(m))).toEqual([]);
+    expect(Object.keys(MODELO_INFO).sort()).toEqual([...MODELOS].sort());
+  });
+
+  it('nenhuma migração acrescenta modelo sem subir versao_minima na própria migração', () => {
+    expect(problemasDeVersao(migracoes)).toEqual([]);
+  });
+
+  it('a última versao_minima das migrações (insert ou update) é a VERSAO_APP', () => {
+    const gravadas = migracoes.map((m) => versaoMinimaGravada(m.sql)).filter((v) => v !== null);
+    expect(gravadas.length).toBeGreaterThan(0);
+    expect(gravadas.at(-1)).toBe(VERSAO_APP);
+    // versao_minima nunca desce: um app que já foi bloqueado não pode voltar a gerar com o banco mais novo
+    expect(gravadas).toEqual([...gravadas].sort((a, b) => a - b));
+  });
+
+  it('o app não está à frente das migrações', () => {
+    expect(VERSAO_APP).toBeLessThanOrEqual(migracoes.at(-1)!.numero);
+  });
+});

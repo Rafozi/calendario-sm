@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, ListFilter, Lock, Plus, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { disponivelEm, limiteVisivel, mesBloqueado } from '../../dominio/acesso';
 import type { Registro } from '../../dominio/tipos';
 import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta, gradeDoMes, hojeBrasil } from '../../dominio/datas';
@@ -13,18 +13,48 @@ import RegistroItem from '../componentes/RegistroItem';
 import { useSessao } from '../sessao';
 import { useDadosCalendario } from '../useDadosCalendario';
 import { plural } from '../../dominio/plural';
+import { avisar } from '../componentes/Retorno';
 
 const ORDEM_SEMANA = [1, 2, 3, 4, 5, 6, 0];
 const cor = (c: string) => ({ '--c': c }) as CSSProperties;
+const doisDigitos = (n: number) => String(n).padStart(2, '0');
+/** "sex, 01/01/2027": com o ano, porque o aviso fala de datas de outro ano. */
+const dataComAno = (d: string) => `${formatarDataCurta(d)}/${deISO(d).ano}`;
+
+/** Mês da URL (`?mes=2027-02`), se for um mês de verdade. */
+function mesDaURL(v: string | null): { ano: number; mes: number } | null {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(v ?? '');
+  if (!m) return null;
+  const ano = Number(m[1]);
+  return ano >= 1900 && ano <= 2200 ? { ano, mes: Number(m[2]) } : null;
+}
+/** Dia da URL (`?dia=2027-02-13`), se for uma data de verdade. */
+function diaDaURL(v: string | null): string | null {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const t = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === v ? v : null;
+}
 
 export default function Calendario() {
   const hoje = hojeBrasil();
   const { nivel, editor } = useSessao();
   const navegar = useNavigate();
-  const [{ ano, mes }, setMes] = useState(() => deISO(hoje));
+  // Mês e dia aberto ficam na URL (?mes=2027-02&dia=2027-02-13), não em estado da tela: o formulário é outra rota e
+  // desmonta o Calendário; ao voltar dele (Salvar ou Cancelar) a tela reabre no mesmo mês e no mesmo dia, em vez de
+  // no mês de hoje (auditoria 6, M3). Sem parâmetros é o mês de hoje, com o dia fechado.
+  const [params, setParams] = useSearchParams();
+  const mesParam = params.get('mes');
+  const { ano, mes } = useMemo(() => mesDaURL(mesParam) ?? deISO(hoje), [mesParam, hoje]);
+  const diaAberto = diaDaURL(params.get('dia'));
+  const mostrar = (m: { ano: number; mes: number }, dia: string | null) => {
+    const p = new URLSearchParams();
+    const atual = deISO(hoje);
+    if (m.ano !== atual.ano || m.mes !== atual.mes) p.set('mes', `${m.ano}-${doisDigitos(m.mes)}`);
+    if (dia) p.set('dia', dia);
+    setParams(p, { replace: true });
+  };
   const [filtro, setFiltro] = useState<Filtro>(FILTRO_PADRAO);
   const [verFiltros, setVerFiltros] = useState(false);
-  const [diaAberto, setDiaAberto] = useState<string | null>(null);
   const [verBusca, setVerBusca] = useState(false);
   const [rolarParaDia, setRolarParaDia] = useState(false);
   const painelDia = useRef<HTMLDivElement>(null);
@@ -40,14 +70,26 @@ export default function Calendario() {
 
   const mudar = (delta: number) => {
     const t = ano * 12 + (mes - 1) + delta;
-    setMes({ ano: Math.floor(t / 12), mes: (t % 12) + 1, dia: 1 });
-    setDiaAberto(null);
+    mostrar({ ano: Math.floor(t / 12), mes: (t % 12) + 1 }, null);
   };
-  const irParaHoje = () => { setMes(deISO(hoje)); setDiaAberto(hoje); };
+  const irParaHoje = () => mostrar(deISO(hoje), hoje);
   const doDia = diaAberto ? porDia.get(diaAberto) ?? [] : [];
   const escolherDaBusca = (r: Registro) => {
-    setMes(deISO(r.data)); setDiaAberto(r.data); setVerBusca(false); setRolarParaDia(true);
+    // o resultado pode ser de um tipo ou de uma origem que os filtros escondem: o dia abriria com "Nada marcado".
+    // Tira do filtro só o que esconde este registro, e avisa.
+    const tipoOculto = filtro.tiposOcultos.has(r.tipo_id);
+    const origemOculta = filtro.origem !== 'todos' && (filtro.origem === 'regional') !== (r.origem === 'regional');
+    if (tipoOculto || origemOculta) {
+      const tiposOcultos = new Set(filtro.tiposOcultos);
+      tiposOcultos.delete(r.tipo_id);
+      setFiltro({ tiposOcultos, origem: origemOculta ? 'todos' : filtro.origem });
+      avisar('Filtro ajustado para mostrar o registro.');
+    }
+    mostrar(deISO(r.data), r.data); setVerBusca(false); setRolarParaDia(true);
   };
+  // nível com horizonte (Parcial): o mês pode estar liberado só até um dia; os dias seguintes ainda não aparecem
+  const alemDoLimite = (data: string) => limite !== null && data > limite;
+  const parcial = !bloqueado && limite !== null && grade.flat().some((d) => deISO(d).mes === mes && d > limite);
   useEffect(() => {
     if (!rolarParaDia || !painelDia.current) return;
     painelDia.current.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
@@ -93,7 +135,7 @@ export default function Calendario() {
       {bloqueado && nivel?.horizonte_meses != null ? (
         <div className="vazio">
           <Lock aria-hidden size={20} />
-          <p>Este mês fica disponível a partir de {formatarDataCurta(disponivelEm(ano, mes, nivel.horizonte_meses))}.</p>
+          <p>Este mês fica disponível a partir de {dataComAno(disponivelEm(ano, mes, nivel.horizonte_meses))}.</p>
         </div>
       ) : (
         <>
@@ -104,11 +146,11 @@ export default function Calendario() {
               const { dia, mes: m } = deISO(data);
               const ds = diaDaSemana(data);
               const classes = ['dia', m !== mes && 'fora', data === hoje && 'hoje', (ds === 0 || ds === 6) && 'fim-de-semana',
-                data === diaAberto && 'aberto'].filter(Boolean).join(' ');
+                data === diaAberto && 'aberto', alemDoLimite(data) && 'indisponivel'].filter(Boolean).join(' ');
               return (
                 <button type="button" key={data} className={classes} aria-pressed={data === diaAberto}
-                  aria-label={`${formatarDataCurta(data)}${data === hoje ? ', hoje' : ''}${regs.length ? `, ${plural(regs.length, 'registro')}` : ''}`}
-                  onClick={() => setDiaAberto(data === diaAberto ? null : data)}>
+                  aria-label={`${formatarDataCurta(data)}${data === hoje ? ', hoje' : ''}${regs.length ? `, ${plural(regs.length, 'registro')}` : ''}${alemDoLimite(data) ? ', ainda não disponível' : ''}`}
+                  onClick={() => mostrar({ ano, mes }, data === diaAberto ? null : data)}>
                   <span className="numero" aria-hidden>{dia}</span>
                   {regs.map((r) => {
                     const t = porTipo.get(r.tipo_id);
@@ -135,6 +177,9 @@ export default function Calendario() {
             <span><i className="conf" /> Confirmado</span>
             <span><i className="pend" /> A confirmar</span>
           </div>
+          {parcial && limite && (
+            <p className="sutil nota-limite"><Lock aria-hidden size={14} /> Os dias depois de {dataComAno(limite)} ainda não estão disponíveis.</p>
+          )}
           {diaAberto && (
             <div className="dia-aberto" ref={painelDia}>
               <div className="cabecalho">
@@ -146,7 +191,7 @@ export default function Calendario() {
                 )}
               </div>
               {doDia.length === 0
-                ? <p className="vazio">Nada marcado neste dia.</p>
+                ? <p className="vazio">{alemDoLimite(diaAberto) ? 'Este dia ainda não está disponível.' : 'Nada marcado neste dia.'}</p>
                 : (
                   <div className="lista-linhas">
                     {doDia.map((r) => (

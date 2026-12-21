@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { avisar } from './componentes/Retorno';
+import { SEM_CONEXAO, comRede } from './erroDeRede';
 
 /** Busca dados ao abrir a tela, com estado de carregando e de erro. `recarregar` busca de novo. */
 export function useCarregar<T>(buscar: () => Promise<T>) {
@@ -14,9 +15,8 @@ export function useCarregar<T>(buscar: () => Promise<T>) {
   const recarregar = useCallback(async () => {
     const meu = ++pedido.current;
     try {
-      // sem internet, falha na hora: com o token vencido, a renovação do login tentaria por ~25 s antes de falhar
-      if (!navigator.onLine) throw new Error('sem internet');
-      const d = await ref.current(); if (meu === pedido.current) { setDados(d); setErro(false); } }
+      // sem internet, falha na hora (veja comRede)
+      const d = await comRede(() => ref.current()); if (meu === pedido.current) { setDados(d); setErro(false); } }
     catch { if (meu === pedido.current) setErro(true); }
     finally { if (meu === pedido.current) setCarregando(false); }
   }, []);
@@ -40,10 +40,10 @@ export function useAcao() {
   const executar = useCallback(async (acao: () => Promise<unknown>, ok: string, falha: string) => {
     setErro('');
     // sem internet nem tenta: a renovação do login (token vencido) esperaria ~25 s antes de falhar
-    if (!navigator.onLine) { setErro('Sem conexão. Tente de novo quando a internet voltar.'); return false; }
+    if (!navigator.onLine) { setErro(SEM_CONEXAO); return false; }
     setOcupado(true);
     try { await acao(); if (ok) avisar(ok); return true; }
-    catch { setErro(navigator.onLine ? falha : 'Sem conexão. Tente de novo quando a internet voltar.'); return false; }
+    catch { setErro(navigator.onLine ? falha : SEM_CONEXAO); return false; }
     finally { setOcupado(false); }
   }, []);
   return { erro, ocupado, executar, limparErro: () => setErro('') };

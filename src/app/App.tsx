@@ -7,6 +7,7 @@ import AvisoNovaVersao from './componentes/AvisoNovaVersao';
 import AvisoVersao from './componentes/AvisoVersao';
 import Retorno from './componentes/Retorno';
 import FronteiraDeErro from './componentes/FronteiraDeErro';
+import TelaEntrada from './componentes/TelaEntrada';
 import Entrar from './paginas/Entrar';
 import Convite from './paginas/Convite';
 import Recuperar from './paginas/Recuperar';
@@ -37,7 +38,7 @@ function RequerLogin({ children }: { children: ReactNode }) {
   if (carregando) return <p className="carregando">Carregando…</p>;
   if (!usuario && falhou) return <ContaNaoConferida recarregar={recarregar} />;
   if (!usuario) return <Navigate to="/entrar" replace />;
-  if (!usuario.ativo) return <p className="aviso">Seu acesso foi desativado. Fale com a coordenação.</p>;
+  if (!usuario.ativo) return <AcessoDesativado />;
   return (
     <>
       <DicaInstalar />
@@ -53,6 +54,21 @@ function RequerLogin({ children }: { children: ReactNode }) {
       </main>
       <Navegacao />
     </>
+  );
+}
+
+/** Conta desativada pela coordenação: explica, e deixa sair (para entrar com outra conta). */
+function AcessoDesativado() {
+  const { usuario, sair } = useSessao();
+  return (
+    <TelaEntrada titulo="Calendário Samaúma" subtitulo="Seu acesso foi desativado.">
+      <p>
+        {usuario?.nome ? `${usuario.nome}, a` : 'A'} coordenação desativou esta conta, e por isso o calendário não aparece.
+        Se foi engano, fale com a coordenação do núcleo para reativar.
+      </p>
+      <button type="button" onClick={() => { sair(); }}>Sair</button>
+      <p className="sutil">Saindo, você pode entrar com outra conta neste aparelho.</p>
+    </TelaEntrada>
   );
 }
 

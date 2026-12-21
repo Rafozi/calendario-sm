@@ -13,6 +13,14 @@ export type DadosRegistro = {
 export class ConflitoEdicao extends Error {
   constructor() { super('Este registro foi alterado por outra pessoa.'); }
 }
+/** O registro não existe: o id é inválido, ou ele foi excluído (por outra pessoa, se a tela já o tinha aberto). */
+export class RegistroInexistente extends Error {
+  constructor() { super('Registro não encontrado.'); }
+}
+/** Passado no lugar da versão em `atualizarRegistro`: grava por cima do que outra pessoa salvou (escolha explícita). */
+export const SOBRESCREVER = Symbol('sobrescrever');
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const normalizar = (r: Registro): Registro => ({ ...r, hora: r.hora ? r.hora.slice(0, 5) : null });
 
@@ -23,9 +31,13 @@ export async function listarRegistros(de: DataISO, ate: DataISO): Promise<Regist
   return linhas.map(normalizar);
 }
 
+/** Lança `RegistroInexistente` quando não há registro com esse id; qualquer outro erro é falha de carga (rede, servidor). */
 export async function buscarRegistro(id: string): Promise<Registro> {
-  const { data, error } = await supabase.from('registros').select(COLUNAS).eq('id', id).single();
+  // id que não é UUID nem vai ao banco (que responderia erro de sintaxe, parecido com uma falha)
+  if (!UUID.test(id)) throw new RegistroInexistente();
+  const { data, error } = await supabase.from('registros').select(COLUNAS).eq('id', id).maybeSingle();
   if (error) throw error;
+  if (!data) throw new RegistroInexistente();
   return normalizar(data);
 }
 
@@ -35,13 +47,26 @@ export async function criarRegistro(d: DadosRegistro): Promise<Registro> {
   return normalizar(data);
 }
 
-export async function atualizarRegistro(id: string, d: DadosRegistro, atualizadoEmAnterior: string | null): Promise<Registro> {
+/**
+ * Grava a edição só se o registro ainda está na versão que a tela abriu (`atualizado_em`). Sem versão não grava:
+ * uma tela que não conseguiu carregar o registro gravaria por cima dele (auditoria 6, A1). Para gravar por cima de
+ * propósito, passe `SOBRESCREVER`. Lança `ConflitoEdicao` se outra pessoa salvou antes e `RegistroInexistente` se
+ * o registro foi excluído.
+ */
+export async function atualizarRegistro(id: string, d: DadosRegistro, versao: string | typeof SOBRESCREVER): Promise<Registro> {
+  if (versao !== SOBRESCREVER && (typeof versao !== 'string' || !versao)) {
+    throw new Error('atualizarRegistro: sem a versão do registro não grava.');
+  }
   let q = supabase.from('registros').update(d).eq('id', id);
-  if (atualizadoEmAnterior) q = q.eq('atualizado_em', atualizadoEmAnterior);
+  if (versao !== SOBRESCREVER) q = q.eq('atualizado_em', versao);
   const { data, error } = await q.select(COLUNAS);
   if (error) throw error;
-  if (data.length === 0) throw new ConflitoEdicao();
-  return normalizar(data[0]);
+  if (data.length > 0) return normalizar(data[0]);
+  if (versao === SOBRESCREVER) throw new RegistroInexistente();
+  // nenhuma linha: outra pessoa salvou antes (a versão mudou) ou excluiu o registro
+  const { data: existe, error: e } = await supabase.from('registros').select('id').eq('id', id).maybeSingle();
+  if (e) throw e;
+  throw existe ? new ConflitoEdicao() : new RegistroInexistente();
 }
 
 export async function excluirRegistro(id: string): Promise<void> {

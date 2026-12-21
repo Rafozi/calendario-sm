@@ -4,6 +4,7 @@ import { NavLink } from 'react-router-dom';
 import { contarPendentes } from '../../dados/geracao';
 import { useSessao } from '../sessao';
 import { aoMudarFila } from './filaPendentes';
+import { comRede } from '../erroDeRede';
 
 /** Quantos registros esperam confirmação, para o selo da aba Registrar. Recarrega quando a fila muda. */
 function usePendentes(ativo: boolean): number | null {
@@ -11,7 +12,7 @@ function usePendentes(ativo: boolean): number | null {
   useEffect(() => {
     if (!ativo) return;
     let vivo = true;
-    const contar = () => { contarPendentes().then((c) => { if (vivo) setN(c); }).catch(() => {}); };
+    const contar = () => { comRede(contarPendentes).then((c) => { if (vivo) setN(c); }).catch(() => {}); };
     contar();
     const parar = aoMudarFila(contar);
     return () => { vivo = false; parar(); };

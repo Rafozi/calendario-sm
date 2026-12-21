@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CircleAlert, ChevronLeft, ChevronRight, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { listarAniversarios } from '../../dados/cadastros';
+import { aplicarConversoes } from '../../dados/conversoes';
 import { excluirGeracaoDoAno, gravarSugestoes, listarChavesGeracao, resumoGeracaoDoAno, type ResumoGeracao } from '../../dados/geracao';
 import { definirAtiva, listarPremissas } from '../../dados/premissas';
 import { gravarInformacoes, listarRegistros } from '../../dados/registros';
@@ -19,13 +20,15 @@ import ListaAlertas, { type PedidoSuspender } from '../componentes/ListaAlertas'
 import { useSuspender } from '../componentes/Suspender';
 import { plural } from '../../dominio/plural';
 import { useContextoAnos } from '../useContextoAnos';
+import AvisoOffline from '../componentes/AvisoOffline';
+import { SEM_CONEXAO, comRede, mensagemDeFalha } from '../erroDeRede';
 
 export default function Premissas() {
   const navegar = useNavigate();
   const [ano, setAno] = useState(() => anoDePlanejamento());
   const [dialogo, confirmar] = useConfirmacao();
   const anos = useMemo(() => [ano], [ano]);
-  const { premissas, tipos, registros, carregando, erro, recarregar } = useContextoAnos(anos);
+  const { premissas, tipos, registros, carregando, erro, recarregar, offlineDesde } = useContextoAnos(anos);
   const [erroSalvar, setErroSalvar] = useState('');
   const [gerando, setGerando] = useState(false);
   const [erroGerar, setErroGerar] = useState('');
@@ -34,8 +37,11 @@ export default function Premissas() {
   const [excluindo, setExcluindo] = useState(false);
   const [aviso, setAviso] = useState('');
   const [dialogoSuspender, suspender] = useSuspender(() => recarregar());
-  const [erroSuspender, setErroSuspender] = useState(false);
-  const aoSuspender = (pedido: PedidoSuspender) => { setErroSuspender(false); suspender(pedido).catch(() => setErroSuspender(true)); };
+  const [erroSuspender, setErroSuspender] = useState('');
+  const aoSuspender = (pedido: PedidoSuspender) => {
+    setErroSuspender('');
+    suspender(pedido).catch((e) => setErroSuspender(mensagemDeFalha(e, 'Não foi possível suspender. Tente de novo.')));
+  };
   // registros por id, para os links dos alertas ("Abrir 07/01") e o nome da sessão no diálogo de Suspender
   const porId = useMemo(() => new Map(registros.map((r) => [r.id, r])), [registros]);
   // o banco exige um app mais novo, ou há regra que este app não conhece: gerar agora erraria o ano
@@ -43,7 +49,7 @@ export default function Premissas() {
   const desatualizado = versaoVelha || premissas.some((p) => !ehModeloConhecido(p.modelo));
 
   const carregarResumo = useCallback(async () => {
-    try { setResumo(await resumoGeracaoDoAno(ano)); } catch { setResumo(null); }
+    try { setResumo(await comRede(() => resumoGeracaoDoAno(ano))); } catch { setResumo(null); }
   }, [ano]);
   useEffect(() => { setResumo(null); setAviso(''); carregarResumo(); }, [carregarResumo]);
 
@@ -68,7 +74,8 @@ export default function Premissas() {
 
   async function alternar(id: string, ativa: boolean) {
     setErroSalvar('');
-    try { await definirAtiva(id, ativa); await recarregar(); } catch { setErroSalvar('Não foi possível salvar. Tente de novo.'); }
+    try { await comRede(() => definirAtiva(id, ativa)); await recarregar(); }
+    catch (e) { setErroSalvar(mensagemDeFalha(e, 'Não foi possível salvar. Tente de novo.')); }
   }
 
   async function gerarAno() {
@@ -89,10 +96,14 @@ export default function Premissas() {
         return;
       }
       const r = gerar({ ano, premissas: premissasAgora, tipos, registros: registrosAgora }, chaves);
+      // antes das sugestões: a Sessão de Escala já registrada no sábado da Transmissão vira a Transmissão (um dia, uma sessão)
+      const convertidas = await aplicarConversoes(r.conversoes);
       const novas = await gravarSugestoes(r.sugestoes);
       filaMudou();
       await Promise.all([recarregar(), carregarResumo()]);
-      setAviso('');
+      setAviso(convertidas === 0 ? '' : convertidas === 1
+        ? 'Uma Sessão de Escala que já estava no sábado da Transmissão virou a Transmissão da Assistência.'
+        : `${convertidas} Sessões de Escala que já estavam no sábado da Transmissão viraram Transmissão da Assistência.`);
       setResultado({ ano, novas, novasInfos, naoSugeridas: r.naoSugeridas,
         confirmadas: r.sugestoes.filter((x) => x.status === 'confirmado').length });
     } catch {
@@ -116,17 +127,19 @@ export default function Premissas() {
     if (!ok) return;
     setExcluindo(true); setErroGerar(''); setResultado(null);
     try {
-      const n = await excluirGeracaoDoAno(ano);
+      const n = await comRede(() => excluirGeracaoDoAno(ano));
       filaMudou();
       await Promise.all([recarregar(), carregarResumo()]);
       setAviso(`${n} registros de ${ano} excluídos. Você pode gerar de novo quando quiser.`);
-    } catch {
-      setErroGerar('Não foi possível excluir. Tente de novo.');
+    } catch (e) {
+      setErroGerar(mensagemDeFalha(e, 'Não foi possível excluir. Tente de novo.'));
     } finally {
       setExcluindo(false);
     }
   }
 
+  // sem internet o Gerar nem começa: com o token vencido ele esperaria ~25 s para falhar
+  const pedirGerar = () => { if (navigator.onLine) gerarAno(); else { setResultado(null); setErroGerar(SEM_CONEXAO); } };
   const res = resultado?.ano === ano ? resultado : null;
   const temGerado = !!resumo && resumo.sessoes + resumo.informacoes > 0;
 
@@ -142,7 +155,8 @@ export default function Premissas() {
           <button type="button" className="fantasma pequeno icone" onClick={() => setAno((a) => a + 1)} aria-label="Próximo ano"><ChevronRight aria-hidden /></button>
         </div>
       </header>
-      {erro && <p className="erro">{erro}</p>}
+      {erro && <p className="erro" role="alert">{erro}</p>}
+      <AvisoOffline desde={offlineDesde} />
       {carregando ? <p className="carregando">Carregando…</p> : (
         <>
           <div className="cartao">
@@ -158,7 +172,7 @@ export default function Premissas() {
               </p>
             )}
             <div className="grupo-botoes">
-              <button type="button" onClick={gerarAno} disabled={gerando || excluindo || desatualizado}>{gerando ? 'Gerando…' : `Gerar ${ano}`}</button>
+              <button type="button" onClick={pedirGerar} disabled={gerando || excluindo || desatualizado}>{gerando ? 'Gerando…' : `Gerar ${ano}`}</button>
               {temGerado && (
                 <button type="button" className="perigo" onClick={excluirAno} disabled={gerando || excluindo}>
                   <Trash2 aria-hidden />{excluindo ? 'Excluindo…' : `Excluir ${ano}`}
@@ -195,7 +209,7 @@ export default function Premissas() {
                   <span><TriangleAlert aria-hidden size={16} color="var(--atencao)" /> {alertas.length - obrig} {alertas.length - obrig === 1 ? 'preferência' : 'preferências'}</span>
                 </span>
               </summary>
-              {erroSuspender && <p className="erro" role="alert">Não foi possível suspender. Tente de novo.</p>}
+              {erroSuspender && <p className="erro" role="alert">{erroSuspender}</p>}
               {grupos.map(({ p, lista }) => (
                 <div key={p.id} className="grupo-tipo">
                   <h3>{p.descricao}</h3>

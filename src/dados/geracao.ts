@@ -2,7 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Sugestao } from '../dominio/motor/gerar';
 import { anoDaChave } from '../dominio/chaves';
 import type { DataISO, Registro } from '../dominio/tipos';
+import { escolhasDeCasal, tipoCasal, type EscolhaDeCasal } from '../dominio/pendentes';
 import { paraLinhasSugestao } from './linhasSugestao';
+import { listarPremissas } from './premissas';
 import { COLUNAS, normalizar } from './registros';
 import { todasAsPaginas } from './paginas';
 import { supabase } from './supabase';
@@ -45,17 +47,60 @@ export async function listarConfirmadosDoTipo(tipoId: string): Promise<Registro[
   return linhas.map(normalizar);
 }
 
-/** Quantos registros esperam confirmação, sem baixar a fila (para o selo da aba Registrar). */
+/**
+ * Quantas decisões esperam o editor, sem baixar a fila (para o selo da aba Registrar). É o mesmo número do título
+ * de Pendentes: as reservas de Casal que aparecem num cartão de escolha contam como uma decisão por cartão, não uma
+ * por reserva (veja `tamanhoDaFila`).
+ */
 export async function contarPendentes(): Promise<number> {
   const { count, error } = await supabase.from('registros').select('id', { count: 'exact', head: true }).eq('status', 'pendente');
   if (error) throw error;
-  return count ?? 0;
+  const total = count ?? 0;
+  if (total === 0) return 0;
+  const casal = tipoCasal(await listarPremissas());
+  if (!casal) return total;
+  const { data, error: e } = await supabase.from('registros').select(COLUNAS).eq('status', 'pendente').eq('tipo_id', casal);
+  if (e) throw e;
+  const reservas = (data as Registro[]).map(normalizar);
+  if (reservas.length === 0) return total;
+  return tamanhoDaFila(total, escolhasDeCasal(reservas, casal, await listarConfirmadosDoTipo(casal)));
 }
 
-export async function definirStatus(ids: string[], status: 'confirmado' | 'descartado'): Promise<void> {
-  if (ids.length === 0) return;
-  const { error } = await supabase.from('registros').update({ status }).in('id', ids);
+/** Pendentes na tela: as linhas da fila mais um por cartão de escolha de Casal (as reservas do cartão não contam uma a uma). */
+export function tamanhoDaFila(pendentes: number, escolhas: EscolhaDeCasal[]): number {
+  const emEscolha = escolhas.reduce((n, e) => n + e.opcoes.length, 0);
+  return pendentes - emEscolha + escolhas.length;
+}
+
+/**
+ * Confirma ou descarta só os registros que ainda estão pendentes e devolve os ids que mudaram. Quem já foi
+ * confirmado ou descartado por outra pessoa (a fila na tela estava velha) fica como está: sem isso, "Confirmar o
+ * mês" ressuscitava como confirmada uma sessão que outro editor tinha acabado de descartar (auditoria 6, M6).
+ */
+export async function decidirPendentes(ids: string[], status: 'confirmado' | 'descartado'): Promise<string[]> {
+  const mudados: string[] = [];
+  for (let i = 0; i < ids.length; i += LOTE_IDS) {
+    const { data, error } = await supabase.from('registros').update({ status })
+      .in('id', ids.slice(i, i + LOTE_IDS)).eq('status', 'pendente').select('id');
+    if (error) throw error;
+    mudados.push(...(data as { id: string }[]).map((r) => r.id));
+  }
+  return mudados;
+}
+
+/** Como `decidirPendentes`, devolvendo só quantos mudaram (menos que `ids.length`: outra pessoa já tinha decidido os demais). */
+export async function definirStatus(ids: string[], status: 'confirmado' | 'descartado'): Promise<number> {
+  return (await decidirPendentes(ids, status)).length;
+}
+
+/**
+ * Descarta um registro em qualquer status (Descartar no formulário, Suspender num alerta): aqui o editor escolheu
+ * este registro, já confirmado ou não. Devolve false se ele não existe mais.
+ */
+export async function descartarRegistro(id: string): Promise<boolean> {
+  const { data, error } = await supabase.from('registros').update({ status: 'descartado' }).eq('id', id).select('id');
   if (error) throw error;
+  return data.length > 0;
 }
 
 /** Desfazer: volta para pendente só os que ainda estão no status aplicado (ninguém mexeu neles depois). */

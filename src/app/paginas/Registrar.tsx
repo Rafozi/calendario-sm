@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { listarTipos } from '../../dados/cadastros';
-import { definirStatus } from '../../dados/geracao';
+import { descartarRegistro } from '../../dados/geracao';
 import {
-  ConflitoEdicao, atualizarRegistro, buscarRegistro, criarRegistro, excluirRegistro, type DadosRegistro,
+  ConflitoEdicao, RegistroInexistente, SOBRESCREVER, atualizarRegistro, buscarRegistro, criarRegistro, excluirRegistro,
+  type DadosRegistro,
 } from '../../dados/registros';
 import { deISO, formatarDataCurta, hojeBrasil } from '../../dominio/datas';
 import { alertasDaMudanca } from '../../dominio/motor/validar';
@@ -16,9 +17,17 @@ import { useConfirmacao } from '../componentes/Confirmacao';
 import { useSuspender } from '../componentes/Suspender';
 import type { PedidoSuspender } from '../componentes/ListaAlertas';
 import { filaMudou } from '../componentes/filaPendentes';
+import AvisoOffline from '../componentes/AvisoOffline';
+import { comRede, ehErroDeRede, mensagemDeFalha } from '../erroDeRede';
 
 /** Tipos que o app calcula (Gerar informações): não se criam à mão. */
 const CALCULADOS = new Set(['lua', 'feriado', 'comemorativa', 'aniversario']);
+
+/** O que impediu de abrir o formulário. Em nenhum desses casos ele aparece: salvaria por cima de um registro que a tela não leu. */
+type Carga = 'carregando' | 'pronto' | 'inexistente' | 'sem-conexao' | 'falha';
+
+/** Para comparar o formulário com o gravado: campo vazio ou só com espaços é o mesmo que nulo (é assim que é salvo). */
+const semVazio = (v: string | null) => (typeof v === 'string' ? v.trim() || null : v ?? null);
 
 const VAZIO = (data: string): DadosRegistro => ({ tipo_id: '', data, hora: null, titulo: '', descricao: null, status: 'confirmado' });
 
@@ -40,8 +49,13 @@ function Formulario() {
   const [d, setD] = useState<DadosRegistro>(VAZIO(params.get('data') ?? hojeBrasil()));
   const [versao, setVersao] = useState<string | null>(null);
   const [erro, setErro] = useState('');
-  const [conflito, setConflito] = useState(false);
+  // outra pessoa mexeu no registro enquanto ele estava aberto aqui: salvou uma versão nova, ou excluiu
+  const [conflito, setConflito] = useState<null | 'alterado' | 'excluido'>(null);
   const [salvando, setSalvando] = useState(false);
+  // trava na hora (o estado só vale no próximo desenho): dois envios no mesmo instante gravariam dois registros
+  const enviando = useRef(false);
+  const [carga, setCarga] = useState<Carga>('carregando');
+  const pedido = useRef(0);
   // data com que o registro foi aberto: se a edição mudar o ano, o ano antigo também é validado
   const [dataOriginal, setDataOriginal] = useState<string | null>(null);
   // como o registro estava gravado: com o formulário alterado, suspender este registro perderia a edição
@@ -53,18 +67,36 @@ function Formulario() {
   const [dialogo, confirmar] = useConfirmacao();
   const [suspendendo, setSuspendendo] = useState(false);
 
-  useEffect(() => {
-    listarTipos().then(setTipos).catch(() => setErro('Não foi possível carregar os tipos.'));
-    if (id) buscarRegistro(id).then((r) => {
-      const lido = { tipo_id: r.tipo_id, data: r.data, hora: r.hora, titulo: r.titulo, descricao: r.descricao, status: r.status };
-      setD(lido);
-      setGravado(lido);
-      setVersao(r.atualizado_em);
-      setDataOriginal(r.data);
-      setGerado(r.origem === 'motor' && r.chave_geracao !== null);
-      setCalculado(r.origem === 'calculado');
-    }).catch(() => setErro('Registro não encontrado.'));
+  // Tipos e registro chegam juntos, e o formulário só aparece com os dois. Se um falhar não há formulário: antes, a
+  // falha de um liberava a tela vazia, e Salvar gravava por cima do registro que não tinha sido lido (auditoria 6, A1).
+  const carregar = useCallback(async () => {
+    const meu = ++pedido.current;
+    setCarga('carregando');
+    try {
+      const [ts, r] = await comRede(() => Promise.all([listarTipos(), id ? buscarRegistro(id) : null]));
+      if (meu !== pedido.current) return;
+      setTipos(ts);
+      if (r) {
+        const lido = { tipo_id: r.tipo_id, data: r.data, hora: r.hora, titulo: r.titulo, descricao: r.descricao, status: r.status };
+        setD(lido);
+        setGravado(lido);
+        setVersao(r.atualizado_em);
+        setDataOriginal(r.data);
+        setGerado(r.origem === 'motor' && r.chave_geracao !== null);
+        setCalculado(r.origem === 'calculado');
+      }
+      setErro(''); setConflito(null);
+      setCarga('pronto');
+    } catch (e) {
+      if (meu !== pedido.current) return;
+      setCarga(e instanceof RegistroInexistente ? 'inexistente' : ehErroDeRede(e) ? 'sem-conexao' : 'falha');
+    }
   }, [id]);
+  useEffect(() => {
+    carregar();
+    const p = pedido;
+    return () => { p.current++; };
+  }, [carregar]);
 
   const tipo = tipos.find((t) => t.id === d.tipo_id);
   const mudar = (p: Partial<DadosRegistro>) => setD((x) => ({ ...x, ...p }));
@@ -89,36 +121,44 @@ function Formulario() {
     contexto.carregando, contexto.erro, contexto.premissas, contexto.tipos, contexto.registros]);
 
   async function salvar(sobrescrever = false) {
-    setSalvando(true); setErro(''); setConflito(false);
+    // sem a versão lida do registro não se grava (a camada de dados também recusa)
+    if (enviando.current || (id && !versao)) return;
+    // só espaços passa pelo "obrigatório" do navegador, e o banco recusaria com um erro que manda tentar de novo
+    if (!d.titulo.trim()) { setErro('Informe o título.'); return; }
+    enviando.current = true;
+    setSalvando(true); setErro(''); setConflito(null);
     const dados = { ...d, titulo: d.titulo.trim(), descricao: d.descricao?.trim() || null,
       status: tipo?.categoria === 'informacao' ? null : (d.status ?? 'confirmado') };
     try {
-      if (id) await atualizarRegistro(id, dados, sobrescrever ? null : versao);
-      else await criarRegistro(dados);
+      if (id) await comRede(() => atualizarRegistro(id, dados, sobrescrever ? SOBRESCREVER : versao!));
+      else await comRede(() => criarRegistro(dados));
       avisar(id ? 'Registro salvo.' : 'Registro criado.');
       filaMudou();
       voltar();
     } catch (e) {
-      if (e instanceof ConflitoEdicao) setConflito(true);
-      else setErro(navigator.onLine ? 'Não foi possível salvar. Tente de novo.' : 'Sem conexão. Seus dados continuam no formulário.');
+      if (e instanceof ConflitoEdicao) setConflito('alterado');
+      else if (e instanceof RegistroInexistente) setConflito('excluido');
+      else setErro(ehErroDeRede(e) ? 'Sem conexão. Seus dados continuam no formulário.' : 'Não foi possível salvar. Tente de novo.');
     } finally {
+      enviando.current = false;
       setSalvando(false);
     }
   }
 
   async function excluir() {
-    if (!id) return;
+    if (!id || !versao) return;
     const ok = await confirmar({
       titulo: `Excluir ${d.titulo || 'este registro'}?`,
       texto: 'O registro sai do calendário. Não dá para desfazer.',
       acao: 'Excluir',
     });
     if (!ok) return;
-    try { await excluirRegistro(id); avisar('Registro excluído.'); filaMudou(); voltar(); } catch { setErro('Não foi possível excluir.'); }
+    try { await comRede(() => excluirRegistro(id)); avisar('Registro excluído.'); filaMudou(); voltar(); }
+    catch (e) { setErro(mensagemDeFalha(e, 'Não foi possível excluir.')); }
   }
 
   async function descartar() {
-    if (!id) return;
+    if (!id || !versao) return;
     const ok = await confirmar({
       titulo: `Descartar ${d.titulo || 'este registro'}?`,
       texto: <>
@@ -128,8 +168,10 @@ function Formulario() {
       acao: 'Descartar',
     });
     if (!ok) return;
-    try { await definirStatus([id], 'descartado'); avisar('Registro descartado.'); filaMudou(); voltar(); }
-    catch { setErro('Não foi possível descartar. Tente de novo.'); }
+    try {
+      if (!(await comRede(() => descartarRegistro(id)))) { setConflito('excluido'); return; }
+      avisar('Registro descartado.'); filaMudou(); voltar();
+    } catch (e) { setErro(mensagemDeFalha(e, 'Não foi possível descartar. Tente de novo.')); }
   }
 
   // alerta "pode ser suspensa" (ex.: Escala a até 2 dias de uma Escala Anual): suspender este ou outro registro
@@ -138,21 +180,42 @@ function Formulario() {
   });
   async function suspender(pedido: PedidoSuspender) {
     setSuspendendo(true); setErro('');
-    try { await suspenderId(pedido); } catch { setErro('Não foi possível suspender. Tente de novo.'); }
+    try { await suspenderId(pedido); } catch (e) { setErro(mensagemDeFalha(e, 'Não foi possível suspender. Tente de novo.')); }
     finally { setSuspendendo(false); }
   }
   // registros do contexto, para os links dos alertas ("Abrir 07/01") e o nome da sessão no diálogo de Suspender
   const registros = useMemo(() => new Map(contexto.registros.map((r) => [r.id, r])), [contexto.registros]);
   const alterado = !!id && !!gravado && (Object.keys(gravado) as (keyof DadosRegistro)[])
-    .some((k) => (gravado[k] ?? null) !== (d[k] ?? null));
+    .some((k) => semVazio(gravado[k]) !== semVazio(d[k]));
 
   const enviar = (e: FormEvent) => { e.preventDefault(); salvar(); };
   // informações que se criam à mão (as calculadas vêm do Gerar informações); o tipo atual fica, se for o caso
   const infoManuais = tipos.filter((t) => t.categoria === 'informacao' && (!CALCULADOS.has(t.codigo ?? '') || t.id === d.tipo_id));
 
-  // editando: espera o registro e os tipos chegarem, senão o formulário aparece vazio e o que for digitado se perde
-  if (id && (!versao || tipos.length === 0) && !erro) {
-    return <section><Voltar para="/registrar" historico /><h1>Editar registro</h1><p className="carregando" role="status">Carregando…</p></section>;
+  // Sem tipos e registro lidos não há formulário, nem Salvar, nem Excluir: só a mensagem e as saídas.
+  if (carga !== 'pronto') {
+    const oQue = id ? 'o registro' : 'o formulário';
+    return (
+      <section>
+        <Voltar para="/registrar" historico />
+        <h1>{id ? 'Editar registro' : 'Novo registro'}</h1>
+        {carga === 'carregando' && <p className="carregando" role="status">Carregando…</p>}
+        {carga === 'inexistente' && (
+          <>
+            <p className="erro" role="alert">Registro não encontrado.</p>
+            <p className="sutil">Ele pode ter sido excluído. Use o Voltar para sair desta tela.</p>
+          </>
+        )}
+        {(carga === 'sem-conexao' || carga === 'falha') && (
+          <>
+            <p className="erro" role="alert">
+              {carga === 'sem-conexao' ? `Sem conexão. Não foi possível abrir ${oQue}.` : `Não foi possível carregar ${oQue}.`}
+            </p>
+            <button type="button" onClick={carregar}>Tentar de novo</button>
+          </>
+        )}
+      </section>
+    );
   }
 
   if (calculado) {
@@ -201,23 +264,30 @@ function Formulario() {
           </label>
         )}
         {erro && <p className="erro" role="alert">{erro}</p>}
-        {conflito && (
-          <div className="aviso">
-            <span>Este registro foi alterado por outra pessoa.</span>
-            <button type="button" className="secundario" onClick={() => location.reload()}>Recarregar</button>
-            <button type="button" onClick={() => salvar(true)}>Sobrescrever</button>
+        {conflito === 'alterado' && (
+          <div className="aviso" role="alert">
+            <span>Este registro foi alterado por outra pessoa. Recarregue para ver como ficou; o que você mudou aqui não é gravado.</span>
+            <button type="button" onClick={carregar}>Recarregar</button>
+            <button type="button" className="secundario" disabled={salvando} onClick={() => salvar(true)}>Sobrescrever</button>
           </div>
         )}
+        {conflito === 'excluido' && (
+          <div className="aviso" role="alert">
+            <span>Este registro foi excluído por outra pessoa. Não há mais o que salvar aqui.</span>
+            <button type="button" onClick={voltar}>Fechar</button>
+          </div>
+        )}
+        {d.tipo_id && <AvisoOffline desde={contexto.offlineDesde} />}
         {d.tipo_id && (
           <PainelAlertas comparacao={comparacao} carregando={dataValida && contexto.carregando} erro={contexto.erro}
             aoSuspender={suspendendo ? undefined : suspender} registros={registros} atual={id}
             salvarAntes={alterado ? id : undefined} />
         )}
         <div className="acoes-form">
-          <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+          <button disabled={salvando || conflito === 'excluido'}>{salvando ? 'Salvando…' : 'Salvar'}</button>
           <button type="button" className="secundario" onClick={voltar}>Cancelar</button>
-          {id && !gerado && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
-          {id && gerado && d.status !== 'descartado' && (
+          {id && !gerado && conflito !== 'excluido' && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
+          {id && gerado && d.status !== 'descartado' && conflito !== 'excluido' && (
             <button type="button" className="perigo empurra" onClick={descartar}>Descartar</button>
           )}
         </div>

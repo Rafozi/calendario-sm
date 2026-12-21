@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { excluirTipo, listarTipos, salvarTipo } from '../../../dados/cadastros';
 import { premissasQueUsamTipo } from '../../../dados/premissas';
 import type { Premissa } from '../../../dominio/motor/tipos';
@@ -9,6 +9,7 @@ import { avisar } from '../../componentes/Retorno';
 import { Voltar } from '../../componentes/Voltar';
 import { useCarregar } from '../../useCarregar';
 import { esquecerTipos } from '../../cacheTipos';
+import { comRede, ehErroDeRede, mensagemDeFalha } from '../../erroDeRede';
 
 const NOVO = { nome: '', categoria: 'evento' as Categoria, cor: '#2563eb', e_sessao: false, codigo: null };
 
@@ -17,30 +18,42 @@ export default function Tipos() {
   const tipos = carga.dados ?? [];
   const [edit, setEdit] = useState<Omit<TipoRegistro, 'id'> & { id?: string }>(NOVO);
   const [erro, setErro] = useState('');
+  // erro ao excluir: aparece junto da linha clicada (o formulário do topo pode estar fora da tela)
+  const [erroLinha, setErroLinha] = useState<{ id: string; texto: string } | null>(null);
+  const avisoLinha = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!erroLinha) return;
+    const suave = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    avisoLinha.current?.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'nearest' });
+  }, [erroLinha]);
   const [dialogo, confirmar] = useConfirmacao();
 
   async function enviar(e: FormEvent) {
-    e.preventDefault(); setErro('');
-    try { await salvarTipo(edit); esquecerTipos(); avisar(edit.id ? 'Tipo salvo.' : 'Tipo adicionado.'); setEdit(NOVO); await carga.recarregar(); } catch { setErro('Não foi possível salvar (nome repetido?).'); }
+    e.preventDefault(); setErro(''); setErroLinha(null);
+    try { await comRede(() => salvarTipo(edit)); esquecerTipos(); avisar(edit.id ? 'Tipo salvo.' : 'Tipo adicionado.'); setEdit(NOVO); await carga.recarregar(); }
+    catch (e2) { setErro(mensagemDeFalha(e2, 'Não foi possível salvar (nome repetido?).')); }
   }
   async function excluir(t: TipoRegistro) {
-    setErro('');
+    setErro(''); setErroLinha(null);
+    const falhou = (texto: string) => setErroLinha({ id: t.id, texto });
     let usam: Premissa[];
-    try { usam = await premissasQueUsamTipo(t.id); } catch { setErro('Não foi possível conferir as premissas. Tente de novo.'); return; }
+    try { usam = await comRede(() => premissasQueUsamTipo(t.id)); }
+    catch (e) { falhou(mensagemDeFalha(e, 'Não foi possível conferir as premissas. Tente de novo.')); return; }
     if (usam.length > 0) {
-      setErro(`"${t.nome}" é usado por ${usam.length === 1 ? 'uma premissa' : `${usam.length} premissas`}: `
+      falhou(`"${t.nome}" é usado por ${usam.length === 1 ? 'uma premissa' : `${usam.length} premissas`}: `
         + `${usam.map((p) => p.descricao).join('; ')}. Mude ou exclua ${usam.length === 1 ? 'essa premissa' : 'essas premissas'} antes.`);
       return;
     }
     if (!(await confirmar({ titulo: `Excluir o tipo "${t.nome}"?`, texto: 'Só dá para excluir se nenhum registro usar este tipo.', acao: 'Excluir tipo' }))) return;
-    try { await excluirTipo(t.id); esquecerTipos(); avisar('Tipo excluído.'); await carga.recarregar(); } catch { setErro('Este tipo tem registros e não pode ser excluído.'); }
+    try { await comRede(() => excluirTipo(t.id)); esquecerTipos(); avisar('Tipo excluído.'); await carga.recarregar(); }
+    catch (e) { falhou(ehErroDeRede(e) ? mensagemDeFalha(e, '') : 'Este tipo tem registros e não pode ser excluído.'); }
   }
 
   // Editar fica na lista, longe do formulário: leva até ele e põe o cursor no Nome
   const formulario = useRef<HTMLFormElement>(null);
   const campoNome = useRef<HTMLInputElement>(null);
   function editar(t: TipoRegistro) {
-    setEdit(t); setErro('');
+    setEdit(t); setErro(''); setErroLinha(null);
     requestAnimationFrame(() => {
       const suave = !matchMedia('(prefers-reduced-motion: reduce)').matches;
       formulario.current?.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'start' });
@@ -76,11 +89,14 @@ export default function Tipos() {
         textoVazio="Nenhum tipo cadastrado." aoTentarDeNovo={carga.tentarDeNovo}>
       <div className="lista-linhas mt-2">
       {tipos.map((t) => (
-        <div key={t.id} className="linha">
-          <span className="ponto grande" style={{ background: t.cor }} aria-hidden />
-          <span className="cresce">{t.nome}<small>{t.categoria === 'evento' ? 'Evento' : 'Informação'}{t.e_sessao ? ' · sessão' : ''}</small></span>
-          <button type="button" className="fantasma pequeno" onClick={() => editar(t)}>Editar</button>
-          {!t.codigo && <button type="button" className="fantasma pequeno" onClick={() => excluir(t)}>Excluir</button>}
+        <div key={t.id} className="linha-com-erro">
+          <div className="linha">
+            <span className="ponto grande" style={{ background: t.cor }} aria-hidden />
+            <span className="cresce">{t.nome}<small>{t.categoria === 'evento' ? 'Evento' : 'Informação'}{t.e_sessao ? ' · sessão' : ''}</small></span>
+            <button type="button" className="fantasma pequeno" onClick={() => editar(t)}>Editar</button>
+            {!t.codigo && <button type="button" className="fantasma pequeno perigo" onClick={() => excluir(t)}>Excluir</button>}
+          </div>
+          {erroLinha?.id === t.id && <p ref={avisoLinha} className="erro" role="alert">{erroLinha.texto}</p>}
         </div>
       ))}
       </div>

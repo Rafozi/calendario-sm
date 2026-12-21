@@ -1,11 +1,12 @@
 import { useCallback, type ReactNode } from 'react';
-import { definirStatus } from '../../dados/geracao';
+import { descartarRegistro } from '../../dados/geracao';
 import { formatarDataCurta } from '../../dominio/datas';
 import { fraseDoMotivo } from '../../dominio/pendentes';
 import { useConfirmacao } from './Confirmacao';
 import type { PedidoSuspender } from './ListaAlertas';
 import { filaMudou } from './filaPendentes';
 import { avisar } from './Retorno';
+import { comRede } from '../erroDeRede';
 
 /** "a Sessão de Escala de sex, 08/01" (sem título, "a sessão de …"; sem data, "esta sessão"). */
 function qual({ titulo, data }: PedidoSuspender): string {
@@ -34,7 +35,8 @@ export function useSuspender(depois: (id: string) => void | Promise<void>): [Rea
       acao: 'Suspender',
     });
     if (!ok) return;
-    await definirStatus([pedido.registroId], 'descartado');
+    // sessão escolhida pelo editor, confirmada ou não; sem internet falha na hora
+    await comRede(() => descartarRegistro(pedido.registroId));
     avisar('Sessão suspensa.');
     filaMudou();
     await depois(pedido.registroId);

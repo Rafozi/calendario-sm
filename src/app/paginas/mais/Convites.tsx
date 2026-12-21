@@ -6,6 +6,7 @@ import type { Convite, Nivel } from '../../../dominio/tipos';
 import { useConfirmacao } from '../../componentes/Confirmacao';
 import { Voltar } from '../../componentes/Voltar';
 import { plural } from '../../../dominio/plural';
+import { comRede, mensagemDeFalha } from '../../erroDeRede';
 
 export default function Convites() {
   const [niveis, setNiveis] = useState<Nivel[]>([]);
@@ -20,16 +21,18 @@ export default function Convites() {
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const recarregar = async () => {
-    try { setConvites(await listarConvites()); setErroCarga(''); }
+    try { setConvites(await comRede(listarConvites)); setErroCarga(''); }
     catch { setErroCarga('Não foi possível carregar os convites. Confira a internet.'); }
     finally { setCarregando(false); }
   };
-  useEffect(() => { listarNiveis().then(setNiveis).catch(() => {}); recarregar(); }, []);
+  useEffect(() => { comRede(listarNiveis).then(setNiveis).catch(() => {}); recarregar(); }, []);
   const avisar = (texto: string) => { setAviso(texto); setTimeout(() => setAviso((a) => (a === texto ? '' : a)), 3000); };
   async function tentar(acao: () => Promise<unknown>, ok: string, falha: string) {
     setErro('');
-    try { await acao(); avisar(ok); } catch { setErro(falha); }
+    try { await acao(); avisar(ok); } catch (e) { setErro(mensagemDeFalha(e, falha)); }
   }
+  /** Ações que vão ao servidor: sem internet falham na hora (copiar o link não passa por aqui). */
+  const tentarNaRede = (acao: () => Promise<unknown>, ok: string, falha: string) => tentar(() => comRede(acao), ok, falha);
 
   const [agora] = useState(() => new Date());
   const ativos = convites.filter((c) => statusConvite(c, agora) === 'ativo');
@@ -45,12 +48,12 @@ export default function Convites() {
       texto: 'O link deixa de valer na hora. Quem já se cadastrou continua com acesso.',
       acao: 'Revogar convite',
     });
-    if (ok) await tentar(async () => { await revogarConvite(c.id); await recarregar(); }, 'Convite revogado.', 'Não foi possível revogar. Tente de novo.');
+    if (ok) await tentarNaRede(async () => { await revogarConvite(c.id); await recarregar(); }, 'Convite revogado.', 'Não foi possível revogar. Tente de novo.');
   }
 
   async function gerar(e: FormEvent) {
     e.preventDefault();
-    await tentar(async () => {
+    await tentarNaRede(async () => {
       await criarConvite({ nivel_id: nivelId, validade_dias: validade, max_usos: maxUsos ? Number(maxUsos) : null });
       setMaxUsos(''); await recarregar();
     }, 'Convite gerado.', 'Não foi possível gerar o convite. Tente de novo.');
@@ -104,7 +107,7 @@ export default function Convites() {
             <a className="botao secundario" href={urlWhatsApp(mensagemWhatsApp(link(c), nomeNivel(c.nivel_id)))} target="_blank" rel="noreferrer">
               Enviar no WhatsApp
             </a>
-            <button type="button" className="secundario" onClick={() => revogar(c)}>Revogar</button>
+            <button type="button" className="perigo" onClick={() => revogar(c)}>Revogar</button>
           </div>
         )}
       </div>

@@ -41,6 +41,11 @@ test('Escala a 2 dias da Escala Anual pode ser suspensa pelo formulário', async
   await expect(page.getByText('Salve antes de suspender.').first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: 'Suspender', exact: true })).toHaveCount(0);
   await page.getByLabel('Data', { exact: true }).fill('2049-01-08');
+  // digitar e apagar a Descrição não é alteração: vazio e nulo são o mesmo, e o Suspender volta
+  await page.getByLabel('Descrição').fill('rascunho');
+  await expect(page.getByText('Salve antes de suspender.').first()).toBeVisible({ timeout: 20_000 });
+  await page.getByLabel('Descrição').fill('');
+  await expect(page.getByText('Salve antes de suspender.')).toHaveCount(0);
   // um botão só (o do alerta), e o diálogo nomeia a sessão e diz o porquê numa frase
   await expect(page.getByRole('button', { name: 'Suspender', exact: true })).toHaveCount(1, { timeout: 20_000 });
   await page.getByRole('button', { name: 'Suspender', exact: true }).click();

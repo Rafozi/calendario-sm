@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:telas": "vitest run --project telas",
     "test:integracao": "vitest run --config vitest.integracao.config.ts",
     "test:e2e": "playwright test"
   },

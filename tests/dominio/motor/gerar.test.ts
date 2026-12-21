@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { diaDaSemana, diferencaDias, somarDias } from '../../../src/dominio/datas';
-import { gerar, type Sugestao } from '../../../src/dominio/motor/gerar';
+import { aplicarConversoes, gerar, type Sugestao } from '../../../src/dominio/motor/gerar';
 import type { Registro } from '../../../src/dominio/tipos';
 import { T, ctx, premissa, reg } from './fixtures';
 import { premissasIniciais } from './premissasIniciais';
@@ -296,7 +296,7 @@ describe('Gerar ano após ano (auditoria 2)', () => {
     expect(r.naoSugeridas).toEqual([]);
   });
 
-  test('intervalo de preferência não bloqueia; o de obrigatória sim', () => {
+  test('intervalo de preferência não bloqueia; o de obrigatória também não esvazia o ano: fica a data menos ruim, com o alerta', () => {
     const p = (forca: 'obrigatoria' | 'preferencia') => [
       premissa('janela_primeira', T.direcao, { de: '01-01', ate: '02-28' }, 'obrigatoria', 'jan'),
       premissa('intervalo', T.direcao, { minimo: 75, maximo: 105 }, forca, 'int'),
@@ -304,9 +304,14 @@ describe('Gerar ano após ano (auditoria 2)', () => {
     const dezembro = reg(T.direcao, '2028-12-29');
     const pref = gerar(ctx([dezembro], p('preferencia'), 2029));
     expect(pref.sugestoes.length).toBeGreaterThan(0);
+    expect(pref.sugestoes[0].data <= '2029-02-28').toBe(true);
+    // janela até 28/02 e intervalo de 75 dias depois de 29/12 (14/03) não cabem juntos. Antes (até a auditoria 6) o ano
+    // saía sem nenhuma Direção; agora sai a menos ruim (errar a janela pesa menos que errar o intervalo) e a cadeia segue
     const obrig = gerar(ctx([dezembro], p('obrigatoria'), 2029));
-    expect(obrig.sugestoes).toEqual([]);
-    expect(obrig.alertas.some((a) => a.forca === 'obrigatoria' && a.mensagem.startsWith('Nenhuma Sessão da Direção em 2029'))).toBe(true);
+    expect(obrig.sugestoes.map((s) => s.data)).toEqual(['2029-03-14', '2029-05-28', '2029-08-11', '2029-10-25']);
+    expect(obrig.sugestoes[0].motivo).toMatch(/nenhuma data sem alerta obrigatório/);
+    expect(obrig.alertas.filter((a) => a.forca === 'obrigatoria').map((a) => a.mensagem))
+      .toEqual([expect.stringMatching(/^Primeira Sessão da Direção do ano em 14\/03/)]);
   });
 
   test('"Não foi possível sugerir" tem a força da premissa que pedia a ocorrência', () => {
@@ -444,5 +449,154 @@ describe('auditoria 4: um registro fora da janela não vira a primeira do ano', 
     expect(doTipo.map((s) => s.data).sort()[0] < data).toBe(true);
     // Direção e Caráter Instrutivo (ordem das primeiras) continuam saindo
     expect(r.sugestoes.some((s) => s.tipoId === T.ci) || tipo === T.ci).toBe(true);
+  });
+});
+
+describe('auditoria 6: Transmissão num sábado que já tem Sessão de Escala registrada', () => {
+  const P = premissasIniciais();
+  const sessoesNoDia = (regs: Registro[], data: string) => regs.filter((r) => r.data === data && r.status !== 'descartado').map((r) => r.tipo_id);
+  const gravar = (antes: Registro[], r: ReturnType<typeof gerar>) => [...aplicarConversoes(antes, r.conversoes), ...comoRegistros(r.sugestoes).map((x, i) => ({ ...x, status: r.sugestoes[i].status }))];
+  const chavesDe = (regs: Registro[]) => new Map(regs.filter((x) => x.chave_geracao).map((x) => [x.chave_geracao!, x.data]));
+
+  test('Escala lançada à mão em 22/01/2028: ela vira a Transmissão (confirmada, sem chave), uma sessão só no dia', () => {
+    const escala = reg(T.escala, '2028-01-22', { id: 'escala-manual', status: 'pendente' });
+    const r = gerar(ctx([escala], P, 2028));
+    expect(r.conversoes).toEqual([expect.objectContaining({
+      registroId: 'escala-manual', data: '2028-01-22', tipoAnteriorId: T.escala, novoTipoId: T.transmissao,
+      status: 'confirmado', chaveGeracao: null, titulo: 'Transmissão da Assistência',
+    })]);
+    expect(r.sugestoes.filter((s) => s.tipoId === T.transmissao && s.data.startsWith('2028-01'))).toEqual([]);
+    const depois = gravar([escala], r);
+    expect(sessoesNoDia(depois, '2028-01-22')).toEqual([T.transmissao]);
+    expect(depois.find((x) => x.id === 'escala-manual')).toMatchObject({ tipo_id: T.transmissao, status: 'confirmado', origem: 'manual', chave_geracao: null });
+    expect(r.alertas.filter((a) => a.forca === 'obrigatoria' && /22\/01|janeiro/.test(a.mensagem))).toEqual([]);
+    // gerar de novo: nenhuma outra Transmissão em janeiro, nenhuma conversão, nenhuma Escala em 22/01
+    const r2 = gerar(ctx(depois, P, 2028), chavesDe(depois));
+    expect(r2.sugestoes).toEqual([]);
+    expect(r2.conversoes).toEqual([]);
+  });
+
+  test('Transmissão excluída e o dia dela ocupado: a Escala gerada de 17/01/2032 vira a Transmissão e fica com a chave do mês', () => {
+    const r1 = gerar(ctx([], P, 2032));
+    const gerado = gravar([], r1);
+    expect(sessoesNoDia(gerado, '2032-01-24')).toEqual([T.transmissao]);
+    expect(sessoesNoDia(gerado, '2032-01-17')).toEqual([T.escala]);
+    // o editor exclui a Transmissão de 24/01 e marca um Caráter Instrutivo no dia
+    const banco = [...gerado.filter((x) => !(x.tipo_id === T.transmissao && x.data === '2032-01-24')), reg(T.ci, '2032-01-24')];
+    const r2 = gerar(ctx(banco, P, 2032), chavesDe(banco));
+    expect(r2.sugestoes.filter((s) => s.tipoId === T.transmissao)).toEqual([]);
+    expect(r2.conversoes).toEqual([expect.objectContaining({
+      registroId: `db:${T.escala}:2032-01-17`, novoTipoId: T.transmissao, status: 'confirmado', chaveGeracao: `${T.transmissao}:2032-01`,
+    })]);
+    const depois = gravar(banco, r2);
+    expect(sessoesNoDia(depois, '2032-01-17')).toEqual([T.transmissao]);
+    expect(r2.alertas.filter((a) => a.forca === 'obrigatoria' && /17\/01|Transmiss/.test(a.mensagem))).toEqual([]);
+    // gerar de novo: nada muda (nem 2ª Transmissão, nem a Escala de 17/01 de volta)
+    const r3 = gerar(ctx(depois, P, 2032), chavesDe(depois));
+    expect(r3.sugestoes).toEqual([]);
+    expect(r3.conversoes).toEqual([]);
+  });
+
+  test('sábado da Transmissão com sessão de outro tipo: a Transmissão muda de sábado, como antes, e nada é convertido', () => {
+    const r = gerar(ctx([reg(T.direcao, '2028-01-22')], P, 2028));
+    expect(r.conversoes).toEqual([]);
+    const jan = r.sugestoes.filter((s) => s.tipoId === T.transmissao && s.data.startsWith('2028-01')).map((s) => s.data);
+    expect(jan).toHaveLength(1);
+    expect(jan[0]).not.toBe('2028-01-22');
+    expect(diaDaSemana(jan[0])).toBe(6);
+    expect(r.sugestoes.filter((s) => s.data === jan[0])).toHaveLength(1);
+  });
+
+  test('Transmissão manual em outro dia do mês (13/03/2027): a Escala do 3º sábado (20/03) é gerada mesmo assim', () => {
+    const r = gerar(ctx([reg(T.transmissao, '2027-03-13')], P));
+    expect(r.sugestoes.filter((s) => s.tipoId === T.transmissao && s.data.startsWith('2027-03'))).toEqual([]);
+    expect(r.sugestoes.filter((s) => s.tipoId === T.escala && s.data.startsWith('2027-03')).map((s) => s.data)).toEqual(['2027-03-06', '2027-03-20']);
+    expect(r.alertas.filter((a) => /Falta Sessão de Escala/.test(a.mensagem))).toEqual([]);
+    // e a Escala gerada não ganha "deveria ser Transmissão": o mês já tem a sua
+    expect(r.alertas.filter((a) => /deveria ser Transmissão/.test(a.mensagem) && a.mensagem.includes('20/03'))).toEqual([]);
+  });
+
+  test('Transmissão manual no próprio 3º sábado (20/03/2027): continua no lugar da Escala', () => {
+    const r = gerar(ctx([reg(T.transmissao, '2027-03-20')], P));
+    expect(r.sugestoes.filter((s) => s.data === '2027-03-20')).toEqual([]);
+    expect(r.conversoes).toEqual([]);
+  });
+});
+
+describe('auditoria 6: o Gerar não desiste de um tipo', () => {
+  test('sem nenhuma data possível, a ocorrência não sugerida sai como obrigatória e a cadeia continua', () => {
+    // só as quintas de março a dezembro estão livres: as primeiras janelas do Quadro não têm data, as seguintes têm
+    const cheio = Array.from({ length: 365 }, (_, i) => somarDias('2027-01-01', i))
+      .filter((d) => d < '2027-03-15' || diaDaSemana(d) !== 4).map((d) => reg(T.anual, d));
+    const p = [
+      premissa('dia_semana', T.quad, { dias: [4] }, 'obrigatoria', 'dia'),
+      premissa('intervalo', T.quad, { minimo: 20, maximo: 30 }, 'preferencia', 'int'),
+      premissa('condicao_livre', T.quad, { exige: 'proprio_dia' }, 'obrigatoria', 'livre'),
+    ];
+    const r = gerar(ctx(cheio, p));
+    const quadros = r.sugestoes.filter((s) => s.tipoId === T.quad).map((s) => s.data);
+    expect(quadros.length).toBeGreaterThanOrEqual(8);
+    expect(quadros.every((d) => diaDaSemana(d) === 4 && d >= '2027-03-15')).toBe(true);
+    expect(r.naoSugeridas.every((a) => a.forca === 'obrigatoria')).toBe(true);
+  });
+
+  test('quando toda data cria alerta obrigatório, fica a menos ruim e o motivo diz qual alerta ficou', () => {
+    // Direção manual em 07/01/2028: a única quinta antes dela (06/01) tem Escala Anual; o Quadro sai depois, numa quinta
+    const base = comoRegistros(gerar(ctx([], premissasIniciais(), 2027)).sugestoes);
+    const r = gerar(ctx([...base, reg(T.direcao, '2028-01-07')], premissasIniciais(), 2028));
+    const quadros = r.sugestoes.filter((s) => s.tipoId === T.quad);
+    expect(quadros.length).toBeGreaterThanOrEqual(6);
+    expect(quadros.every((s) => diaDaSemana(s.data) === 4)).toBe(true);
+    expect(quadros[0].motivo).toMatch(/alerta obrigatório/);
+    expect(r.alertas.some((a) => a.forca === 'obrigatoria' && /deveria vir depois/.test(a.mensagem))).toBe(true);
+  });
+});
+
+describe('auditoria 6: intervalo da Instrutiva contra o último fim de semana livre do mês (decisão do dono)', () => {
+  const p = [
+    premissa('uma_sessao_por_dia', null, {}, 'obrigatoria', 'uma'),
+    premissa('intervalo', T.instrutiva, { minimo: 60, maximo: 80 }, 'obrigatoria', 'int'),
+    premissa('dia_semana', T.instrutiva, { dias: [0] }, 'obrigatoria', 'dom'),
+    premissa('condicao_livre', T.instrutiva, { exige: 'proprio_dia' }, 'obrigatoria', 'livre'),
+    premissa('frequencia_minima', null, { quantidade: 1, periodo: 'mes', alvo: 'fim_de_semana_livre' }, 'obrigatoria', 'fds'),
+  ];
+  // Instrutiva em 07/03/2027: a próxima cabe de 06/05 a 26/05 (domingos 09, 16 e 23/05)
+  const anterior = reg(T.instrutiva, '2027-03-07');
+  const ocupados = (...datas: string[]) => datas.map((d) => reg(T.anual, d));
+
+  test('só o domingo do último fim de semana livre respeita o intervalo: o intervalo ganha, a data sai pendente e o alerta aparece', () => {
+    // maio: sábados 01 e 29 e domingos 16 e 23 ocupados; só o fim de semana 08–09 está livre
+    const r = gerar(ctx([anterior, ...ocupados('2027-05-01', '2027-05-16', '2027-05-23', '2027-05-29')], p));
+    const inst = r.sugestoes.filter((s) => s.tipoId === T.instrutiva);
+    expect(inst[0]).toMatchObject({ data: '2027-05-09', status: 'pendente' });
+    expect(r.naoSugeridas).toEqual([]);
+    expect(r.alertas.filter((a) => a.forca === 'obrigatoria').map((a) => a.mensagem)).toEqual(['Nenhum fim de semana livre em maio']);
+    // a cadeia segue: o resto do ano continua de 60 a 80 dias
+    expect(inst.length).toBeGreaterThanOrEqual(4);
+  });
+
+  test('havendo outro domingo na janela que não gasta o último fim de semana livre, é ele o escolhido', () => {
+    // 16/05 livre (com o sábado 15/05 ocupado): cair nele deixa o fim de semana 08–09 livre
+    const r = gerar(ctx([anterior, ...ocupados('2027-05-01', '2027-05-15', '2027-05-23', '2027-05-29')], p));
+    expect(r.sugestoes.filter((s) => s.tipoId === T.instrutiva)[0].data).toBe('2027-05-16');
+    expect(r.alertas.filter((a) => a.forca === 'obrigatoria')).toEqual([]);
+  });
+});
+
+describe('auditoria 6: fim do ano', () => {
+  test('a janela continua no ano seguinte, mas lá não sobra domingo: a Instrutiva sai neste ano, mesmo com ressalva', () => {
+    // Com o intervalo da Direção obrigatório, a cadeia de 2028 chega a 15/10; a próxima cabe até 03/01/2029, e 01 a 03/01
+    // não têm domingo. Antes ela ficava "para o ano seguinte" e 2029 começava com o intervalo obrigatório quebrado.
+    const P = premissasIniciais().map((x) => (x.ordem === 102 ? { ...x, forca: 'obrigatoria' as const } : x));
+    let banco: Registro[] = [];
+    const porAno: Record<number, ReturnType<typeof gerar>> = {};
+    for (let ano = 2026; ano <= 2029; ano++) {
+      const registros = banco.filter((r) => r.data >= `${ano - 1}-01-01` && r.data <= `${ano + 1}-12-31`);
+      porAno[ano] = gerar(ctx(registros, P, ano), new Map(banco.map((x) => [x.chave_geracao!, x.data])));
+      banco = [...banco, ...comoRegistros(porAno[ano].sugestoes)];
+    }
+    const inst2028 = porAno[2028].sugestoes.filter((s) => s.tipoId === T.instrutiva).map((s) => s.data);
+    expect(inst2028.slice(-2)).toEqual(['2028-10-15', '2028-12-17']);
+    expect(porAno[2029].alertas.filter((a) => a.forca === 'obrigatoria' && /Instrutiva/.test(a.mensagem))).toEqual([]);
   });
 });
