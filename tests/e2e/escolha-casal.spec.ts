@@ -34,6 +34,10 @@ test('semestre com dois 5º sábados: escolher o mês da Sessão de Casal confir
   await expect(cartao).toBeVisible({ timeout: 15_000 });
   // as reservas que estão no cartão não aparecem na fila comum (nem entram em "Confirmar o mês")
   await expect(page.locator('.pendente-linha', { hasText: `${RODADA} casal` })).toHaveCount(0);
+  // o cartão abre recolhido (uma linha por semestre): o toque mostra os meses
+  await expect(cartao.getByRole('button', { name: /^Março/ })).toHaveCount(0);
+  await expect(cartao).toContainText('Escolha o mês: março ou junho');
+  await cartao.getByRole('button', { name: /1º semestre de 2047/ }).click();
   await cartao.getByRole('button', { name: /^Março/ }).click();
 
   await expect(page.getByText('Casal em sáb, 30/03')).toBeVisible({ timeout: 15_000 });

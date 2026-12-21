@@ -46,6 +46,8 @@ test('dois editores: a fila velha não ressuscita o descartado, e o registro exc
   const mes = a.locator('.grupo-mes').filter({ hasText: X });
   await mes.getByRole('button', { name: 'Confirmar o mês' }).click();
   await expect(a.getByText(/1 registro já tinha sido confirmado ou descartado por outra pessoa/)).toBeVisible({ timeout: 30_000 });
+  // o aviso fica na barra de baixo, à vista de quem agiu no meio da fila (auditoria 7), e não no topo da tela
+  await expect(a.locator('.barras-pendentes [role="status"]').filter({ hasText: 'outra pessoa' })).toBeInViewport();
   await expect(linhaXemA).toHaveCount(0);
   expect(await status(X)).toBe('descartado'); // não voltou como confirmado
   expect(await status(Y)).toBe('confirmado');

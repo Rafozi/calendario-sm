@@ -32,7 +32,7 @@ values (1, now() + interval '24 hours', 1) returning token;
 Abrir `https://<usuario>.github.io/calendario-sm/#/convite/<token>` e se cadastrar.
 
 ## Deploy
-O workflow `.github/workflows/deploy.yml` roda lint, checagem de tipos, testes, build e publica (detalhes e como ligar integração/e2e/migrações no CI em `ci.md`) no GitHub Pages a cada push em `main` (ou manualmente via `workflow_dispatch`). O build usa os segredos `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` do projeto de **produção**.
+O workflow `.github/workflows/deploy.yml` roda os testes de banco e de tela no projeto de testes, lint, checagem de tipos, testes sem banco e build, publica no GitHub Pages e por fim oferece a migração da produção para aprovação (detalhes em `ci.md`) a cada push em `main` (ou manualmente via `workflow_dispatch`). O build usa os segredos `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` do projeto de **produção**.
 
 ### Criar repositório, segredos e Pages (uma vez; publica o código, repositório público)
 ```bash
@@ -49,6 +49,6 @@ gh api -X POST repos/{owner}/calendario-sm/pages -f build_type=workflow
 - [ ] bootstrap do primeiro editor (SQL em "Primeiro editor (bootstrap)").
 
 ### Verificar
-- `gh run watch` → os jobs `build` e `deploy` passam;
+- `gh run watch` → os jobs `testes`, `build` e `deploy` passam;
 - abrir `https://<usuario>.github.io/calendario-sm/` → tela Entrar;
 - fazer o bootstrap do editor e entrar.

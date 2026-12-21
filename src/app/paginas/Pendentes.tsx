@@ -1,4 +1,4 @@
-import { Check, CalendarClock, Plus, X } from 'lucide-react';
+import { Check, CalendarClock, ChevronDown, CircleAlert, Info, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listarTipos } from '../../dados/cadastros';
@@ -33,6 +33,13 @@ export default function Pendentes() {
   const [dialogo, confirmar] = useConfirmacao();
   // o que a última ação mudou, para o Desfazer (a escolha do Casal confirma uma e descarta as outras)
   const [desfazer, setDesfazer] = useState<{ partes: { ids: string[]; status: 'confirmado' | 'descartado' }[]; rotulo: string } | null>(null);
+  // cartões de escolha da Casal começam recolhidos (uma linha por semestre), para a fila aparecer na primeira tela
+  const [casalAberto, setCasalAberto] = useState<Set<string>>(new Set());
+  const alternarCasal = (chave: string) => setCasalAberto((s) => {
+    const n = new Set(s);
+    if (n.has(chave)) n.delete(chave); else n.add(chave);
+    return n;
+  });
   const relogio = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(relogio.current), []);
 
@@ -95,7 +102,7 @@ export default function Pendentes() {
       });
       if (!ok) return;
     }
-    setSalvando(true); setJaDecididos(0);
+    setSalvando(true); setJaDecididos(0); setErroSalvar('');
     try {
       // só muda quem ainda está pendente: o que outra pessoa já confirmou ou descartou fica como ela deixou
       const mudados = await comRede(() => decidirPendentes(ids, status));
@@ -123,7 +130,7 @@ export default function Pendentes() {
   /** Casal: confirma o mês escolhido e descarta os outros 5º sábados do semestre. */
   async function escolherCasal(escolhida: Registro, opcoes: Registro[]) {
     const outras = opcoes.filter((r) => r.id !== escolhida.id).map((r) => r.id);
-    setSalvando(true); setJaDecididos(0);
+    setSalvando(true); setJaDecididos(0); setErroSalvar('');
     try {
       const confirmada = await comRede(() => decidirPendentes([escolhida.id], 'confirmado'));
       // outra pessoa já decidiu esta reserva: não descarta as outras por conta de uma escolha que não valeu
@@ -154,7 +161,7 @@ export default function Pendentes() {
     clearTimeout(relogio.current);
     const { partes } = desfazer;
     setDesfazer(null);
-    setSalvando(true); setJaDecididos(0);
+    setSalvando(true); setJaDecididos(0); setErroSalvar('');
     try {
       await comRede(async () => { for (const p of partes) await voltarParaPendente(p.ids, p.status); });
       setErroSalvar(''); filaMudou();
@@ -182,17 +189,6 @@ export default function Pendentes() {
 
       <h2 className="sem-topo pendentes-titulo">Pendentes <span className="sutil num">{carregando || erro ? '' : tamanhoDaFila(pendentes.length, escolhas)}</span></h2>
       <p className="sutil ajuda-pendentes">Sugestões do motor e registros a confirmar. Confirme, mova para outra data ou descarte.</p>
-      {erroSalvar && <p className="erro" role="alert">{erroSalvar}</p>}
-      {jaDecididos > 0 && (
-        <p className="aviso" role="status">
-          <span>
-            {jaDecididos === 1
-              ? '1 registro já tinha sido confirmado ou descartado por outra pessoa e ficou como ela deixou.'
-              : `${jaDecididos} registros já tinham sido confirmados ou descartados por outra pessoa e ficaram como ela deixou.`}
-            {' '}A fila abaixo está atualizada.
-          </span>
-        </p>
-      )}
       {carregando || !tiposProntos ? <p className="carregando">Carregando…</p>
         : erro ? (
           <p className="erro" role="alert">
@@ -202,21 +198,38 @@ export default function Pendentes() {
         )
         : pendentes.length === 0 ? <p className="vazio">Nenhum registro pendente. Para criar as sugestões do ano, use “Gerar” na aba Premissas.</p>
         : <>
-          {escolhas.map((e) => (
-            <div key={`${e.ano}:${e.semestre}`} className="cartao escolha-casal">
-              <h2>{tipoDe(idCasal ?? '')?.nome ?? 'Sessão de Casal'} do {e.semestre}º semestre de {e.ano}: qual mês?</h2>
-              <p className="sutil">Há mais de um 5º sábado no semestre. O escolhido fica confirmado e os outros são descartados.</p>
-              <div className="grupo-botoes">
-                {e.opcoes.map((r) => (
-                  <button key={r.id} type="button" className="secundario" disabled={salvando} onClick={() => escolherCasal(r, e.opcoes)}>
-                    {/* todo 5º sábado é sábado: só o mês e, embaixo, o dia */}
-                    <span className="mes">{NOMES_MESES[deISO(r.data).mes - 1]}</span>
-                    <span className="sutil num">{r.data.slice(8, 10)}/{r.data.slice(5, 7)}</span>
-                  </button>
-                ))}
+          {escolhas.map((e) => {
+            const chave = `${e.ano}:${e.semestre}`;
+            const aberto = casalAberto.has(chave);
+            const meses = e.opcoes.map((r) => NOMES_MESES[deISO(r.data).mes - 1].toLowerCase());
+            return (
+              <div key={chave} className={`cartao escolha-casal${aberto ? ' aberto' : ''}`}>
+                {/* recolhido: uma linha com o semestre e os meses em jogo; o toque abre os botões */}
+                <button type="button" className="escolha-casal-topo" aria-expanded={aberto} aria-controls={`casal-${chave}`}
+                  onClick={() => alternarCasal(chave)}>
+                  <span className="cresce">
+                    <strong>{tipoDe(idCasal ?? '')?.nome ?? 'Sessão de Casal'} do {e.semestre}º semestre de {e.ano}</strong>
+                    <span className="pergunta">Escolha o mês: {meses.slice(0, -1).join(', ')} ou {meses.at(-1)}</span>
+                  </span>
+                  <ChevronDown aria-hidden />
+                </button>
+                {aberto && (
+                  <div id={`casal-${chave}`} className="escolha-casal-corpo">
+                    <p className="sutil">Há mais de um 5º sábado no semestre. O escolhido fica confirmado e os outros são descartados.</p>
+                    <div className="grupo-botoes">
+                      {e.opcoes.map((r) => (
+                        <button key={r.id} type="button" className="secundario" disabled={salvando} onClick={() => escolherCasal(r, e.opcoes)}>
+                          {/* todo 5º sábado é sábado: só o mês e, embaixo, o dia */}
+                          <span className="mes">{NOMES_MESES[deISO(r.data).mes - 1]}</span>
+                          <span className="sutil num">{r.data.slice(8, 10)}/{r.data.slice(5, 7)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
           {grupos.map((g) => (
             <section key={g.chave} className="grupo-mes">
               <div className="cabecalho-grupo">
@@ -270,23 +283,49 @@ export default function Pendentes() {
               </div>
             </section>
           ))}
-          {sel.length > 0 && (
-            <div className="barra-selecao" role="region" aria-label="Seleção">
-              <span>{plural(sel.length, 'selecionado')}</span>
-              <button type="button" className="pequeno" disabled={salvando} onClick={() => aplicar(sel, 'confirmado')}
-                aria-label={`Confirmar ${plural(sel.length, 'selecionado')}`}>Confirmar</button>
-              <button type="button" className="secundario pequeno" disabled={salvando} onClick={() => aplicar(sel, 'descartado')}
-                aria-label={`Descartar ${plural(sel.length, 'selecionado')}`}>Descartar</button>
-            </div>
-          )}
         </>}
-      {/* fora da lista: se confirmar esvaziar a fila, o Desfazer continua na tela */}
-      {desfazer && sel.length === 0 && (
-        <div className="barra-selecao desfazer" role="status">
-          <span>{desfazer.rotulo}</span>
-          <button type="button" className="secundario pequeno" disabled={salvando} onClick={desfazerUltima}>Desfazer</button>
-        </div>
-      )}
+      {/*
+        Barras de baixo, presas acima da navegação: ficam à vista em qualquer ponto da fila. O erro de salvar e o
+        aviso "já decidido por outra pessoa" aparecem aqui, junto do Desfazer: no topo da tela ficavam fora da vista
+        de quem agiu numa linha lá embaixo, e uma falha de rede parecia que o botão não tinha feito nada (auditoria 7).
+        Fora da lista: se confirmar esvaziar a fila, o Desfazer continua na tela.
+      */}
+      <div className="barras-pendentes">
+        {erroSalvar && (
+          <div className="barra-selecao recado erro-salvar" role="alert">
+            <CircleAlert aria-hidden />
+            <span>{erroSalvar}</span>
+            <button type="button" className="secundario pequeno icone" aria-label="Fechar o aviso" onClick={() => setErroSalvar('')}><X aria-hidden /></button>
+          </div>
+        )}
+        {jaDecididos > 0 && (
+          <div className="barra-selecao recado" role="status">
+            <Info aria-hidden />
+            <span>
+              {jaDecididos === 1
+                ? '1 registro já tinha sido confirmado ou descartado por outra pessoa e ficou como ela deixou.'
+                : `${jaDecididos} registros já tinham sido confirmados ou descartados por outra pessoa e ficaram como ela deixou.`}
+              {' '}A fila está atualizada.
+            </span>
+            <button type="button" className="secundario pequeno icone" aria-label="Fechar o aviso" onClick={() => setJaDecididos(0)}><X aria-hidden /></button>
+          </div>
+        )}
+        {sel.length > 0 && !carregando && !erro && (
+          <div className="barra-selecao" role="region" aria-label="Seleção">
+            <span>{plural(sel.length, 'selecionado')}</span>
+            <button type="button" className="pequeno" disabled={salvando} onClick={() => aplicar(sel, 'confirmado')}
+              aria-label={`Confirmar ${plural(sel.length, 'selecionado')}`}>Confirmar</button>
+            <button type="button" className="secundario pequeno" disabled={salvando} onClick={() => aplicar(sel, 'descartado')}
+              aria-label={`Descartar ${plural(sel.length, 'selecionado')}`}>Descartar</button>
+          </div>
+        )}
+        {desfazer && sel.length === 0 && (
+          <div className="barra-selecao desfazer" role="status">
+            <span>{desfazer.rotulo}</span>
+            <button type="button" className="secundario pequeno" disabled={salvando} onClick={desfazerUltima}>Desfazer</button>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

@@ -27,5 +27,22 @@ export async function comRede<T>(acao: () => Promise<T>): Promise<T> {
   return acao();
 }
 
+export const SEM_INTERNET_ENTRAR = 'Sem conexão. Confira a internet e tente de novo.';
+export const SERVIDOR_ENTRAR = 'Não foi possível entrar agora. Tente de novo em instantes.';
+export const SENHA_ENTRAR = 'E-mail ou senha incorretos.';
+
+/**
+ * O que dizer quando o login falha. O servidor respondeu com erro (500 e vizinhos, ou 429): "tente de novo em
+ * instantes", mesmo que a biblioteca de login chame isso de erro "retentável" (`AuthRetryableFetchError`, o mesmo
+ * nome que ela dá à falta de rede; antes, por causa do nome, o 500 aparecia como "Sem conexão": auditoria 7).
+ * Sem resposta nenhuma (sem status): é a conexão. Status 400: credenciais erradas.
+ */
+export function mensagemDeEntrada(falha: unknown, online?: boolean): string {
+  const status = typeof falha === 'object' && falha !== null && 'status' in falha ? Number((falha as { status: unknown }).status) : 0;
+  if (status >= 500 || status === 429) return SERVIDOR_ENTRAR;
+  if (ehErroDeRede(falha, online) || !status) return SEM_INTERNET_ENTRAR;
+  return SENHA_ENTRAR;
+}
+
 /** Mensagem de uma ação que falhou: "Sem conexão…" quando foi a rede, senão a mensagem da própria ação. */
 export const mensagemDeFalha = (e: unknown, falha: string): string => (ehErroDeRede(e) ? SEM_CONEXAO : falha);

@@ -9,6 +9,13 @@ O app instalado (PWA) pode ficar dias numa versão antiga. Se uma migração tra
   Atualizar, e o Gerar fica bloqueado. O Gerar também fica bloqueado se houver premissa de modelo desconhecido.
 - Sem internet ou sem resposta do banco, nada é bloqueado.
 
+O caminho contrário também é conferido: o app publicado pode estar à frente do banco (a migração ainda não foi aplicada em produção).
+
+- `src/app/versao.ts` → `VERSAO_BANCO_ESPERADA`: o número da última migração de que este build precisa.
+- Tabela `app_config`, linha `versao_banco`: o número da última migração aplicada. Toda migração, da 23 em diante, grava o próprio número.
+- Se `versao_banco < VERSAO_BANCO_ESPERADA`, ou a linha não existe, quem é do nível Edição vê "O banco ainda não recebeu a última
+  atualização. Avise o administrador." e o Gerar fica bloqueado. Os outros níveis não veem nada. Aplicada a migração, o aviso some sozinho.
+
 ## Quando subir a versão
 Numa mudança de banco que um app mais antigo não entende (um modelo de premissa novo, por exemplo):
 1. Crie a migração com `insert into app_config (chave, valor) values ('versao_minima', '<N>') on conflict (chave) do update set valor = excluded.valor;`
@@ -17,6 +24,16 @@ Numa mudança de banco que um app mais antigo não entende (um modelo de premiss
 3. Aplique a migração no projeto de testes, para o CI passar (ver `ci.md`).
 4. Publique o app primeiro e só depois aplique a migração em produção (assim quem atualiza já recebe a versão nova).
 
+## Em toda migração nova (da 23 em diante)
+1. Termine a migração com `insert into app_config (chave, valor) values ('versao_banco', '<N>') on conflict (chave) do update set valor = excluded.valor;`
+   usando como `<N>` o número da própria migração. Também vale `update app_config set valor = '<N>' where chave = 'versao_banco';`.
+2. No mesmo commit, troque `VERSAO_BANCO_ESPERADA` para `<N>`.
+3. Isso não mexe em `versao_minima` nem em `VERSAO_APP`: esses só sobem quando o app antigo deixa de entender o banco (seção acima).
+
+A migração 23 subiu as duas coisas: criou `versao_banco` e também levou `versao_minima` e `VERSAO_APP` para 23, porque passou a recusar
+que o app apague ou mude data e título de uma informação calculada direto na tabela (o app antigo fazia isso no Excluir ano e no
+Gerar informações; o novo usa as funções `excluir_geracao_do_ano`, `atualizar_informacoes_calculadas` e `excluir_aniversarios_calculados`).
+
 ## O que os testes conferem sozinhos
 `npm test` barra a publicação se o processo acima for esquecido:
 - `tests/dados/processoDeVersao.test.ts`
@@ -24,8 +41,11 @@ Numa mudança de banco que um app mais antigo não entende (um modelo de premiss
     não oferece modelo que o banco recusa;
   - uma migração que acrescenta um modelo grava `versao_minima` nela mesma, com o próprio número;
   - a última `versao_minima` das migrações, escrita como `insert` ou como `update`, é igual a `VERSAO_APP`,
-    e ela nunca desce.
-- `tests/dados/versao.test.ts`: quando o app bloqueia e quando não bloqueia (sem resposta do banco, não bloqueia).
+    e ela nunca desce;
+  - toda migração da 23 em diante grava `versao_banco` com o próprio número, e `VERSAO_BANCO_ESPERADA` é o número da última migração.
+- `tests/dados/versao.test.ts`: quando o app bloqueia e quando não bloqueia (sem resposta do banco, não bloqueia), nos dois sentidos.
+- `tests/app/auditoria7.test.tsx` e `tests/e2e/versao.spec.ts`: com `versao_banco` menor (ou sem a linha), o editor vê o aviso e o
+  Gerar fica desabilitado; quem só visualiza não vê nada.
 - `tests/app/rotas.test.tsx` e `tests/e2e/versao.spec.ts`: com `versao_minima` maior, a faixa aparece e o
   Gerar fica desabilitado; com premissa de modelo desconhecido, o Gerar também fica desabilitado.
 

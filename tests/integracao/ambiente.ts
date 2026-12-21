@@ -1,4 +1,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { recusarProducao } from './producao';
+
+// antes de criar qualquer cliente: estes testes (e os de tela, que importam este arquivo) nunca rodam em produção
+recusarProducao();
 
 const url = process.env.SUPABASE_URL!;
 const anon = process.env.SUPABASE_ANON_KEY!;

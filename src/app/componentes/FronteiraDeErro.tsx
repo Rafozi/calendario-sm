@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { registrarErro } from '../../dados/erros';
 import { atualizarERecarregar, haVersaoNovaEsperando } from '../atualizarApp';
 
 const MARCA = 'calmr:recarregou-por-erro';
@@ -22,6 +23,8 @@ export default class FronteiraDeErro extends Component<{ children: ReactNode }, 
 
   componentDidCatch(erro: unknown, info: ErrorInfo) {
     console.error('Erro na tela', erro, info.componentStack);
+    // guarda no banco para investigar depois (mensagem, tela, versão); nunca lança nem atrasa a tela de erro
+    void registrarErro(erro, { pilhaDosComponentes: info.componentStack });
     // Uma única tentativa automática (marcador na sessionStorage evita laço): erro de carregamento de
     // parte do app, ou qualquer erro com uma versão nova já baixada esperando (o app antigo pode não
     // entender dados gravados pela versão nova, ex.: um modelo de premissa novo).

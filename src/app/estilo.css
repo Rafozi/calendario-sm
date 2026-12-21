@@ -233,20 +233,20 @@ button.link { background: none; border: none; padding: 0; min-height: 0; color: 
 }
 
 /* ---------- Registros (lista, dia, pendentes) ---------- */
-.registro { --c: var(--texto-3); display: grid; grid-template-columns: 3.25rem 1fr; gap: .875rem; align-items: start;
+.registro { --c: var(--texto-3); display: grid; grid-template-columns: 3.25rem minmax(0, 1fr); gap: .875rem; align-items: start;
   padding: .875rem 1rem; color: inherit; text-decoration: none; background: var(--superficie); width: 100%;
   border: none; border-radius: 0; font: inherit; font-weight: 400; text-align: left; min-height: 0; }
 @media (hover: hover) { button.registro:hover, .registro.clicavel:hover { background: #fafbf9; } }
 button.registro:active { transform: none; }
-.registro.sem-data { grid-template-columns: 1fr; }
+.registro.sem-data { grid-template-columns: minmax(0, 1fr); }
 .registro .data { text-align: center; line-height: 1.1; padding-top: 2px; }
 .registro .data strong { display: block; font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .registro .data span { font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-3); }
-.registro .titulo { font-weight: 600; color: var(--texto); }
+.registro .titulo { font-weight: 600; color: var(--texto); overflow-wrap: anywhere; }
 .registro .meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; font-size: .8125rem; color: var(--texto-2); margin-top: 2px; }
 .registro .meta .tipo { display: inline-flex; align-items: center; gap: .35rem; }
 .registro .meta .tipo::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
-.registro .descricao { display: block; font-size: .8125rem; color: var(--texto-2); margin: .3rem 0 0; }
+.registro .descricao { display: block; font-size: .8125rem; color: var(--texto-2); margin: .3rem 0 0; overflow-wrap: anywhere; }
 .registro.info { padding-block: .55rem; }
 .registro.info .titulo { font-weight: 450; color: var(--texto-2); }
 .registro.info .data strong { font-size: 1rem; font-weight: 550; color: var(--texto-2); }
@@ -568,3 +568,71 @@ textarea.cresce-sozinha { resize: none; overflow: hidden; field-sizing: content;
 /* tela de acesso desativado: o texto e a nota ficam centrados como a marca */
 .tela-entrada .caixa > p { text-align: center; }
 .tela-entrada .caixa > p.sutil { margin-top: .75rem; }
+
+/* Auditoria 7, telas */
+/* Pendentes: barras de baixo empilhadas (erro de salvar, aviso "já decidido", seleção, Desfazer), presas acima da navegação */
+.barras-pendentes { position: sticky; bottom: calc(4.25rem + env(safe-area-inset-bottom)); z-index: 5; display: grid; gap: .5rem; margin: 1rem 0; }
+.barras-pendentes:empty { display: none; }
+.barras-pendentes .barra-selecao { position: static; margin: 0; }
+@media (min-width: 900px) { .barras-pendentes { bottom: 1rem; } }
+.barra-selecao.recado { align-items: flex-start; flex-wrap: nowrap; }
+.barra-selecao.recado > span { font-weight: 450; padding-top: .1rem; overflow-wrap: anywhere; }
+.barra-selecao.recado > svg { width: 18px; height: 18px; flex: none; margin: .2rem 0 0 .15rem; color: #f3cf7a; }
+.barra-selecao.recado.erro-salvar { background: #7a1f17; }
+.barra-selecao.recado.erro-salvar > svg { color: #ffd0cb; }
+.barra-selecao.recado button.icone { flex: none; width: 44px; min-height: 44px; margin: -.35rem -.4rem -.35rem 0; border-color: transparent; }
+/* Escolha do mês da Casal: recolhida, uma linha por semestre; o toque abre os botões dos meses */
+.cartao.escolha-casal { padding: 0; overflow: hidden; margin-bottom: .5rem; border-color: #d9a54e; }
+.cartao.escolha-casal + .cartao.escolha-casal { margin-top: 0; }
+button.escolha-casal-topo { width: 100%; min-height: 56px; justify-content: flex-start; gap: .75rem; padding: .55rem 1rem; text-align: left;
+  background: var(--atencao-suave); color: var(--texto); border: none; border-radius: 0; font-weight: 400; }
+@media (hover: hover) { button.escolha-casal-topo:hover { background: #fbeacb; border: none; } }
+button.escolha-casal-topo:active { transform: none; }
+button.escolha-casal-topo:focus-visible { box-shadow: inset var(--foco); outline: none; }
+.escolha-casal-topo .cresce { flex: 1; min-width: 0; }
+.escolha-casal-topo strong { display: block; font-size: .9375rem; line-height: 1.3; }
+.escolha-casal-topo .pergunta { display: block; font-size: .8125rem; font-weight: 600; color: #7a4a05; }
+.escolha-casal-topo > svg { width: 20px; height: 20px; color: var(--texto-2); transition: transform .15s; }
+.escolha-casal.aberto .escolha-casal-topo > svg { transform: rotate(180deg); }
+.escolha-casal-corpo { padding: .75rem 1rem 1rem; }
+.escolha-casal-corpo > .sutil { margin: 0 0 .6rem; }
+/* Calendário no celular: a legenda volta, com as bolinhas que a grade usa (cheia = confirmado, vazada = a confirmar) */
+@media (max-width: 700px) {
+  .nota-grade { display: flex; justify-content: center; }
+  .nota-grade i, .nota-grade i.pend { width: 7px; height: 7px; border-radius: 50%; border: none; }
+  .nota-grade i.conf { background: var(--texto-3); }
+  .nota-grade i.pend { background: transparent; box-shadow: inset 0 0 0 1.5px var(--texto-3); }
+}
+/* Alvos de toque de 44px de verdade (antes, só uma área invisível em volta): links dos alertas, botões do aviso
+   de conflito, links das telas de entrada e o seletor "Mostrar" dos filtros */
+@media (pointer: coarse) {
+  .alerta a.abrir { display: inline-flex; align-items: center; min-height: 44px; }
+  .alerta a.abrir::after { content: none; }
+  .alerta .links { gap: 0 1rem; }
+  .aviso > button { min-height: 44px; }
+  .tela-entrada .rodape a { display: inline-flex; align-items: center; min-height: 44px; }
+  .filtros-painel .origem select { min-height: 44px; }
+}
+/* Convites: usados e expirados atrás de um botão */
+div.encerrados { margin-top: 1.5rem; }
+div.encerrados > .cartao:first-of-type { margin-top: .75rem; }
+/* Erros do app (Mais) e aviso de backup */
+.erros-app .mensagem { display: block; font-weight: 550; overflow-wrap: anywhere; }
+.erros-app small { overflow-wrap: anywhere; }
+.nota-backup { display: flex; align-items: flex-start; gap: .4rem; margin: 1rem 0 0; }
+.nota-backup svg { flex: none; margin-top: .15rem; color: var(--atencao); }
+/* campo apontado pelo formulário ("Informe o título.") */
+input[aria-invalid='true'] { border-color: var(--erro); }
+
+/* ===== Premissas: impacto da mudança de regra (auditoria 7) — início ===== */
+.impacto-regra { margin-bottom: .75rem; border-color: var(--atencao); }
+.impacto-regra .impacto-grupo { margin: .75rem 0; }
+.impacto-regra .impacto-grupo h3 { margin: 0 0 .25rem; font-size: 1rem; }
+.impacto-lista { list-style: none; margin: 0; padding: 0; }
+.impacto-lista > li { padding: .5rem 0; border-top: 1px solid var(--borda); overflow-wrap: anywhere; }
+.impacto-lista > li > a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.impacto-alerta { display: flex; gap: .4rem; align-items: flex-start; font-size: .875rem; }
+.impacto-alerta > svg { flex: none; margin-top: 2px; }
+.impacto-regra .impacto-grupo > button.link { min-height: 44px; }
+.impacto-regra .grupo-botoes { margin-top: .75rem; }
+/* ===== Premissas: impacto da mudança de regra — fim ===== */

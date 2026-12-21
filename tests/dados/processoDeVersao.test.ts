@@ -2,11 +2,13 @@
  * Prova do processo de `docs/operacao/versao.md`, para ele não depender de memória:
  * - todo modelo de premissa que o banco aceita é conhecido deste app (e vice-versa);
  * - uma migração que acrescenta um modelo também sobe `app_config.versao_minima`, na própria migração;
- * - a última `versao_minima` das migrações é a `VERSAO_APP`, seja qual for a forma de escrever (insert ou update).
+ * - a última `versao_minima` das migrações é a `VERSAO_APP`, seja qual for a forma de escrever (insert ou update);
+ * - toda migração a partir da 23 grava o próprio número em `app_config.versao_banco`, e a última é a
+ *   `VERSAO_BANCO_ESPERADA` do app (é assim que o app percebe que o banco ficou atrás).
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { VERSAO_APP } from '../../src/app/versao';
+import { VERSAO_APP, VERSAO_BANCO_ESPERADA } from '../../src/app/versao';
 import { MODELO_INFO, ehModeloConhecido } from '../../src/dominio/motor/formulario';
 import { MODELOS } from '../../src/dominio/motor/tipos';
 
@@ -30,14 +32,38 @@ export function modelosAceitos(sql: string): string[] | null {
  * `update app_config set valor = 'N' where chave = 'versao_minima'`. Vale a última ocorrência do texto.
  */
 export function versaoMinimaGravada(sql: string): number | null {
+  return valorGravado(sql, 'versao_minima');
+}
+
+/** O valor de `versao_banco` que a migração grava; null se não grava. Mesmas formas de `versaoMinimaGravada`. */
+export function versaoBancoGravada(sql: string): number | null {
+  return valorGravado(sql, 'versao_banco');
+}
+
+function valorGravado(sql: string, chave: string): number | null {
   const limpo = semComentarios(sql);
   const formas = [
-    /\(\s*'versao_minima'\s*,\s*'?(\d+)'?\s*\)/gi,
-    /update\s+(?:public\.)?app_config\s+set\s+valor\s*=\s*'?(\d+)'?(?:::text)?\s+where\s+chave\s*=\s*'versao_minima'/gi,
+    new RegExp(`\\(\\s*'${chave}'\\s*,\\s*'?(\\d+)'?\\s*\\)`, 'gi'),
+    new RegExp(`update\\s+(?:public\\.)?app_config\\s+set\\s+valor\\s*=\\s*'?(\\d+)'?(?:::text)?\\s+where\\s+chave\\s*=\\s*'${chave}'`, 'gi'),
   ];
   const achados = formas.flatMap((f) => [...limpo.matchAll(f)]).sort((a, b) => a.index - b.index);
   const ultimo = achados.at(-1);
   return ultimo ? Number(ultimo[1]) : null;
+}
+
+/** A migração 23 criou `versao_banco`; dela em diante toda migração grava o próprio número. */
+const PRIMEIRA_COM_VERSAO_BANCO = 23;
+
+/** Migrações (da 23 em diante) que não gravam `versao_banco`, ou gravam um número que não é o delas. */
+export function problemasDeVersaoBanco(migracoes: Migracao[]): string[] {
+  const problemas: string[] = [];
+  for (const m of migracoes) {
+    if (m.numero < PRIMEIRA_COM_VERSAO_BANCO) continue;
+    const versao = versaoBancoGravada(m.sql);
+    if (versao === null) problemas.push(`${m.arquivo}: não grava versao_banco (toda migração grava o próprio número, ${m.numero})`);
+    else if (versao !== m.numero) problemas.push(`${m.arquivo}: grava versao_banco ${versao}; deveria ser ${m.numero}`);
+  }
+  return problemas;
 }
 
 /** Migrações que quebram o processo: acrescentam modelo sem subir a versão, ou sobem para um número errado. */
@@ -116,6 +142,23 @@ describe('leitura das migrações (com SQL de exemplo)', () => {
   it('retirar um modelo ou repetir a mesma lista não exige versão nova', () => {
     expect(problemasDeVersao([base, { arquivo: '22.sql', numero: 22, sql: base.sql }])).toEqual([]);
   });
+
+  it('acha versao_banco nas duas formas, sem confundir com versao_minima', () => {
+    expect(versaoBancoGravada("insert into app_config (chave, valor) values ('versao_banco', '23')\n  on conflict (chave) do update set valor = excluded.valor;")).toBe(23);
+    expect(versaoBancoGravada("update app_config set valor = '24' where chave = 'versao_banco';")).toBe(24);
+    expect(versaoBancoGravada("insert into app_config (chave, valor) values ('versao_minima', '23');")).toBeNull();
+    expect(versaoBancoGravada("-- update app_config set valor = '99' where chave = 'versao_banco';\nselect 1;")).toBeNull();
+    expect(versaoMinimaGravada("update app_config set valor = '24' where chave = 'versao_banco';")).toBeNull();
+  });
+
+  it('migração da 23 em diante sem versao_banco, ou com o número errado, é acusada; as anteriores não', () => {
+    const grava = (n: number) => `update app_config set valor = '${n}' where chave = 'versao_banco';`;
+    expect(problemasDeVersaoBanco([{ arquivo: '22.sql', numero: 22, sql: 'select 1;' }])).toEqual([]);
+    expect(problemasDeVersaoBanco([{ arquivo: '24.sql', numero: 24, sql: 'alter table registros add column x int;' }]))
+      .toEqual(['24.sql: não grava versao_banco (toda migração grava o próprio número, 24)']);
+    expect(problemasDeVersaoBanco([{ arquivo: '24.sql', numero: 24, sql: grava(23) }])).toEqual(['24.sql: grava versao_banco 23; deveria ser 24']);
+    expect(problemasDeVersaoBanco([{ arquivo: '23.sql', numero: 23, sql: grava(23) }, { arquivo: '24.sql', numero: 24, sql: grava(24) }])).toEqual([]);
+  });
 });
 
 describe('migrações do repositório × app', () => {
@@ -153,5 +196,15 @@ describe('migrações do repositório × app', () => {
 
   it('o app não está à frente das migrações', () => {
     expect(VERSAO_APP).toBeLessThanOrEqual(migracoes.at(-1)!.numero);
+  });
+
+  it('toda migração da 23 em diante grava o próprio número em versao_banco', () => {
+    expect(problemasDeVersaoBanco(migracoes)).toEqual([]);
+  });
+
+  it('o app espera do banco exatamente a última migração (VERSAO_BANCO_ESPERADA)', () => {
+    // migração nova sem subir a constante: o app não perceberia que o banco de produção ficou sem ela
+    expect(VERSAO_BANCO_ESPERADA).toBe(migracoes.at(-1)!.numero);
+    expect(versaoBancoGravada(migracoes.at(-1)!.sql)).toBe(VERSAO_BANCO_ESPERADA);
   });
 });

@@ -8,6 +8,8 @@ export interface PedidoConfirmacao {
   acao: string;
   /** Ações que apagam ou não têm volta ficam em vermelho. Padrão: true. */
   perigo?: boolean;
+  /** Texto do botão que desiste. Padrão: "Cancelar" (troque quando a própria ação for um cancelamento). */
+  desistir?: string;
 }
 
 /**
@@ -25,7 +27,7 @@ export function useConfirmacao(): [ReactNode, (p: PedidoConfirmacao) => Promise<
   return [pedido ? <Dialogo key={pedido.titulo} {...pedido} /> : null, confirmar];
 }
 
-function Dialogo({ titulo, texto, acao, perigo = true, responder }: PedidoConfirmacao & { responder(ok: boolean): void }) {
+function Dialogo({ titulo, texto, acao, perigo = true, desistir = 'Cancelar', responder }: PedidoConfirmacao & { responder(ok: boolean): void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const cancelar = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -42,7 +44,7 @@ function Dialogo({ titulo, texto, acao, perigo = true, responder }: PedidoConfir
       <h2 id="confirmacao-titulo">{titulo}</h2>
       {texto && <div className="texto">{texto}</div>}
       <div className="botoes">
-        <button ref={cancelar} type="button" className="secundario" onClick={() => responder(false)}>Cancelar</button>
+        <button ref={cancelar} type="button" className="secundario" onClick={() => responder(false)}>{desistir}</button>
         <button type="button" className={perigo ? 'perigo-cheio' : ''} onClick={() => responder(true)}>{acao}</button>
       </div>
     </dialog>

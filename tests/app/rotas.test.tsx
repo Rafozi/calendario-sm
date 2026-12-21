@@ -78,6 +78,7 @@ const ROTAS_DE_EDITOR: [string, RegExp][] = [
   ['/mais/aniversarios', /Aniversários/],
   ['/mais/informacoes', /informações/i],
   ['/mais/exportar', /Exportar/],
+  ['/mais/erros', /Erros/],
 ];
 
 describe('editor: toda rota abre sem cair na fronteira de erro', () => {

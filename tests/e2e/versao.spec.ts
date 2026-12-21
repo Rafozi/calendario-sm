@@ -4,9 +4,10 @@ import { cadastrarPelaTela } from './apoio/cadastro';
 
 test.afterAll(limpar);
 
-// o supabase-js pede uma linha só de duas formas, conforme a versão: lista de 1 item ou objeto
-const comoPediu = (aceita: string | undefined, linha: unknown) =>
-  JSON.stringify(aceita?.includes('vnd.pgrst.object') ? linha : [linha]);
+// o app lê app_config inteira numa consulta (`select=chave,valor`): a resposta de mentira é a lista de linhas
+const configDoBanco = (linhas: Record<string, string>) =>
+  JSON.stringify(Object.entries(linhas).map(([chave, valor]) => ({ chave, valor })));
+const BANCO_ATRASADO = 'O banco ainda não recebeu a última atualização. Avise o administrador.';
 
 test('banco exige versão maior: aparece o aviso e o Gerar fica bloqueado; sem a exigência, volta ao normal', async ({ page }) => {
   test.setTimeout(120_000);
@@ -20,7 +21,7 @@ test('banco exige versão maior: aparece o aviso e o Gerar fica bloqueado; sem a
   // o banco passa a exigir uma versão que este app não tem
   await page.route('**/rest/v1/app_config*', (rota) => rota.fulfill({
     status: 200, contentType: 'application/json',
-    body: comoPediu(rota.request().headers().accept, { valor: '9999' }),
+    body: configDoBanco({ versao_minima: '9999', versao_banco: '9999', ultimo_backup: new Date().toISOString() }),
   }));
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByText('Há uma versão nova do app').first()).toBeVisible({ timeout: 20_000 });
@@ -63,4 +64,44 @@ test('premissa de um modelo que este app não conhece bloqueia o Gerar', async (
   await expect(page.getByText('Algo deu errado')).toHaveCount(0);
   // a tela pode estar buscando as premissas de novo quando o teste acaba
   await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('banco atrás do app (falta a migração): o editor é avisado e o Gerar fica bloqueado; quem só visualiza não vê nada', async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  await cadastrarPelaTela(page, 1, 'banco-atras');
+  await page.goto('#/premissas', { waitUntil: 'domcontentloaded' });
+  const gerar = page.getByRole('button', { name: /^Gerar \d{4}$/ });
+  // o banco de testes está em dia com o app: sem aviso
+  await expect(gerar).toBeEnabled({ timeout: 20_000 });
+  await expect(page.getByText(BANCO_ATRASADO)).toHaveCount(0);
+
+  // o banco responde uma versão menor do que a que este app espera
+  const atrasado = configDoBanco({ versao_minima: '1', versao_banco: '1', ultimo_backup: new Date().toISOString() });
+  await page.route('**/rest/v1/app_config*', (rota) => rota.fulfill({ status: 200, contentType: 'application/json', body: atrasado }));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByText(BANCO_ATRASADO)).toBeVisible({ timeout: 20_000 });
+  await expect(gerar).toBeDisabled({ timeout: 20_000 });
+  // acompanha o editor nas outras telas
+  await page.getByRole('link', { name: 'Lista' }).click();
+  await expect(page.getByText(BANCO_ATRASADO)).toBeVisible();
+
+  // banco anterior à migração 23 (sem a linha versao_banco): mesmo aviso
+  await page.unroute('**/rest/v1/app_config*');
+  await page.route('**/rest/v1/app_config*', (rota) => rota.fulfill({
+    status: 200, contentType: 'application/json', body: configDoBanco({ versao_minima: '1' }),
+  }));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByText(BANCO_ATRASADO)).toBeVisible({ timeout: 20_000 });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+  // quem só visualiza: o mesmo banco atrasado não mostra aviso nenhum
+  const contexto = await browser.newContext();
+  const visitante = await contexto.newPage();
+  await visitante.route('**/rest/v1/app_config*', (rota) => rota.fulfill({ status: 200, contentType: 'application/json', body: atrasado }));
+  await cadastrarPelaTela(visitante, 2, 'banco-atras-v');
+  await visitante.getByRole('link', { name: 'Lista' }).click();
+  await expect(visitante.getByRole('heading', { name: 'Lista' })).toBeVisible({ timeout: 20_000 });
+  await expect(visitante.getByText(BANCO_ATRASADO)).toHaveCount(0);
+  await visitante.unrouteAll({ behavior: 'ignoreErrors' });
+  await contexto.close();
 });

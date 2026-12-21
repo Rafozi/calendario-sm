@@ -37,6 +37,8 @@ export default function Convites() {
   const [agora] = useState(() => new Date());
   const ativos = convites.filter((c) => statusConvite(c, agora) === 'ativo');
   const encerrados = convites.filter((c) => statusConvite(c, agora) !== 'ativo');
+  // usados (esgotados), expirados e revogados ficam fora da tela até a pessoa pedir: a lista só cresce
+  const [verEncerrados, setVerEncerrados] = useState(false);
 
   const nomeNivel = (id: number) => niveis.find((n) => n.id === id)?.nome ?? '';
   const link = (c: Convite) => linkConvite(c.token, location.origin, import.meta.env.BASE_URL);
@@ -84,10 +86,12 @@ export default function Convites() {
       {ativos.length > 0 && <h2>Ativos</h2>}
       {ativos.map(cartao)}
       {encerrados.length > 0 && (
-        <details className="encerrados">
-          <summary>Encerrados ({encerrados.length})</summary>
-          {encerrados.map(cartao)}
-        </details>
+        <div className="encerrados">
+          <button type="button" className="secundario" aria-expanded={verEncerrados} onClick={() => setVerEncerrados((v) => !v)}>
+            {verEncerrados ? 'Esconder usados e expirados' : `Mostrar usados e expirados (${encerrados.length})`}
+          </button>
+          {verEncerrados && encerrados.map(cartao)}
+        </div>
       )}
     </section>
   );

@@ -1,14 +1,19 @@
-import { RefreshCw } from 'lucide-react';
+import { DatabaseZap, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { atualizarERecarregar } from '../atualizarApp';
-import { conferirVersao, useAppDesatualizado } from '../useVersaoMinima';
+import { useSessao } from '../sessao';
+import { conferirVersao, useMotivoDoBloqueio } from '../useVersaoMinima';
 
 /**
- * O banco exige uma versão mais nova do app (app_config.versao_minima > VERSAO_APP).
- * Diferente do aviso "Nova versão disponível", este não tem "Agora não": o Gerar fica bloqueado até atualizar.
+ * App e banco em versões diferentes. Dois casos, e o Gerar fica bloqueado nos dois:
+ * - o banco exige um app mais novo (app_config.versao_minima > VERSAO_APP): todos veem, com o botão Atualizar.
+ *   Diferente do aviso "Nova versão disponível", este não tem "Agora não".
+ * - o banco está atrás do app (app_config.versao_banco < VERSAO_BANCO_ESPERADA, ou sem a linha): falta aplicar a
+ *   migração. Só o nível Edição vê; os outros não têm o que fazer com o aviso.
  */
 export default function AvisoVersao() {
-  const desatualizado = useAppDesatualizado();
+  const motivo = useMotivoDoBloqueio();
+  const { editor } = useSessao();
   const [atualizando, setAtualizando] = useState(false);
 
   useEffect(() => {
@@ -22,7 +27,16 @@ export default function AvisoVersao() {
     };
   }, []);
 
-  if (!desatualizado) return null;
+  if (motivo === 'banco') {
+    if (!editor) return null;
+    return (
+      <div className="faixa versao-exigida banco-atrasado" role="alert">
+        <DatabaseZap aria-hidden />
+        <span>O banco ainda não recebeu a última atualização. Avise o administrador.</span>
+      </div>
+    );
+  }
+  if (motivo !== 'app') return null;
   return (
     <div className="faixa versao-exigida" role="alert">
       <RefreshCw aria-hidden />

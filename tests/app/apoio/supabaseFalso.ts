@@ -60,7 +60,10 @@ function tabelasIniciais(): Record<string, Linha[]> {
     convites: [{ id: '00000000-0000-4000-8000-0000000000e1', token: 'token-de-teste', nivel_id: 4,
       expira_em: new Date(hoje.getTime() + 7 * 864e5).toISOString(), max_usos: 1, usos: 0, revogado: false, criado_em: agora }],
     usuarios: [], // preenchida por entrarComo
-    app_config: [{ chave: 'versao_minima', valor: '1' }],
+    // versao_banco alta: o banco de mentira nunca está "atrás do app" (o teste que quer isso troca a linha)
+    app_config: [{ chave: 'versao_minima', valor: '1' }, { chave: 'versao_banco', valor: '9999' },
+      { chave: 'ultimo_backup', valor: agora }],
+    erros_app: [],
   };
 }
 

@@ -1,13 +1,16 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { atualizarPremissa, criarPremissa, excluirPremissa } from '../../dados/premissas';
+import {
+  ConflitoPremissa, PremissaInexistente, SOBRESCREVER, atualizarPremissa, criarPremissa, excluirPremissa, versaoDaPremissa,
+  type PremissaLida, type VersaoPremissa,
+} from '../../dados/premissas';
 import { anoDePlanejamento } from '../../dominio/datas';
 import {
   MODELO_INFO, ehModeloConhecido, exigeTipoAlvo, gravarCampo, lerCampo, proximaOrdem, rascunhoNovo, validarRascunho,
   type RascunhoPremissa,
 } from '../../dominio/motor/formulario';
-import { MODELOS, NOMES_FORCA, type Forca } from '../../dominio/motor/tipos';
+import { MODELOS, NOMES_FORCA, type Forca, type Premissa } from '../../dominio/motor/tipos';
 import { validar } from '../../dominio/motor/validar';
 import CampoPremissa from '../componentes/CampoPremissa';
 import ListaAlertas from '../componentes/ListaAlertas';
@@ -18,6 +21,7 @@ import { avisar } from '../componentes/Retorno';
 import { useConfirmacao } from '../componentes/Confirmacao';
 import AvisoOffline from '../componentes/AvisoOffline';
 import { comRede, mensagemDeFalha } from '../erroDeRede';
+import type { MudancaDeRegra } from './Premissas';
 
 // A chave força um formulário novo ao ir de /premissas/:id para /premissas/nova.
 export default function PremissaForm() {
@@ -30,8 +34,13 @@ function Formulario({ id }: { id?: string }) {
   const [ano, setAno] = useState(() => anoDePlanejamento());
   const [dialogo, confirmar] = useConfirmacao();
   const anos = useMemo(() => [ano], [ano]);
-  const { premissas, tipos, registros, carregando, erro, offlineDesde } = useContextoAnos(anos);
+  const { premissas, tipos, registros, carregando, erro, offlineDesde, doServidor, recarregar } = useContextoAnos(anos);
   const [r, setR] = useState<RascunhoPremissa | null>(null);
+  // a premissa como o servidor respondeu quando o rascunho foi preenchido: dela vêm a versão e a ordem que o Salvar usa
+  const [lida, setLida] = useState<PremissaLida | null>(null);
+  const [conflito, setConflito] = useState<null | 'alterado' | 'excluido'>(null);
+  // "Continuar editando" depois do aviso de conflito: o próximo Salvar grava por cima, de propósito
+  const [porCima, setPorCima] = useState(false);
   const [tentou, setTentou] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erroSalvar, setErroSalvar] = useState('');
@@ -39,14 +48,18 @@ function Formulario({ id }: { id?: string }) {
 
   const original = id ? premissas.find((p) => p.id === id) : undefined;
 
-  // Em edição, o rascunho começa uma vez a partir da premissa carregada (não volta a cada recarga).
+  // Em edição, o rascunho é preenchido uma vez, e só com a resposta do servidor. A cópia guardada no aparelho aparece
+  // antes de a rede responder e pode estar velha: partir dela faria o Salvar gravar o texto antigo por cima do banco e
+  // religar uma regra desligada (auditoria 7, M1). Depois de preenchido, nenhuma resposta que chegue mexe no que a
+  // pessoa está digitando; só o "Recarregar" do aviso de conflito esvazia o rascunho para preencher de novo.
   useEffect(() => {
     if (!carregando) setCarregouUmaVez(true);
-    if (id && !r && original) {
-      const { id: _id, ordem: _ordem, ...resto } = original;
+    if (id && !r && original && doServidor) {
+      const { id: _id, ordem: _ordem, atualizado_em: _versao, ...resto } = original;
       setR(resto);
+      setLida(original);
     }
-  }, [id, r, original, carregando]);
+  }, [id, r, original, carregando, doServidor]);
 
   const idsTipos = useMemo(() => tipos.map((t) => t.id), [tipos]);
   // regra de uma versão mais nova do app: este app não sabe validá-la nem prever os alertas (as tabelas de modelos
@@ -78,19 +91,38 @@ function Formulario({ id }: { id?: string }) {
     if (erros.length > 0) return;
     setSalvando(true); setErroSalvar('');
     try {
-      if (id && original) await comRede(() => atualizarPremissa(id, r, original.ordem));
-      else await comRede(() => criarPremissa(r, proximaOrdem(premissas)));
+      let mudanca: MudancaDeRegra;
+      if (id) {
+        // sem a premissa lida do servidor não há versão, e sem versão não grava
+        if (!lida) return;
+        const versao: VersaoPremissa = porCima ? SOBRESCREVER : versaoDaPremissa(lida);
+        await comRede(() => atualizarPremissa(id, r, lida.ordem, versao));
+        mudanca = { ano, id, antes: semVersao(lida) };
+      } else {
+        const criada = await comRede(() => criarPremissa(r, proximaOrdem(premissas)));
+        mudanca = { ano, id: criada.id, antes: null };
+      }
       avisar(id ? 'Premissa salva.' : 'Premissa criada.');
-      navegar('/premissas');
+      // a lista confere se a regra nova cria alerta no que já foi gerado neste ano
+      navegar('/premissas', { state: { mudanca } });
     } catch (e) {
-      setErroSalvar(mensagemDeFalha(e, 'Não foi possível salvar. Tente de novo.'));
+      if (e instanceof ConflitoPremissa) setConflito('alterado');
+      else if (e instanceof PremissaInexistente) setConflito('excluido');
+      else setErroSalvar(mensagemDeFalha(e, 'Não foi possível salvar. Tente de novo.'));
     } finally {
       setSalvando(false);
     }
   }
 
+  /** "Recarregar" do aviso de conflito: busca a premissa de novo e refaz o formulário com ela; o digitado se perde. */
+  async function recarregarPremissa() {
+    setConflito(null); setPorCima(false); setErroSalvar(''); setTentou(false);
+    setR(null); setLida(null);
+    await recarregar();
+  }
+
   async function excluir() {
-    if (!id) return;
+    if (!id || !lida) return;
     const ok = await confirmar({
       titulo: 'Excluir esta premissa?',
       texto: 'Os registros que ela já gerou continuam no calendário. Não dá para desfazer; para só parar de usar, desligue a premissa.',
@@ -98,8 +130,13 @@ function Formulario({ id }: { id?: string }) {
     });
     if (!ok) return;
     setErroSalvar('');
-    try { await comRede(() => excluirPremissa(id)); avisar('Premissa excluída.'); navegar('/premissas'); }
-    catch (e) { setErroSalvar(mensagemDeFalha(e, 'Não foi possível excluir. Tente de novo.')); }
+    try {
+      await comRede(() => excluirPremissa(id, porCima ? SOBRESCREVER : versaoDaPremissa(lida)));
+      avisar('Premissa excluída.'); navegar('/premissas');
+    } catch (e) {
+      if (e instanceof ConflitoPremissa) setConflito('alterado');
+      else setErroSalvar(mensagemDeFalha(e, 'Não foi possível excluir. Tente de novo.'));
+    }
   }
 
   // a descrição cresce com o texto: com 2 linhas fixas, as premissas iniciais (3 a 4 linhas) apareciam cortadas ao meio
@@ -117,6 +154,26 @@ function Formulario({ id }: { id?: string }) {
   if (erro) return <section>{titulo}<p className="erro">{erro}</p><Link to="/premissas">Voltar</Link></section>;
   if (id && !r) {
     if (carregando || !carregouUmaVez) return <section>{titulo}<p className="carregando">Carregando…</p></section>;
+    // sem a resposta do servidor (sem conexão): a cópia do aparelho aparece só para leitura, sem Salvar nem Excluir
+    if (!doServidor) {
+      return (
+        <section>
+          {titulo}
+          {original && (
+            <dl className="so-leitura">
+              <dt>Descrição</dt><dd>{original.descricao}</dd>
+              <dt>Força</dt><dd>{NOMES_FORCA[original.forca]}</dd>
+              <dt>Ativa</dt><dd>{original.ativa ? 'Sim' : 'Não'}</dd>
+            </dl>
+          )}
+          <p>Para editar, é preciso conexão: o formulário só abre com a versão mais recente da premissa.</p>
+          <div className="grupo-botoes">
+            <button type="button" onClick={() => { recarregar(); }}>Tentar de novo</button>
+            <Link to="/premissas">Voltar</Link>
+          </div>
+        </section>
+      );
+    }
     return <section>{titulo}<p>Premissa não encontrada.</p><Link to="/premissas">Voltar</Link></section>;
   }
 
@@ -217,12 +274,34 @@ function Formulario({ id }: { id?: string }) {
           <ul className="erro">{erros.map((e) => <li key={e}>{e}</li>)}</ul>
         )}
         {erroSalvar && <p className="erro">{erroSalvar}</p>}
+        {conflito === 'alterado' && (
+          <div className="aviso" role="alert">
+            <span>Esta premissa foi alterada por outra pessoa. Recarregue para ver como ficou; o que você mudou aqui não é gravado.</span>
+            <button type="button" onClick={recarregarPremissa}>Recarregar</button>
+            <button type="button" className="secundario" onClick={() => { setConflito(null); setPorCima(true); }}>Continuar editando</button>
+          </div>
+        )}
+        {conflito === 'excluido' && (
+          <div className="aviso" role="alert">
+            <span>Esta premissa foi excluída por outra pessoa. Não há mais o que salvar aqui.</span>
+            <button type="button" onClick={() => navegar('/premissas')}>Fechar</button>
+          </div>
+        )}
+        {porCima && !conflito && (
+          <p className="sutil" role="status">Você continuou editando: ao salvar, o que está aqui substitui o que a outra pessoa gravou.</p>
+        )}
         <div className="acoes-form">
-          <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+          <button disabled={salvando || conflito === 'excluido'}>{salvando ? 'Salvando…' : 'Salvar'}</button>
           <button type="button" className="secundario" onClick={() => navegar('/premissas')}>Cancelar</button>
-          {id && !semExcluir && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
+          {id && !semExcluir && conflito !== 'excluido' && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
         </div>
       </form>
     </section>
   );
+}
+
+/** A premissa sem o campo de versão, como o validador a usa. */
+function semVersao(p: PremissaLida): Premissa {
+  const { atualizado_em: _versao, ...resto } = p;
+  return resto;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { VERSAO_APP, appDesatualizado } from '../../src/app/versao';
+import { VERSAO_APP, VERSAO_BANCO_ESPERADA, appDesatualizado, bancoAtrasado } from '../../src/app/versao';
 
 describe('contrato de versão app × banco', () => {
   it('bloqueia só quando o banco exige uma versão maior do que a do app', () => {
@@ -18,5 +18,20 @@ describe('contrato de versão app × banco', () => {
       .map((f) => readFileSync(`${dir}/${f}`, 'utf8').match(/\('versao_minima',\s*'(\d+)'\)/)?.[1])
       .filter(Boolean);
     expect(Number(valores.at(-1))).toBe(VERSAO_APP);
+  });
+});
+
+describe('banco atrás do app (falta aplicar a migração)', () => {
+  it('avisa quando o banco responde um número menor, ou não tem a linha', () => {
+    expect(bancoAtrasado(VERSAO_BANCO_ESPERADA - 1)).toBe(true);
+    expect(bancoAtrasado(null)).toBe(true);
+    expect(bancoAtrasado(Number.NaN)).toBe(true);
+  });
+  it('não avisa com o banco na versão esperada ou mais novo', () => {
+    expect(bancoAtrasado(VERSAO_BANCO_ESPERADA)).toBe(false);
+    expect(bancoAtrasado(VERSAO_BANCO_ESPERADA + 5)).toBe(false);
+  });
+  it('sem resposta do banco (sem internet, falha), não avisa nem bloqueia', () => {
+    expect(bancoAtrasado(undefined)).toBe(false);
   });
 });

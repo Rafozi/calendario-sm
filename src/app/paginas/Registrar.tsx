@@ -46,7 +46,11 @@ function Formulario() {
   // aberto por link direto não há página anterior no app: vai para o Calendário
   const voltar = () => (window.history.state?.idx > 0 ? navegar(-1) : navegar("/"));
   const [tipos, setTipos] = useState<TipoRegistro[]>([]);
-  const [d, setD] = useState<DadosRegistro>(VAZIO(params.get('data') ?? hojeBrasil()));
+  // como o formulário novo começa: para saber se a pessoa já mexeu em alguma coisa
+  const [inicial] = useState<DadosRegistro>(() => VAZIO(params.get('data') ?? hojeBrasil()));
+  const [d, setD] = useState<DadosRegistro>(inicial);
+  const campoTitulo = useRef<HTMLInputElement>(null);
+  const [tituloInvalido, setTituloInvalido] = useState(false);
   const [versao, setVersao] = useState<string | null>(null);
   const [erro, setErro] = useState('');
   // outra pessoa mexeu no registro enquanto ele estava aberto aqui: salvou uma versão nova, ou excluiu
@@ -124,7 +128,11 @@ function Formulario() {
     // sem a versão lida do registro não se grava (a camada de dados também recusa)
     if (enviando.current || (id && !versao)) return;
     // só espaços passa pelo "obrigatório" do navegador, e o banco recusaria com um erro que manda tentar de novo
-    if (!d.titulo.trim()) { setErro('Informe o título.'); return; }
+    if (!d.titulo.trim()) {
+      // leva o cursor ao campo: o foco ficava no Salvar e nada marcava o que faltou
+      setErro('Informe o título.'); setTituloInvalido(true); campoTitulo.current?.focus();
+      return;
+    }
     enviando.current = true;
     setSalvando(true); setErro(''); setConflito(null);
     const dados = { ...d, titulo: d.titulo.trim(), descricao: d.descricao?.trim() || null,
@@ -185,8 +193,17 @@ function Formulario() {
   }
   // registros do contexto, para os links dos alertas ("Abrir 07/01") e o nome da sessão no diálogo de Suspender
   const registros = useMemo(() => new Map(contexto.registros.map((r) => [r.id, r])), [contexto.registros]);
-  const alterado = !!id && !!gravado && (Object.keys(gravado) as (keyof DadosRegistro)[])
-    .some((k) => semVazio(gravado[k]) !== semVazio(d[k]));
+  const difere = (base: DadosRegistro) => (Object.keys(base) as (keyof DadosRegistro)[]).some((k) => semVazio(base[k]) !== semVazio(d[k]));
+  const alterado = !!id && !!gravado && difere(gravado);
+  // Cancelar e Voltar perguntam antes de jogar fora o que foi digitado (registro novo: qualquer campo preenchido)
+  const sujo = id ? alterado : difere(inicial);
+  const podeSair = async () => !sujo || confirmar({
+    titulo: 'Descartar as alterações?',
+    texto: 'O que você mudou neste formulário ainda não foi salvo.',
+    acao: 'Descartar',
+    desistir: 'Continuar editando',
+  });
+  const cancelar = async () => { if (await podeSair()) voltar(); };
 
   const enviar = (e: FormEvent) => { e.preventDefault(); salvar(); };
   // informações que se criam à mão (as calculadas vêm do Gerar informações); o tipo atual fica, se for o caso
@@ -240,7 +257,7 @@ function Formulario() {
     <section>
       {dialogo}
       {dialogoSuspender}
-      <Voltar para="/registrar" historico />
+      <Voltar para="/registrar" historico antes={podeSair} />
       <h1>{id ? 'Editar registro' : 'Novo registro'}</h1>
       <form onSubmit={enviar}>
         <label>Tipo
@@ -254,7 +271,8 @@ function Formulario() {
         </label>
         <label>Data<input type="date" required value={d.data} onChange={(e) => mudar({ data: e.target.value })} /></label>
         <label>Hora (opcional)<input type="time" value={d.hora ?? ''} onChange={(e) => mudar({ hora: e.target.value || null })} /></label>
-        <label>Título<input required value={d.titulo} onChange={(e) => mudar({ titulo: e.target.value })} /></label>
+        <label>Título<input ref={campoTitulo} required value={d.titulo} aria-invalid={tituloInvalido || undefined}
+          onChange={(e) => { mudar({ titulo: e.target.value }); setTituloInvalido(false); }} /></label>
         <label>Descrição<textarea rows={3} value={d.descricao ?? ''} onChange={(e) => mudar({ descricao: e.target.value })} /></label>
         {tipo?.categoria !== 'informacao' && (
           <label>Status
@@ -285,7 +303,7 @@ function Formulario() {
         )}
         <div className="acoes-form">
           <button disabled={salvando || conflito === 'excluido'}>{salvando ? 'Salvando…' : 'Salvar'}</button>
-          <button type="button" className="secundario" onClick={voltar}>Cancelar</button>
+          <button type="button" className="secundario" onClick={cancelar}>Cancelar</button>
           {id && !gerado && conflito !== 'excluido' && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
           {id && gerado && d.status !== 'descartado' && conflito !== 'excluido' && (
             <button type="button" className="perigo empurra" onClick={descartar}>Descartar</button>

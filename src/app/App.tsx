@@ -1,6 +1,7 @@
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { SessaoProvider, useSessao } from './sessao';
+import { ouvirErrosGlobais } from '../dados/erros';
 import Navegacao from './componentes/Navegacao';
 import DicaInstalar from './componentes/DicaInstalar';
 import AvisoNovaVersao from './componentes/AvisoNovaVersao';
@@ -29,6 +30,7 @@ const Tipos = lazy(() => import('./paginas/mais/Tipos'));
 const Aniversarios = lazy(() => import('./paginas/mais/Aniversarios'));
 const Exportar = lazy(() => import('./paginas/mais/Exportar'));
 const Informacoes = lazy(() => import('./paginas/mais/Informacoes'));
+const Erros = lazy(() => import('./paginas/mais/Erros'));
 
 function RequerLogin({ children }: { children: ReactNode }) {
   const { carregando, usuario, falhou, recarregar } = useSessao();
@@ -98,6 +100,8 @@ function DesvioRecuperacao() {
 const ed = (el: ReactNode) => <RequerLogin><RequerEditor>{el}</RequerEditor></RequerLogin>;
 
 export default function App() {
+  // erros fora do desenho das telas (promessa sem tratamento, manipulador de evento) também vão para o registro
+  useEffect(() => ouvirErrosGlobais(), []);
   return (
     <FronteiraDeErro>
     <SessaoProvider>
@@ -127,6 +131,7 @@ export default function App() {
           <Route path="/mais/aniversarios" element={ed(<Aniversarios />)} />
           <Route path="/mais/informacoes" element={ed(<Informacoes />)} />
           <Route path="/mais/exportar" element={ed(<Exportar />)} />
+          <Route path="/mais/erros" element={ed(<Erros />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </HashRouter>

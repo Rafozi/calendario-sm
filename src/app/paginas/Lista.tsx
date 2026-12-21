@@ -1,8 +1,9 @@
-import { ListFilter, Search, X } from 'lucide-react';
+import { ListFilter, Lock, Search, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { filtrarPorNome } from '../../dominio/busca';
-import { hojeBrasil, somarDias } from '../../dominio/datas';
+import { limiteVisivel } from '../../dominio/acesso';
+import { deISO, formatarDataCurta, hojeBrasil, somarDias } from '../../dominio/datas';
 import { anteriores, proximos } from '../../dominio/lista';
 import { FILTRO_PADRAO, filtrar, type Filtro } from '../../dominio/visual';
 import AvisoOffline from '../componentes/AvisoOffline';
@@ -13,7 +14,9 @@ import { useDadosCalendario } from '../useDadosCalendario';
 
 export default function Lista() {
   const hoje = hojeBrasil();
-  const { editor } = useSessao();
+  const { editor, nivel } = useSessao();
+  // nível com horizonte (Parcial): a lista acaba no limite; a nota no fim diz que há mais depois
+  const limite = nivel ? limiteVisivel(nivel, hoje) : null;
   const navegar = useNavigate();
   const [filtro, setFiltro] = useState<Filtro>(FILTRO_PADRAO);
   // Busca e período ficam guardados na entrada do histórico desta tela: abrir um registro e voltar devolve a Lista
@@ -90,6 +93,11 @@ export default function Lista() {
           </div>
         </section>
       ))}
+      {limite && !verAnteriores && !carregando && !erro && !offlineDesde && (
+        <p className="sutil nota-limite">
+          <Lock aria-hidden size={14} /> As datas depois de {formatarDataCurta(limite)}/{deISO(limite).ano} ainda não estão disponíveis para o seu nível.
+        </p>
+      )}
     </section>
   );
 }

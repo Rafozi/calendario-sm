@@ -39,6 +39,16 @@ export async function listarContas(cliente) {
   }
 }
 
+/**
+ * Anota em `app_config.ultimo_backup` a hora deste backup: o app avisa o editor quando passa de 8 dias sem
+ * (migração 23). Só o service_role grava nessa tabela. Devolve a hora gravada.
+ */
+export async function marcarBackup(cliente, quando = new Date().toISOString()) {
+  const { error } = await cliente.from('app_config').upsert({ chave: 'ultimo_backup', valor: quando }, { onConflict: 'chave' });
+  if (error) throw new Error(`Erro ao anotar a hora do backup: ${error.message}`);
+  return quando;
+}
+
 export function clienteDoAmbiente() {
   const url = process.env.SUPABASE_URL;
   const chave = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -56,6 +66,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.stdout.write(JSON.stringify(backup));
     const resumo = TABELAS.map((t) => `${t}: ${backup.tabelas[t].length}`).join(', ');
     console.error(`Backup gerado (${resumo}; contas: ${backup.auth_usuarios.length}).`);
+    // No fim: a exportação deu certo e o JSON já saiu. O script não sabe se a etapa seguinte do workflow
+    // (cifrar e guardar o arquivo) deu certo; se ela falhar, a execução aparece em vermelho no GitHub.
+    // Falhar aqui não invalida o backup já gerado: só avisa (e o app vai mostrar o backup como atrasado).
+    try { await marcarBackup(cliente, backup.gerado_em); }
+    catch (e) { console.error(`Aviso: ${e instanceof Error ? e.message : e}`); }
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);

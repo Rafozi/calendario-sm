@@ -13,7 +13,8 @@ import { premissasIniciais } from './premissasIniciais';
  * fixa, sempre o mesmo) põe Instrutivas, Quadros e Direções à mão antes do Gerar e confere:
  *  (a) nenhum dia com duas sessões;
  *  (b) nenhuma sugestão entra num alerta obrigatório com outro registro quando havia como evitar;
- *  (c) nenhuma sugestão fica colada (menos que o intervalo mínimo) numa manual do mesmo tipo quando ela sobra.
+ *  (c) nenhuma sugestão fica colada (menos que o intervalo mínimo) numa manual do mesmo tipo quando ela sobra;
+ *  (d) nenhuma Instrutiva, Quadro ou Direção sugerida em 01/01 ou 25/12 (decisão do dono, auditoria 7).
  */
 
 const PREMISSAS = premissasIniciais();
@@ -105,6 +106,11 @@ function diasComDuas(ano: number, regs: Registro[]): string[] {
   return [...porDia].filter(([, rs]) => rs.length > 1).map(([d, rs]) => `${d}: ${rs.map((r) => r.id).join(' + ')}`);
 }
 
+/** 01/01 e 25/12: o Gerar não sugere Instrutiva, Quadro nem Direção nesses dias. Propriedade (d). */
+const semSugestao = (d: DataISO) => d.endsWith('-01-01') || d.endsWith('-12-25');
+const emFeriado = (sugestoes: Sugestao[]): string[] => sugestoes
+  .filter((s) => s.tipoId in MINIMO && semSugestao(s.data)).map((s) => `${s.tipoId} sugerida em ${s.data}`);
+
 const envolve = (as: Alerta[], id: string) => as.filter((a) => a.registrosIds.includes(id));
 
 /**
@@ -123,7 +129,7 @@ function evitaveisObrigatorios(ano: number, final: Registro[], sugeridos: Set<st
     const sem = obrigatorios(ano, outros);
     if (sem.length < atuais.length) out.push(`${s.tipo_id} ${s.data}: sem ela, ${sem.length} obrigatórios em vez de ${atuais.length}`);
     for (let d = `${ano}-01-01`; d <= `${ano}-12-31`; d = somarDias(d, 1)) {
-      if (d === s.data) continue;
+      if (d === s.data || (s.tipo_id in MINIMO && semSugestao(d))) continue; // em 01/01 e 25/12 o Gerar não sugere
       const movida = { ...s, data: d };
       const depois = obrigatorios(ano, [...outros, movida]);
       if (envolve(depois, id).length === 0 && depois.length < atuais.length) {
@@ -169,6 +175,7 @@ describe('propriedades do Gerar com registros manuais (sorteio com semente fixa)
         ...diasComDuas(ano, final).map((x) => `(a) ${x}`),
         ...evitaveisObrigatorios(ano, final, sugeridos).map((x) => `(b) ${x}`),
         ...coladasEmManual(ano, final, sugeridos).map((x) => `(c) ${x}`),
+        ...emFeriado(res.sugestoes).map((x) => `(d) ${x}`),
       ];
       if (problemas.length) falhas.push(`${rotulo}\n    ${problemas.join('\n    ')}`);
     }

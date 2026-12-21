@@ -1,6 +1,8 @@
-import { CalendarCog, CalendarHeart, ChevronRight, CircleUserRound, Download, Link2, LogOut, Palette, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Bug, DatabaseBackup, CalendarCog, CalendarHeart, ChevronRight, CircleUserRound, Download, Link2, LogOut, Palette, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { avisoDeBackup } from '../../../dados/appConfig';
 import { useSessao } from '../../sessao';
+import { useUltimoBackup } from '../../useVersaoMinima';
 
 const ITENS: [string, string, LucideIcon][] = [
   ['/mais/usuarios', 'Usuários', Users],
@@ -10,10 +12,14 @@ const ITENS: [string, string, LucideIcon][] = [
   ['/mais/aniversarios', 'Aniversários dos Mestres', CalendarHeart],
   ['/mais/informacoes', 'Gerar informações do ano', CalendarCog],
   ['/mais/exportar', 'Exportar dados', Download],
+  ['/mais/erros', 'Erros do app', Bug],
 ];
 
 export default function Mais() {
   const { usuario, sair } = useSessao();
+  // backup agendado: avisa quando nunca rodou ou passou de 8 dias (sem resposta do banco, não avisa)
+  const ultimoBackup = useUltimoBackup();
+  const backup = ultimoBackup === undefined ? null : avisoDeBackup(ultimoBackup);
   return (
     <section>
       <h1>Mais</h1>
@@ -33,6 +39,7 @@ export default function Mais() {
           </Link>
         ))}
       </nav>
+      {backup && <p className="sutil nota-backup" role="status"><DatabaseBackup aria-hidden size={16} /> {backup}</p>}
       <p className="mt-2"><button type="button" className="secundario" onClick={sair}><LogOut aria-hidden /> Sair</button></p>
     </section>
   );

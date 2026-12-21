@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { listarPremissas } from '../dados/premissas';
+import { listarPremissas, type PremissaLida } from '../dados/premissas';
 import { listarRegistros } from '../dados/registros';
-import type { Premissa } from '../dominio/motor/tipos';
 import type { Registro, TipoRegistro } from '../dominio/tipos';
 import { lerCache, salvarCache } from '../dados/cacheOffline';
 import { tiposEmCache } from './cacheTipos';
 import { SEM_CONEXAO, ehErroDeRede } from './erroDeRede';
 
-type Contexto = { premissas: Premissa[]; tipos: TipoRegistro[]; registros: Registro[] };
+type Contexto = { premissas: PremissaLida[]; tipos: TipoRegistro[]; registros: Registro[] };
 export { SEM_CONEXAO };
 
 /** Premissas, tipos e registros para validar os anos pedidos (com 1 ano de margem de cada lado). */
 export function useContextoAnos(anos: number[]) {
-  const [premissas, setPremissas] = useState<Premissa[]>([]);
+  const [premissas, setPremissas] = useState<PremissaLida[]>([]);
   const [tipos, setTipos] = useState<TipoRegistro[]>([]);
   const [registros, setRegistros] = useState<Registro[]>([]);
   const [erro, setErro] = useState('');
@@ -27,6 +26,12 @@ export function useContextoAnos(anos: number[]) {
 
   /** Desde quando valem os dados na tela, quando não vieram do servidor agora (cópia do aparelho, ou a recarga falhou). */
   const [offlineDesde, setOfflineDesde] = useState<string | null>(null);
+  /**
+   * Intervalo cujos dados na tela são a resposta do servidor ao último pedido. Enquanto a rede não responde (a tela
+   * mostra a cópia do aparelho) ou quando o pedido falha, fica nulo: quem vai GRAVAR a partir destes dados (o
+   * formulário de premissa) só pode partir deles com `doServidor` (auditoria 7, M1).
+   */
+  const [servidor, setServidor] = useState<string | null>(null);
 
   /** `recarga`: a tela já mostra dados buscados no servidor (depois de salvar, suspender…) e pede os de agora. */
   const buscar = useCallback(async (recarga = false) => {
@@ -38,6 +43,7 @@ export function useContextoAnos(anos: number[]) {
     // recarga a cópia NÃO é reaplicada, porque é de antes da ação que pediu a recarga e desfaria na tela o que o
     // editor acabou de fazer (auditoria 6, M2).
     const semRede = () => {
+      setServidor(null);
       if (!copia) { setErro(SEM_CONEXAO); return; }
       if (!recarga) { setPremissas(copia.dados.premissas); setTipos(copia.dados.tipos); setRegistros(copia.dados.registros); }
       setErro(''); setOfflineDesde(copia.salvoEm);
@@ -54,12 +60,12 @@ export function useContextoAnos(anos: number[]) {
       }
       const [p, t, r] = await Promise.all([listarPremissas(), tiposEmCache(), listarRegistros(de, ate)]);
       if (meu !== pedido.current) return;
-      setPremissas(p); setTipos(t); setRegistros(r); setErro(''); setOfflineDesde(null);
+      setPremissas(p); setTipos(t); setRegistros(r); setErro(''); setOfflineDesde(null); setServidor(`${de}:${ate}`);
       salvarCache<Contexto>(chave, { premissas: p, tipos: t, registros: r });
     } catch (e) {
       if (meu !== pedido.current) return;
       if (ehErroDeRede(e)) semRede();
-      else setErro('Não foi possível carregar as premissas.');
+      else { setServidor(null); setErro('Não foi possível carregar as premissas.'); }
     } finally {
       if (meu === pedido.current) { setPronto(`${de}:${ate}`); setRecarregando(false); }
     }
@@ -82,5 +88,6 @@ export function useContextoAnos(anos: number[]) {
     return () => removeEventListener('online', reconectou);
   }, [offlineDesde, buscar]);
 
-  return { premissas, tipos, registros, carregando, erro, recarregar, offlineDesde };
+  const doServidor = !carregando && !!de && servidor === `${de}:${ate}`;
+  return { premissas, tipos, registros, carregando, erro, recarregar, offlineDesde, doServidor };
 }

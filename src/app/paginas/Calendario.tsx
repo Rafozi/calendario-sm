@@ -35,6 +35,11 @@ function diaDaURL(v: string | null): string | null {
   return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === v ? v : null;
 }
 
+/** O dia aparece na grade deste mês? (a grade inclui os dias vizinhos que completam as semanas) */
+function diaNaGrade(dia: string, ano: number, mes: number): boolean {
+  return gradeDoMes(ano, mes).some((semana) => semana.includes(dia));
+}
+
 export default function Calendario() {
   const hoje = hojeBrasil();
   const { nivel, editor } = useSessao();
@@ -44,12 +49,18 @@ export default function Calendario() {
   // no mês de hoje (auditoria 6, M3). Sem parâmetros é o mês de hoje, com o dia fechado.
   const [params, setParams] = useSearchParams();
   const mesParam = params.get('mes');
-  const { ano, mes } = useMemo(() => mesDaURL(mesParam) ?? deISO(hoje), [mesParam, hoje]);
-  const diaAberto = diaDaURL(params.get('dia'));
+  const diaParam = diaDaURL(params.get('dia'));
+  // O mês mostrado é o de `mes=`; sem ele, o do dia aberto (link com só `?dia=2027-02-10`); sem os dois, o de hoje.
+  const { ano, mes } = useMemo(() => mesDaURL(mesParam) ?? deISO(diaParam ?? hoje), [mesParam, diaParam, hoje]);
+  // O painel do dia só abre se o dia está na grade do mês mostrado: `?mes=2027-03&dia=2027-02-10` mostrava o painel
+  // de fevereiro embaixo da grade de março (auditoria 7). Um dia vizinho que aparece na grade (30/01 em fevereiro) vale.
+  const diaAberto = useMemo(() => (diaParam && diaNaGrade(diaParam, ano, mes) ? diaParam : null), [diaParam, ano, mes]);
   const mostrar = (m: { ano: number; mes: number }, dia: string | null) => {
     const p = new URLSearchParams();
     const atual = deISO(hoje);
-    if (m.ano !== atual.ano || m.mes !== atual.mes) p.set('mes', `${m.ano}-${doisDigitos(m.mes)}`);
+    // sem `mes=` a tela segue o mês do dia aberto: um dia vizinho na grade (02/01 na grade de dezembro) precisa do mês escrito
+    const diaDeOutroMes = dia !== null && (deISO(dia).ano !== m.ano || deISO(dia).mes !== m.mes);
+    if (m.ano !== atual.ano || m.mes !== atual.mes || diaDeOutroMes) p.set('mes', `${m.ano}-${doisDigitos(m.mes)}`);
     if (dia) p.set('dia', dia);
     setParams(p, { replace: true });
   };
@@ -173,10 +184,13 @@ export default function Calendario() {
               );
             })}
           </div>
-          <div className="nota-grade" aria-hidden>
-            <span><i className="conf" /> Confirmado</span>
-            <span><i className="pend" /> A confirmar</span>
-          </div>
+          {/* só para quem vê pendentes (Edição): para os outros níveis tudo na grade é confirmado */}
+          {nivel?.ve_nao_confirmados && (
+            <div className="nota-grade" aria-hidden>
+              <span><i className="conf" /> Confirmado</span>
+              <span><i className="pend" /> A confirmar</span>
+            </div>
+          )}
           {parcial && limite && (
             <p className="sutil nota-limite"><Lock aria-hidden size={14} /> Os dias depois de {dataComAno(limite)} ainda não estão disponíveis.</p>
           )}

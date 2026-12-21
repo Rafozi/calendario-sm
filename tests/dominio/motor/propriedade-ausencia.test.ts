@@ -145,8 +145,15 @@ describe('Instrutiva com registro manual à frente: o menor buraco possível (au
 
   test('manual em 13/09/2043: o fim de semana livre gasto lá na frente não faz pular a 1ª do ano (ficava um buraco de 315 dias)', () => {
     // a conta de "pular esta e ir direto à manual" somava os fins de semana livres do caminho inteiro; só o da própria data conta
-    const ate2042 = cadeia(2026, 2042);
-    expect(doAno(ate2042, T.instrutiva, 2042).pop()).toBe('2042-11-02');
+    // As Instrutivas de 2042 ficam nas datas do caso relatado. A cadeia de hoje dá outras: desde a auditoria 7 o Gerar não
+    // sugere em 25/12, e a Instrutiva de 25/12/2039 mudou de dia.
+    const DATAS_2042 = ['2042-02-16', '2042-04-27', '2042-06-29', '2042-08-31', '2042-11-02'];
+    const ate2042 = cadeia(2026, 2042).flatMap((r) => {
+      if (r.tipo_id !== T.instrutiva || anoDe(r.data) !== 2042) return [r];
+      const data = DATAS_2042[Number(r.chave_geracao!.split(':')[2]) - 1];
+      return data ? [{ ...r, data }] : [];
+    });
+    expect(doAno(ate2042, T.instrutiva, 2042)).toEqual(DATAS_2042);
     const { final, res } = gerarComoApp(2043, [...ate2042, manual(T.instrutiva, '2043-09-13')]);
     expect(obrigatorios(2043, final).filter((a) => a.mensagem.startsWith('Sessão Instrutiva:')).map((a) => a.mensagem)).toEqual([]);
     expect(doAno(final, T.instrutiva, 2043).filter((d) => d < '2043-09-13').length).toBe(4);
@@ -250,6 +257,16 @@ describe('propriedades do Gerar que enxergam ausência (sorteio, várias semente
         const outras = g1.final.filter((r) => r.id !== s.id && r.data === s.data && conta(r) && SESSAO.has(r.tipo_id));
         if (outras.length) problemas.push(`(e) ${NOME[s.tipo_id]} sugerida em ${s.data}, que já tem ${outras.map((o) => NOME[o.tipo_id]).join(' e ')}`);
       }
+      // (i) nenhuma Instrutiva, Quadro ou Direção sugerida em 01/01 ou 25/12 (decisão do dono, auditoria 7)
+      for (const s of g1.novos.filter((r) => FLEXIVEIS.includes(r.tipo_id) && /-(01-01|12-25)$/.test(r.data))) {
+        problemas.push(`(i) ${NOME[s.tipo_id]} sugerida em ${s.data}`);
+      }
+      // (j) com o ano seguinte já gerado, nenhuma Instrutiva nova a menos de 60 dias da primeira de lá
+      const primeiraSeguinte = doAno(c.antes, T.instrutiva, ano + 1)[0];
+      for (const s of g1.novos.filter((r) => r.tipo_id === T.instrutiva && primeiraSeguinte && diferencaDias(r.data, primeiraSeguinte) < 60)) {
+        problemas.push(`(j) Instrutiva sugerida em ${s.data}, a ${diferencaDias(s.data, primeiraSeguinte)} dias da de ${primeiraSeguinte}`);
+      }
+      if (!Array.isArray(g1.res.avisos)) problemas.push('(j) `avisos` não é uma lista');
       // (f) gerar duas vezes não muda nada
       const g2 = gerarComoApp(ano, g1.banco);
       if (g2.res.sugestoes.length || g2.res.conversoes.length) {

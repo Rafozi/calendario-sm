@@ -5,6 +5,11 @@ O workflow `.github/workflows/backup.yml` roda toda segunda e quinta às 06:00 (
 
 Rodar duas vezes por semana também mantém o projeto gratuito do Supabase ativo (ele pausa depois de uma semana sem uso).
 
+**O agendamento pode parar sozinho.** O GitHub atrasa execuções agendadas em horário de pico e desliga o
+agendamento de um repositório público depois de 60 dias sem nenhum commit. Quando isso acontece, ele manda um
+e-mail e basta reativar em Actions → Backup → **Enable workflow**. Para não depender do e-mail, cada backup
+grava a data em que rodou e o app mostra ao editor, em **Mais**, um aviso quando o último tem mais de 8 dias.
+
 O export manual, feito pelo próprio app, fica em **Mais → Exportar dados**.
 
 ## Segredos (uma vez)

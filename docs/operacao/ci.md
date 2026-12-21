@@ -1,7 +1,7 @@
 # Publicação automática (CI)
 
 ## O que roda a cada push em `main` (`.github/workflows/deploy.yml`)
-Três etapas em fila. Se uma falha, as seguintes não rodam e nada é publicado.
+Três etapas em fila publicam o app; se uma falha, as seguintes não rodam e nada é publicado. Depois vêm duas etapas do banco de produção.
 
 ### 1. `testes`: banco e telas, contra o projeto de testes
 Usa o projeto `calendario-mr-dev`, nunca o de produção.
@@ -12,8 +12,9 @@ Usa o projeto `calendario-mr-dev`, nunca o de produção.
 3. `npx playwright install --with-deps chromium` e `npm run test:e2e -- --workers=1 --retries=1`: os testes
    de tela, um de cada vez (em paralelo os cadastros batem no limite por hora do Supabase). Um teste que
    falha é tentado mais uma vez.
-4. Se algum teste de tela falhar, o relatório e os rastros ficam 14 dias em Actions → a execução →
-   Artifacts → `playwright-<número>`. Baixe, descompacte e rode `npx playwright show-report playwright-report`.
+4. O relatório e os rastros dos testes de tela ficam sempre 14 dias em Actions → a execução →
+   Artifacts → `playwright-<número>` (também quando tudo passa: é nele que aparece o teste que só passou
+   na segunda tentativa). Baixe, descompacte e rode `npx playwright show-report playwright-report`.
 
 Cuidados que já estão no workflow:
 - **Uma execução por vez** no banco de testes (`concurrency: banco-de-testes`). Dois pushes seguidos: o
@@ -34,6 +35,17 @@ Cuidados que já estão no workflow:
 
 ### 3. `deploy`: publica no GitHub Pages
 
+### 4. `migracoes-pendentes`: olha o banco de produção
+Depois de o app novo estar no ar, compara `supabase/migrations/` com o banco de produção (`supabase db push
+--dry-run`, que não grava nada). O resumo da execução lista as migrações por aplicar. Sem os segredos
+`SUPABASE_ACCESS_TOKEN` e `SUPABASE_DB_PASSWORD` a etapa só avisa e a migração continua manual.
+
+### 5. `migrar-producao`: aplica, com a sua aprovação
+Só aparece quando há migração por aplicar. Fica parada em **Waiting** até o dono aprovar: Actions → a
+execução → **Review deployments** → marcar `banco-de-producao` → **Approve and deploy**. Aí roda
+`supabase db push` e confere que não sobrou nenhuma. Enquanto não for aprovada, o app mostra ao editor
+"O banco ainda não recebeu a última atualização" e o Gerar fica bloqueado.
+
 ## Rodar antes de enviar
 ```bash
 npm test
@@ -47,13 +59,12 @@ npm run test:e2e -- --workers=1
 Os dois últimos precisam do `.env.test` local (ver `supabase.md`). Só as telas com jsdom: `npm run test:telas`.
 
 ## Mudança de banco: a ordem
-As migrações em `supabase/migrations/` são aplicadas à mão com `supabase db push` (ver `supabase.md`). O CI
-não aplica migração nenhuma. A ordem é esta, e é a mesma de `versao.md`:
+A ordem é esta, e é a mesma de `versao.md`:
 
-1. Aplicar a migração no projeto de **testes** (`calendario-mr-dev`). Sem isso a etapa `testes` falha, porque
-   o código novo roda contra o banco antigo.
+1. Aplicar a migração no projeto de **testes** (`calendario-mr-dev`), à mão, com `supabase db push`. Sem
+   isso a etapa `testes` falha, porque o código novo roda contra o banco antigo.
 2. Enviar o código para `main`. O CI testa e **publica o app**.
-3. Só depois aplicar a migração em **produção**.
+3. Aprovar a etapa `migrar-producao` no GitHub (ou, sem os segredos, aplicar à mão como em `supabase.md`).
 
 O app vai primeiro porque o app instalado no celular pode ficar dias na versão antiga: se o banco mudar antes,
 a versão antiga encontra dados que não entende (foi a causa da tela branca de Premissas). Por isso o código
@@ -67,8 +78,25 @@ no mesmo commit); o teste `tests/dados/processoDeVersao.test.ts` barra a migraç
 | `TEST_SUPABASE_URL`, `TEST_SUPABASE_ANON_KEY`, `TEST_SUPABASE_SERVICE_ROLE_KEY` | testes | etapa `testes` |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | produção | etapa `build` (e backup) |
 | `SUPABASE_SERVICE_ROLE_KEY`, `BACKUP_SENHA` | produção | `backup.yml` |
+| `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` | produção | etapas `migracoes-pendentes` e `migrar-producao` |
 
 Os valores de teste são os do `.env.test` local. Não colar em chat nem em issue.
+
+### Ligar a migração automática (uma vez, feito pelo dono)
+```bash
+gh secret set SUPABASE_ACCESS_TOKEN --repo Rafozi/calendario-sm
+```
+```bash
+gh secret set SUPABASE_DB_PASSWORD --repo Rafozi/calendario-sm
+```
+Os dois comandos pedem o valor sem mostrá-lo na tela.
+- `SUPABASE_ACCESS_TOKEN`: supabase.com → foto da conta → **Account preferences** → **Access Tokens** →
+  **Generate new token**. Dá acesso à conta inteira do Supabase: só existe como segredo do GitHub.
+- `SUPABASE_DB_PASSWORD`: a senha do banco de **produção** (painel do projeto `calendario-sm` → Project
+  Settings → Database; se não lembrar, **Reset database password**).
+
+A aprovação vem do ambiente `banco-de-producao` (Settings → Environments), que tem o dono como revisor
+obrigatório. Sem aprovação nada é gravado na produção.
 
 ## Quando a etapa `testes` falha
 - **Um teste de tela falhou nas duas tentativas:** abrir o relatório (item 4 acima). O rastro mostra a tela
@@ -80,7 +108,6 @@ Os valores de teste são os do `.env.test` local. Não colar em chat nem em issu
   mesmo prefixo no projeto de testes. Não atrapalham as próximas execuções; apagar pelo painel quando quiser.
 
 ## Ainda manual
-- Aplicar as migrações (testes e produção). Para automatizar um dia: um job depois do `deploy`, num
-  *environment* `producao` com aprovação manual, que roda `supabase link` e `supabase db push` com
-  `SUPABASE_ACCESS_TOKEN` e a senha do banco. Depois do `deploy`, nunca antes do `build`.
+- Aplicar as migrações no projeto de testes, antes do push.
+- Aprovar a migração da produção.
 - Testar no iPhone com o app instalado (área segura, teclado, "Nova versão disponível").
