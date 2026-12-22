@@ -115,6 +115,9 @@ describe('auditoria 7, M1: ordem das primeiras com o tipo seguinte já lançado 
 });
 
 describe('auditoria 7, B2/B3: qual Escala vira a Transmissão', () => {
+  // 2028 começa num sábado: a Escala de 01/01 não nasce e o Gerar avisa (auditoria 8). Os testes abaixo são de 2028 e
+  // por isso passaram a esperar também este aviso, além dos da conversão.
+  const ESCALA_DE_01_01 = 'A Sessão de Escala de 01/01/2028 não foi criada porque cai em dia evitado (01/01, 25/12 e 31/12). Se quiser, crie à mão.';
   const pendente = reg(T.escala, '2028-01-22', { id: 'z-pendente', status: 'pendente' });
   const confirmada = reg(T.escala, '2028-01-22', { id: 'a-confirmada', status: 'confirmado' });
 
@@ -122,7 +125,7 @@ describe('auditoria 7, B2/B3: qual Escala vira a Transmissão', () => {
     'duas Escalas manuais no mesmo sábado (%s): vira Transmissão a confirmada, e o Gerar avisa da que sobrou', (_n, regs) => {
       const r = gerar(ctx(regs, PREMISSAS, 2028));
       expect(r.conversoes.map((c) => c.registroId)).toEqual(['a-confirmada']);
-      expect(r.avisos).toEqual(['Em 22/01 havia 2 registros de Sessão de Escala: um virou Transmissão da Assistência e o outro continua no dia. Exclua o que sobrou.']);
+      expect(r.avisos).toEqual(['Em 22/01 havia 2 registros de Sessão de Escala: um virou Transmissão da Assistência e o outro continua no dia. Exclua o que sobrou.', ESCALA_DE_01_01]);
     });
 
   test('a ordem dos registros na entrada não muda as conversões', () => {
@@ -143,6 +146,6 @@ describe('auditoria 7, B2/B3: qual Escala vira a Transmissão', () => {
   test('uma só Escala manual pendente no sábado: continua virando a Transmissão confirmada (decisão do dono, auditoria 6), sem aviso', () => {
     const r = gerar(ctx([pendente], PREMISSAS, 2028));
     expect(r.conversoes).toEqual([expect.objectContaining({ registroId: 'z-pendente', status: 'confirmado', chaveGeracao: null })]);
-    expect(r.avisos).toEqual([]);
+    expect(r.avisos).toEqual([ESCALA_DE_01_01]);
   });
 });

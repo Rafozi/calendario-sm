@@ -1,6 +1,6 @@
 import { dataAnual, diaDaSemana, diasNoMes, paraISO } from '../../datas';
 import {
-  NOMES_DIAS, NOMES_MESES_MIN, alerta, conta, fmt, mesDe, nEsimoDiaSemana, nomeTipo, ocorrencias, ordemNoMes,
+  NOMES_DIAS, NOMES_MESES_MIN, alerta, conta, diaEvitado, fmt, mesDe, nEsimoDiaSemana, nomeTipo, ocorrencias, ordemNoMes,
 } from '../contexto';
 import { datasSuspensiveis } from './dia';
 import { periodos } from './frequencia';
@@ -21,7 +21,9 @@ export const recorrenciaMensal: Validador = (p, ctx) => {
   const suspensivel = datasSuspensiveis(ctx, p.tipo_alvo_id);
   return (pr.meses ?? MESES).flatMap((mes) => pr.ocorrencias.flatMap((n) => {
     const data = nEsimoDiaSemana(ctx.ano, mes, pr.diaSemana, n);
-    if (!data) return [];
+    // em dia evitado (1º sábado em 01/01) o Gerar não cria a sessão, e por isso ela também não "falta"; quem quiser
+    // lança à mão (decisão do dono, auditoria 8)
+    if (!data || diaEvitado(data)) return [];
     const tem = ctx.registros.some((r) => r.data === data && conta(r) && aceitos.has(r.tipo_id));
     return tem || suspensivel(data) ? [] : [alerta(p, data, [],
       `Falta ${nome} no ${n}º ${NOMES_DIAS[pr.diaSemana]} de ${NOMES_MESES_MIN[mes - 1]} (${fmt(data)})`,

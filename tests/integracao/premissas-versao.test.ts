@@ -6,10 +6,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  BANCO_SEM_VERSAO, ConflitoPremissa, PremissaInexistente, SOBRESCREVER, atualizarPremissa, definirAtiva,
+  ConflitoPremissa, PremissaInexistente, SOBRESCREVER, atualizarPremissa, definirAtiva,
   excluirPremissa, versaoDaPremissa, type PremissaLida,
 } from '../../src/dados/premissas';
-import { removerSugestoesPendentes } from '../../src/dados/refazer';
+import { listarDescartadasDoAno, removerSugestoesPendentes } from '../../src/dados/refazer';
 import { paraLinhaPremissa } from '../../src/dados/linhaPremissa';
 import { rascunhoNovo, type RascunhoPremissa } from '../../src/dominio/motor/formulario';
 import { RODADA, admin, cadastrar, limpar } from './ambiente';
@@ -53,7 +53,7 @@ describe('versão da premissa', () => {
 
     const p = await criar('muda a versão');
     expect(versaoDaPremissa(p)).toBe(p.atualizado_em);
-    expect(versaoDaPremissa(p)).not.toBe(BANCO_SEM_VERSAO);
+    expect(versaoDaPremissa(p)).not.toBe('');
     await definirAtiva(p.id, false, versaoDaPremissa(p), ana);
     const depois = await ler(ana, p.id);
     expect(depois.ativa).toBe(false);
@@ -163,5 +163,57 @@ describe('refazer sugestões pendentes', () => {
     // a linha saiu de verdade (não ficou "descartada"): a chave está livre para o Gerar sugerir de novo
     const { data: chave } = await admin.from('registros').select('id').eq('chave_geracao', `${RODADA}:refazer:pendente`);
     expect(chave).toEqual([]);
+  });
+
+  test('mais sugestões do que cabem num lote: saem todas, e só elas', async () => {
+    const linhas = Array.from({ length: 19 }, (_, i) => ({
+      tipo_id: tipoId, data: '2049-06-05', titulo: `${RODADA} lote ${String(i).padStart(2, '0')}`, status: 'pendente', origem: 'motor',
+      chave_geracao: `${RODADA}lote:2049:${i}`,
+    }));
+    const { data, error } = await admin.from('registros').insert(linhas).select('id, atualizado_em');
+    if (error) throw error;
+    const [fica, ...saem] = data;
+    const removidos = await removerSugestoesPendentes(saem, ana);
+    expect([...removidos].sort()).toEqual(saem.map((r) => r.id).sort());
+    const { data: restam } = await admin.from('registros').select('id').like('titulo', `${RODADA} lote %`);
+    expect(restam).toEqual([{ id: fica.id }]);
+  });
+
+  test('quem só visualiza não remove nada', async () => {
+    const { data, error } = await admin.from('registros').insert({
+      tipo_id: tipoId, data: '2049-06-12', titulo: `${RODADA} refazer leitor`, status: 'pendente', origem: 'motor',
+      chave_geracao: `${RODADA}leitor:2049:1`,
+    }).select('id, atualizado_em').single();
+    if (error) throw error;
+    const { cliente: leitor } = await cadastrar(2);
+    expect(await removerSugestoesPendentes([data], leitor)).toEqual([]);
+    expect((await admin.from('registros').select('id').eq('id', data.id)).data).toHaveLength(1);
+  });
+
+  test('datas descartadas do ano: só sugestões do Gerar descartadas, pelo ano da chave', async () => {
+    const ANO = 2048;
+    const linha = (nome: string, data: string, extra: Record<string, unknown> = {}) => ({
+      tipo_id: tipoId, data, titulo: `${RODADA} descartada ${nome}`, status: 'descartado', origem: 'motor',
+      chave_geracao: `${RODADA}desc:${ANO}:${nome}`, ...extra,
+    });
+    const { error } = await admin.from('registros').insert([
+      linha('a', `${ANO}-03-07`),
+      linha('movida', `${ANO + 1}-01-04`), // gerada para o ano, movida e descartada: conta pelo ano da chave
+      linha('pendente', `${ANO}-04-04`, { status: 'pendente' }),
+      linha('confirmada', `${ANO}-05-02`, { status: 'confirmado' }),
+      linha('manual', `${ANO}-06-06`, { origem: 'manual', chave_geracao: null }),
+      linha('outroAno', `${ANO}-07-04`, { chave_geracao: `${RODADA}desc:${ANO + 1}:1` }),
+    ]);
+    if (error) throw error;
+    const minhas = (await listarDescartadasDoAno(ANO, ana)).filter((d) => d.tipo_id === tipoId).map((d) => d.data).sort();
+    expect(minhas).toEqual([`${ANO}-03-07`, `${ANO + 1}-01-04`]);
+  });
+});
+
+describe('desvios do banco antigo retirados (produção e testes estão na migração 23)', () => {
+  test('toda premissa lida pelo app vem com a versão', async () => {
+    const { data, error } = await ana.from('premissas').select('*').order('ordem');
+    expect(error).toBeNull();
+    expect((data as PremissaLida[]).every((p) => versaoDaPremissa(p) !== '')).toBe(true);
   });
 });

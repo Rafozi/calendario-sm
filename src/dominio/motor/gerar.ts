@@ -1,6 +1,6 @@
 import { dataAnual, deISO, diaDaSemana, diasNoMes, diferencaDias, formatarDataCurta, paraISO, somarDias } from '../datas';
 import type { DataISO, Registro } from '../tipos';
-import { NOMES_DIAS, NOMES_MESES_MIN, anoDe, conta, fmt, nEsimoDiaSemana, nomeTipo, sessoesNoDia } from './contexto';
+import { NOMES_DIAS, NOMES_MESES_MIN, anoDe, conta, diaEvitado, fmt, nEsimoDiaSemana, nomeTipo, sessoesNoDia } from './contexto';
 import { periodos } from './modelos/frequencia';
 import type {
   Alerta, ContextoAno, ParamsCondicaoLivre, ParamsDataFixaAnual, ParamsFrequenciaMinima, ParamsIntervalo, ParamsJanelaPrimeira,
@@ -95,7 +95,7 @@ interface OpcoesMelhor {
   oculto?: (r: Registro) => boolean;
   adiante?: (data: DataISO) => Adiante;
   excesso?: (data: DataISO) => number;
-  semLugar?: (data: DataISO) => number;
+  semLugar?: SemLugar;
   fora?: boolean;
   /** para na primeira data sem alerta obrigatório (só interessa saber se existe uma) */
   bastaSemObrigatorio?: boolean;
@@ -103,12 +103,13 @@ interface OpcoesMelhor {
 
 const MODELOS_FIXOS = new Set(['recorrencia_mensal', 'data_fixa_anual', 'proximidade_alvo']);
 const MODELOS_FLEXIVEIS = new Set(['intervalo', 'janela_primeira', 'frequencia_minima']);
+/** Modelos que falam da primeira do ano: os alertas deles são da ocorrência que for a primeira, seja ela qual for. */
+const MODELOS_DA_PRIMEIRA = new Set(['janela_primeira', 'ordem_primeiras']);
 /**
- * Dias (MM-DD) em que o Gerar nunca sugere sessão de um tipo guiado por intervalo (Direção, Quadro de Mestres,
- * Instrutiva): 1º de janeiro e 25 de dezembro (decisão do dono, auditoria 7). Registro lançado à mão nesses dias
- * continua valendo.
+ * Para uma data da primeira do ano de um tipo: 1 se o tipo seguinte da ordem das primeiras ficaria sem data, 0 se cabe.
+ * `jaExiste`: a data é de um registro que já está no ano (não precisa ser simulado).
  */
-const DIAS_SEM_SUGESTAO = new Set(['01-01', '12-25']);
+type SemLugar = (data: DataISO, jaExiste?: boolean) => number;
 
 /**
  * Chaves de geração já gravadas no banco, inclusive de registros descartados: nada com essas chaves é sugerido
@@ -117,9 +118,23 @@ const DIAS_SEM_SUGESTAO = new Set(['01-01', '12-25']);
  */
 export type ChavesGeracao = ReadonlySet<string> | ReadonlyMap<string, DataISO>;
 
+/** O que basta saber de um registro descartado: o tipo e o dia. Um `Registro` inteiro serve. */
+export type Descartado = Pick<Registro, 'tipo_id' | 'data'>;
+export interface OpcoesGerar {
+  /**
+   * Registros descartados (do Gerar ou lançados à mão). Descartar é definitivo no ano: o Gerar não sugere de novo o
+   * mesmo tipo no dia de um descartado do ano. Só os do ano de `ctx.ano` contam; os outros são ignorados.
+   *
+   * Opcional. Sem esta lista, o Gerar já tira do Map de `chavesExistentes` (chave → data) os descartados que ele mesmo
+   * criou: chave gravada que não está em `ctx.registros` é de um descartado, e o tipo é o começo da chave. A lista
+   * serve para o que o Map não mostra: descartado sem chave (lançado à mão) ou que mudou de tipo depois de gerado.
+   */
+  descartados?: readonly Descartado[];
+}
+
 /** "Gerar ano" (spec §6.3). */
-export function gerar(ctx: ContextoAno, chavesExistentes: ChavesGeracao = new Set()): ResultadoGeracao {
-  const g = new Gerador(ctx, chavesExistentes);
+export function gerar(ctx: ContextoAno, chavesExistentes: ChavesGeracao = new Set(), opcoes: OpcoesGerar = {}): ResultadoGeracao {
+  const g = new Gerador(ctx, chavesExistentes, opcoes.descartados ?? []);
   g.fixos();
   g.flexiveis();
   return {
@@ -160,10 +175,10 @@ class Gerador {
   private premissasDiaOcupado: Set<string>;
   /** premissas "pelo menos N fins de semana livres no período" */
   private premissasFimDeSemanaLivre: Set<string>;
-  /** tipos guiados por intervalo (os que não são sugeridos em 01/01 nem em 25/12) */
-  private tiposDeIntervalo: Set<string | null>;
+  /** `tipo|data` dos descartados do ano: o Gerar não sugere o mesmo tipo nesse dia de novo */
+  private descartadas = new Set<string>();
 
-  constructor(ctx: ContextoAno, chaves: ChavesGeracao) {
+  constructor(ctx: ContextoAno, chaves: ChavesGeracao, descartados: readonly Descartado[] = []) {
     this.ctx = ctx;
     this.chaves = chaves;
     this.modeloDaPremissa = new Map(ctx.premissas.map((p) => [p.id, p.modelo]));
@@ -177,9 +192,18 @@ class Gerador {
     // premissa de um tipo que não existe mais: não gera nada (o banco recusaria o registro), só avisa
     this.ativas = ativas.filter((p) => p.tipo_alvo_id === null || tipos.has(p.tipo_alvo_id));
     for (const p of ativas) if (!this.ativas.includes(p)) this.comDefeito(p);
-    this.tiposDeIntervalo = new Set(this.ativas.filter((p) => p.modelo === 'intervalo').map((p) => p.tipo_alvo_id));
     this.inicio = paraISO(ctx.ano, 1, 1);
     this.fim = paraISO(ctx.ano, 12, 31);
+    const doAno = (d: DataISO) => d >= this.inicio && d <= this.fim;
+    for (const d of descartados) if (doAno(d.data)) this.descartadas.add(`${d.tipo_id}|${d.data}`);
+    // chave já gravada cujo registro não está entre os que contam: é de um descartado, e a data dele fica vedada
+    if (chaves instanceof Map) {
+      const vivas = new Set(ctx.registros.filter((r) => r.chave_geracao && conta(r)).map((r) => r.chave_geracao));
+      for (const [chave, data] of chaves as ReadonlyMap<string, DataISO>) {
+        const tipoId = chave.split(':')[0];
+        if (!vivas.has(chave) && tipos.has(tipoId) && doAno(data)) this.descartadas.add(`${tipoId}|${data}`);
+      }
+    }
   }
 
   private existe(chave: string) {
@@ -193,9 +217,13 @@ class Gerador {
     return this.chaves instanceof Map ? this.chaves.get(chave) : undefined;
   }
 
-  /** 01/01 e 25/12 para os tipos guiados por intervalo: o Gerar não sugere, nem como "menos ruim". */
-  private semSugestao(tipoId: string, data: DataISO): boolean {
-    return this.tiposDeIntervalo.has(tipoId) && DIAS_SEM_SUGESTAO.has(data.slice(5));
+  /**
+   * Dia em que o Gerar não cria sessão do tipo, nem como "menos ruim": os dias evitados (01/01, 25/12 e 31/12, para
+   * todos os tipos menos a Escala Anual, que tem data fixa e não passa por aqui) e o dia de um descartado do mesmo
+   * tipo no ano. Registro lançado à mão nesses dias continua valendo, sem alerta por isso.
+   */
+  private semSugestao(tipoId: string | null, data: DataISO): boolean {
+    return diaEvitado(data) || this.descartadas.has(`${tipoId}|${data}`);
   }
 
   private temNoDia(data: DataISO, tipos: Set<string | null>) {
@@ -261,8 +289,10 @@ class Gerador {
     // com a premissa "Dia livre: o próprio dia", a Transmissão não cai num dia que já tem outra sessão
     // (ex.: Escala Anual); a Escala que ela substituiria não conta
     const exigeLivre = this.exigeProprioDiaLivre(p.tipo_alvo_id);
-    const ocupado = (d: DataISO) => exigeLivre && sessoesNoDia(this.ctxAtual(), d)
-      .some((r) => r.tipo_id !== pr.tipoOrigemId && r.tipo_id !== p.tipo_alvo_id);
+    // Dia evitado (ou de uma descartada do tipo) também não serve: nem para converter a Escala daquele sábado (que por
+    // ser dia evitado nem nasce), nem para uma extra. A Transmissão do mês vai para outro sábado, como extra.
+    const ocupado = (d: DataISO) => this.semSugestao(p.tipo_alvo_id, d) || (exigeLivre && sessoesNoDia(this.ctxAtual(), d)
+      .some((r) => r.tipo_id !== pr.tipoOrigemId && r.tipo_id !== p.tipo_alvo_id));
     const nomeOri = nomeTipo(this.ctx, pr.tipoOrigemId);
     const datasOrigem = new Set(origem.map((o) => o.data));
     for (const mes of pr.meses) {
@@ -352,6 +382,14 @@ class Gerador {
         if (!data || conv.has(data)) continue;
         const chave = `${p.tipo_alvo_id}:${data}`;
         if (this.existe(chave) || this.temNoDia(data, aceitos)) continue;
+        if (this.semSugestao(p.tipo_alvo_id, data)) {
+          // 1º sábado em 01/01 (2028, 2033, 2039...): a Escala não nasce, e o Gerar diz (decisão do dono, auditoria 8)
+          if (diaEvitado(data)) {
+            this.avisos.push(`A ${nome} de ${fmt(data)}/${this.ctx.ano} não foi criada porque cai em dia evitado `
+              + '(01/01, 25/12 e 31/12). Se quiser, crie à mão.');
+          }
+          continue;
+        }
         this.adicionar({
           tipoId: p.tipo_alvo_id!, data, hora: null, chaveGeracao: chave, premissaId: p.id,
           titulo: nome,
@@ -380,14 +418,16 @@ class Gerador {
       const datas = meses.filter((m) => mesesValidos.has(m)).flatMap((mes) => pr.ocorrencias.map((n) => ({ mes, n,
         data: nEsimoDiaSemana(this.ctx.ano, mes, pr.diaSemana, n) })))
         .filter((x): x is { mes: number; n: number; data: DataISO } => x.data !== null)
-        .filter((x) => !sessoesNoDia(this.ctxAtual(), x.data).some((r) => r.tipo_id !== p.tipo_alvo_id));
+        .filter((x) => !sessoesNoDia(this.ctxAtual(), x.data).some((r) => r.tipo_id !== p.tipo_alvo_id))
+        // 5º sábado em 31/12 (2033, 2039, 2044...): não é reservado; as outras datas do semestre continuam valendo
+        .filter((x) => !diaEvitado(x.data));
       const doPeriodo = (r: Registro) => r.tipo_id === p.tipo_alvo_id && meses.includes(Number(r.data.slice(5, 7)))
         && r.data.startsWith(`${this.ctx.ano}-`);
       if (freq && this.registros.some((r) => doPeriodo(r) && r.status === 'confirmado')) continue;
       const unica = freq !== undefined && datas.length === 1;
       for (const { mes, n, data } of datas) {
         const chave = `${p.tipo_alvo_id}:${data}`;
-        if (this.existe(chave) || this.temNoDia(data, new Set([p.tipo_alvo_id]))) continue;
+        if (this.existe(chave) || this.temNoDia(data, new Set([p.tipo_alvo_id])) || this.semSugestao(p.tipo_alvo_id, data)) continue;
         this.adicionar({
           tipoId: p.tipo_alvo_id!, data, hora: null, chaveGeracao: chave, premissaId: p.id,
           titulo: unica ? nome : `${nome} (reserva)`,
@@ -512,7 +552,17 @@ class Gerador {
       const limite = primeiraDoAno && base && !jp ? menorData(ate, somarDias(base.data, alcance)) : ate;
       const doAno = ativosDoTipo().filter((r) => r.data >= this.inicio && r.data <= this.fim);
       const existente = doAno.find((r) => (!anterior || r.data > anterior.data) && r.data <= limite);
-      if (existente) { anterior = existente; continue; }
+      if (existente) {
+        // O registro que já existe só vira "a primeira do ano" se o tipo seguinte da ordem das primeiras ainda couber
+        // depois dele (ex.: Quadro lançado à mão em 04/03 e a Direção tem de sair até 28/02). Se não couber e houver
+        // uma data limpa antes dele, a primeira é sugerida ali e o registro passa a ser a segunda (auditoria 8).
+        const antes = primeiraDoAno ? this.primeiraAntesDe(tipoId, existente, de, ate) : null;
+        if (antes) {
+          this.adicionar(this.sugestao(tipoId, antes, chave, driver, base));
+          anterior = this.registros[this.registros.length - 1];
+        } else anterior = existente;
+        continue;
+      }
       // a próxima já existente (manual ou confirmada) depois da janela. Na avaliação das candidatas ela fica de fora
       // (seria "longe demais" de qualquer data do começo do ano até as do meio serem sugeridas). Com intervalo máximo
       // obrigatório (Instrutiva), o caminho até ela entra na conta pelo `caminhoAte`; sem ele (Quadro, Direção), nada
@@ -557,9 +607,16 @@ class Gerador {
         // conta de alertas obrigatórios dos dois lados; o fim de semana livre que a própria data gasta entra na conta de
         // quem sugere (os do resto do caminho não: cada passo seguinte decide o seu)
         const fdsDaData = escolha ? escolha.obrigatorios.length - escolha.duros : 0;
+        // Os alertas "da primeira do ano" (janela e ordem das primeiras) entram dos dois lados, contados no ano inteiro:
+        // os que o ano tem sem a data e os que tem com ela. Antes só a data pagava por eles, mesmo quando existiam dos
+        // dois jeitos: com a primeira descartada e as do meio removidas, toda data perdia para "ir direto" e o ano
+        // ficava com uma sessão só do tipo (auditoria 8, caso extremo do Refazer).
+        const daPrimeira = escolha ? this.alertasDaPrimeira(tipoId, escolha, primeiraDoAno) : { naData: 0, sem: 0, com: 0 };
         const pula = !escolha || (direto
-          ? compararCusto({ ...CUSTO_ZERO, obrig: direto.quebrados, colados: direto.colados, excesso: direto.excesso },
-            { ...CUSTO_ZERO, obrig: escolha.custo.obrig + fdsDaData, colados: escolha.custo.colados, excesso: escolha.custo.excesso }) <= 0
+          ? compararCusto(
+            { ...CUSTO_ZERO, obrig: direto.quebrados + daPrimeira.sem, colados: direto.colados, excesso: direto.excesso },
+            { ...CUSTO_ZERO, obrig: escolha.custo.obrig - daPrimeira.naData + daPrimeira.com + fdsDaData,
+              colados: escolha.custo.colados, excesso: escolha.custo.excesso }) <= 0
           : escolha.custo.colados > 0);
         if (pula) {
           if (direto && direto.quebrados > 0) {
@@ -684,7 +741,7 @@ class Gerador {
     const ctxAtual = this.ctxAtual();
     const tipoId = doTipo[0]?.tipo_alvo_id ?? null;
     return (d) => diasObrigatorios.every((dias) => dias.includes(diaDaSemana(d))) && sessoesNoDia(ctxAtual, d).length === 0
-      && !(tipoId !== null && this.semSugestao(tipoId, d));
+      && !this.semSugestao(tipoId, d);
   }
 
   /**
@@ -731,13 +788,14 @@ class Gerador {
   }
 
   /**
-   * Ordem das primeiras do ano (Quadro → Direção → Caráter Instrutivo), quando um tipo mais adiante na ordem já tem a
-   * sua primeira (ex.: Caráter Instrutivo lançado à mão em 05/02) e o tipo do meio ainda não: a primeira deste tipo
-   * precisa deixar lugar para a do meio, antes daquela. Devolve, para cada data candidata, 1 se o tipo seguinte ficaria
-   * sem nenhuma data livre de alerta obrigatório. Sem isso o Quadro saía em 17/02 e a Direção, que tem de vir depois do
-   * Quadro e antes do Caráter Instrutivo, ficava sem data: o ano saía sem Direção (auditoria 6, A1-a).
+   * Ordem das primeiras do ano (Quadro → Direção → Caráter Instrutivo): a primeira deste tipo precisa deixar lugar para
+   * a do tipo seguinte, que tem de vir depois dela, dentro da janela obrigatória dele (Direção: até 28/02) e antes da
+   * primeira de um tipo mais adiante na ordem que já exista (ex.: Caráter Instrutivo lançado à mão em 05/02). Devolve,
+   * para cada data candidata, 1 se o tipo seguinte ficaria sem nenhuma data livre de alerta obrigatório. Sem isso o
+   * Quadro saía em 17/02 e a Direção, que tem de vir depois do Quadro e antes do Caráter Instrutivo, ficava sem data:
+   * o ano saía sem Direção (auditoria 6, A1-a).
    */
-  private semLugarParaOSeguinte(tipoId: string): ((data: DataISO) => number) | undefined {
+  private semLugarParaOSeguinte(tipoId: string): SemLugar | undefined {
     const primeira = (t: string) => this.registros.filter((r) => r.tipo_id === t && conta(r) && r.data >= this.inicio && r.data <= this.fim)
       .map((r) => r.data).sort()[0] as DataISO | undefined;
     for (const p of this.ativas.filter((x) => x.modelo === 'ordem_primeiras' && x.forca === 'obrigatoria')) {
@@ -754,28 +812,83 @@ class Gerador {
       const doSeguinte = primeira(seguinte);
       if (doSeguinte && (!janela || (doSeguinte >= `${this.ctx.ano}-${janela.de}` && doSeguinte <= `${this.ctx.ano}-${janela.ate}`))) continue;
       const teto = seq.slice(i + 2).map(primeira).find((d) => d !== undefined);
-      if (!teto) continue;
-      const memo = new Map<DataISO, number>();
-      return (data) => {
-        let n = memo.get(data);
+      // sem janela obrigatória do seguinte e sem ninguém mais adiante, o seguinte cabe em qualquer data depois desta
+      if (!teto && !janela) continue;
+      const memo = new Map<string, number>();
+      return (data, jaExiste = false) => {
+        let n = memo.get(`${data}|${jaExiste}`);
         if (n !== undefined) return n;
         const de = maiorData(somarDias(data, 1), janela ? `${this.ctx.ano}-${janela.de}` : this.inicio);
-        const ate = menorData(somarDias(teto, -1), janela ? `${this.ctx.ano}-${janela.ate}` : this.fim);
+        const ate = menorData(teto ? somarDias(teto, -1) : this.fim, janela ? `${this.ctx.ano}-${janela.ate}` : this.fim);
         n = 1;
         if (de <= ate) {
-          this.registros.push({ id: '__primeira__', tipo_id: tipoId, data, hora: null, titulo: '', descricao: null,
-            status: 'pendente', origem: 'motor', chave_geracao: null, atualizado_em: '' });
+          if (!jaExiste) {
+            this.registros.push({ id: '__primeira__', tipo_id: tipoId, data, hora: null, titulo: '', descricao: null,
+              status: 'pendente', origem: 'motor', chave_geracao: null, atualizado_em: '' });
+          }
           try {
             const e = this.melhor(seguinte, diasEntre(de, ate), { bastaSemObrigatorio: true,
               oculto: (r) => r.tipo_id === seguinte && r.data > ate && r.data <= this.fim });
             if (e && e.custo.obrig === 0) n = 0;
-          } finally { this.registros.pop(); }
+          } finally { if (!jaExiste) this.registros.pop(); }
         }
-        memo.set(data, n);
+        memo.set(`${data}|${jaExiste}`, n);
         return n;
       };
     }
     return undefined;
+  }
+
+  /**
+   * Um registro que já existe (`existente`) está para ser adotado como a primeira do ano do tipo. Se, com ele como
+   * primeira, a ordem das primeiras não fecha (o tipo seguinte fica sem data depois dele, ou já tem a sua primeira
+   * antes dele e o alerta de ordem já existe), e há antes dele uma data sem nenhum alerta obrigatório que resolve
+   * isso, devolve essa data: a primeira do ano é sugerida ali e o registro passa a ser a segunda. Nos outros casos
+   * devolve null e o registro é adotado, como sempre.
+   */
+  private primeiraAntesDe(tipoId: string, existente: Registro, de: DataISO, ate: DataISO): Escolha | null {
+    const semLugar = this.semLugarParaOSeguinte(tipoId);
+    const semVaga = semLugar !== undefined && semLugar(existente.data, true) > 0;
+    const daPrimeira = (a: Alerta) => a.forca === 'obrigatoria' && MODELOS_DA_PRIMEIRA.has(this.modeloDaPremissa.get(a.premissaId) ?? '');
+    const jaTem = semVaga ? [] : validarTudo(this.ctxAtual()).filter((a) => daPrimeira(a) && a.registrosIds.includes(existente.id));
+    if (!semVaga && jaTem.length === 0) return null;
+    // o alerta que já existe é com outro registro (ex.: a Direção de 07/02): a data nova tem de vir antes dele também
+    const outros = new Set(jaTem.flatMap((a) => a.registrosIds).filter((id) => id !== existente.id));
+    const limite = this.registros.filter((r) => outros.has(r.id)).map((r) => r.data).reduce(menorData, existente.data);
+    const antes = diasEntre(de, somarDias(limite, -1));
+    if (antes.length === 0) return null;
+    const e = this.melhor(tipoId, antes, { semLugar,
+      oculto: (r) => r.tipo_id === tipoId && r.data > ate && r.data <= this.fim });
+    if (!e || e.custo.obrig > 0 || e.custo.fds > 0) return null;
+    if (semVaga) return e;
+    // o alerta de ordem que o registro tem hoje precisa sumir com a data nova; se não some, não adianta sugerir
+    const teste: Registro = { id: '__candidata__', tipo_id: tipoId, data: e.data, hora: null, titulo: '', descricao: null,
+      status: 'pendente', origem: 'motor', chave_geracao: null, atualizado_em: '' };
+    const sem = validarTudo(this.ctxAtual()).filter(daPrimeira).length;
+    const com = validarTudo({ ...this.ctx, registros: [...this.registros, teste] }).filter(daPrimeira).length;
+    return com < sem ? e : null;
+  }
+
+  /**
+   * Alertas obrigatórios "da primeira do ano" (janela e ordem das primeiras), para decidir entre sugerir uma data e ir
+   * direto ao registro que já existe à frente: `naData` são os que a candidata ganhou na avaliação dela (feita sem ver
+   * os registros à frente); `sem` e `com` são os do ano inteiro, sem a candidata e com ela. Quando a primeira do ano já
+   * está fora da janela ou da ordem de qualquer jeito (ex.: a primeira Direção foi descartada), `sem` e `com` são
+   * iguais e o alerta não pesa para lado nenhum. Só faz a conta quando ela pode mudar: na primeira do ano, ou quando a
+   * candidata ganhou um alerta desses.
+   */
+  private alertasDaPrimeira(tipoId: string, escolha: Escolha, primeiraDoAno: boolean): { naData: number; sem: number; com: number } {
+    const daPrimeira = (a: Alerta) => a.forca === 'obrigatoria' && MODELOS_DA_PRIMEIRA.has(this.modeloDaPremissa.get(a.premissaId) ?? '');
+    const naData = escolha.obrigatorios.filter(daPrimeira).length;
+    const temRegra = this.ativas.some((p) => p.forca === 'obrigatoria' && MODELOS_DA_PRIMEIRA.has(p.modelo));
+    if (!temRegra || (naData === 0 && !primeiraDoAno)) return { naData, sem: 0, com: 0 };
+    const teste: Registro = { id: '__candidata__', tipo_id: tipoId, data: escolha.data, hora: null, titulo: '', descricao: null,
+      status: 'pendente', origem: 'motor', chave_geracao: null, atualizado_em: '' };
+    return {
+      naData,
+      sem: validarTudo(this.ctxAtual()).filter(daPrimeira).length,
+      com: validarTudo({ ...this.ctx, registros: [...this.registros, teste] }).filter(daPrimeira).length,
+    };
   }
 
   private sugestao(tipoId: string, escolha: { data: DataISO; ressalvas: Alerta[]; obrigatorios?: Alerta[] }, chave: string,

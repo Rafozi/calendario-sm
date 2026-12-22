@@ -3,7 +3,7 @@
 O app instalado (PWA) pode ficar dias numa versão antiga. Se uma migração traz algo que essa versão não entende
 (um modelo de premissa novo, por exemplo), o Gerar antigo erraria o ano.
 
-- `src/app/versao.ts` → `VERSAO_APP`: a versão deste build.
+- `src/dados/versao.ts` → `VERSAO_APP`: a versão deste build.
 - Tabela `app_config`, linha `versao_minima`: a menor versão que o banco aceita. Só migrações gravam nela.
 - Se `versao_minima > VERSAO_APP`, o app mostra "Há uma versão nova do app. Atualize para continuar." com o botão
   Atualizar, e o Gerar fica bloqueado. O Gerar também fica bloqueado se houver premissa de modelo desconhecido.
@@ -11,7 +11,7 @@ O app instalado (PWA) pode ficar dias numa versão antiga. Se uma migração tra
 
 O caminho contrário também é conferido: o app publicado pode estar à frente do banco (a migração ainda não foi aplicada em produção).
 
-- `src/app/versao.ts` → `VERSAO_BANCO_ESPERADA`: o número da última migração de que este build precisa.
+- `src/dados/versao.ts` → `VERSAO_BANCO_ESPERADA`: o número da última migração de que este build precisa.
 - Tabela `app_config`, linha `versao_banco`: o número da última migração aplicada. Toda migração, da 23 em diante, grava o próprio número.
 - Se `versao_banco < VERSAO_BANCO_ESPERADA`, ou a linha não existe, quem é do nível Edição vê "O banco ainda não recebeu a última
   atualização. Avise o administrador." e o Gerar fica bloqueado. Os outros níveis não veem nada. Aplicada a migração, o aviso some sozinho.
@@ -29,6 +29,12 @@ Numa mudança de banco que um app mais antigo não entende (um modelo de premiss
    usando como `<N>` o número da própria migração. Também vale `update app_config set valor = '<N>' where chave = 'versao_banco';`.
 2. No mesmo commit, troque `VERSAO_BANCO_ESPERADA` para `<N>`.
 3. Isso não mexe em `versao_minima` nem em `VERSAO_APP`: esses só sobem quando o app antigo deixa de entender o banco (seção acima).
+4. Escreva a migração de um jeito que possa ser aplicada de novo sem estrago (`if not exists`, `create or replace`, `drop … if exists`,
+   `on conflict`) e diga isso no cabeçalho. É o que permite reexecutar a etapa `migrar-producao` depois de uma falha (ver `ci.md`).
+
+Desde a migração 25, `versao_banco` e `versao_minima` **nunca descem**: um gatilho em `app_config` mantém o maior número quando uma
+migração antiga é aplicada de novo (antes, a 23 reaplicada voltava `versao_banco` para 23 e o app avisava "banco atrasado" sem motivo).
+As migrações continuam escritas do mesmo jeito. Para baixar de propósito, apague a linha e insira de novo.
 
 A migração 23 subiu as duas coisas: criou `versao_banco` e também levou `versao_minima` e `VERSAO_APP` para 23, porque passou a recusar
 que o app apague ou mude data e título de uma informação calculada direto na tabela (o app antigo fazia isso no Excluir ano e no

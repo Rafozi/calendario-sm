@@ -1,4 +1,4 @@
-import { VERSAO_APP } from '../app/versao';
+import { VERSAO_APP } from './versao';
 import { supabase } from './supabase';
 
 /** Uma linha de `erros_app`: o erro que derrubou uma tela, para investigar depois. Só o nível Edição lê. */
@@ -6,6 +6,8 @@ export interface ErroDoApp {
   id: string;
   criado_em: string;
   usuario: string | null;
+  /** Nome de quem estava logado, quando o cadastro ainda existe (preenchido por `listarErros`). */
+  quem: string | null;
   tela: string | null;
   mensagem: string;
   pilha: string | null;
@@ -73,11 +75,13 @@ export async function registrarErro(e: unknown, extra: { pilhaDosComponentes?: s
     const { mensagem, pilha } = descreverErro(e, extra.pilhaDosComponentes);
     if (RUIDO.test(mensagem)) return;
     if (jaRegistrados.has(mensagem) || enviados >= MAX_POR_SESSAO) return;
-    jaRegistrados.add(mensagem);
-    enviados++;
-    // só quem está logado grava (a RLS recusaria): sem sessão nem tenta
+    // só quem está logado grava (a RLS recusaria): sem sessão nem tenta, e não gasta a cota de 5 por sessão
     const { data } = await supabase.auth.getSession();
     if (!data?.session) return;
+    // de novo depois da espera: o mesmo erro pode ter chegado duas vezes ao mesmo tempo
+    if (jaRegistrados.has(mensagem) || enviados >= MAX_POR_SESSAO) return;
+    jaRegistrados.add(mensagem);
+    enviados++;
     const { error } = await supabase.from('erros_app').insert({
       tela: typeof location === 'undefined' ? null : telaDoEndereco(location.hash),
       mensagem,
@@ -104,13 +108,30 @@ export function ouvirErrosGlobais(alvo: Window = window): () => void {
   };
 }
 
-/** Os erros registrados, do mais novo para o mais antigo (no máximo 200). Só o nível Edição recebe linhas. */
+/**
+ * Os erros registrados, do mais novo para o mais antigo (no máximo 200). Só o nível Edição recebe linhas.
+ * `quem` é o nome de quem estava logado. A tabela guarda só o id da conta, então os nomes vêm numa segunda consulta;
+ * se ela falhar, ou a pessoa não existir mais, a lista aparece do mesmo jeito, sem o nome.
+ */
 export async function listarErros(): Promise<ErroDoApp[]> {
   const { data, error } = await supabase.from('erros_app')
     .select('id, criado_em, usuario, tela, mensagem, pilha, versao_app, agente')
     .order('criado_em', { ascending: false }).limit(200);
   if (error) throw error;
-  return (data ?? []) as ErroDoApp[];
+  const erros = (data ?? []) as Omit<ErroDoApp, 'quem'>[];
+  const nomes = await nomesDosUsuarios([...new Set(erros.map((e) => e.usuario).filter((u): u is string => !!u))]);
+  return erros.map((e) => ({ ...e, quem: (e.usuario && nomes.get(e.usuario)) || null }));
+}
+
+async function nomesDosUsuarios(ids: string[]): Promise<Map<string, string>> {
+  const nomes = new Map<string, string>();
+  if (ids.length === 0) return nomes;
+  try {
+    const { data, error } = await supabase.from('usuarios').select('id, nome').in('id', ids);
+    if (error || !Array.isArray(data)) return nomes;
+    for (const u of data as { id: string; nome: string | null }[]) if (u.nome) nomes.set(u.id, u.nome);
+  } catch { /* sem os nomes a lista continua útil */ }
+  return nomes;
 }
 
 /** Apaga os erros registrados até `ate` (o mais novo da lista na tela): o que chegar depois fica. */

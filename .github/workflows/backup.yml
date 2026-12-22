@@ -18,8 +18,18 @@ jobs:
           BACKUP_SENHA: ${{ secrets.BACKUP_SENHA }}
         run: |
           test -n "$SUPABASE_SERVICE_ROLE_KEY" -a -n "$BACKUP_SENHA" || { echo "Faltam os segredos SUPABASE_SERVICE_ROLE_KEY e BACKUP_SENHA"; exit 1; }
-          set -o pipefail
+          set -euo pipefail
           node scripts/backup.mjs | gzip -9 | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_SENHA -out backup.json.gz.enc
           test -s backup.json.gz.enc
+          # confere que o arquivo abre com a senha e que o conteúdo é o JSON do backup (não só que o arquivo existe);
+          # `cut` e `grep` sem -q leem até o fim: nenhum comando fecha o cano antes da hora (com pipefail isso viraria falha)
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_SENHA -in backup.json.gz.enc | gunzip | cut -c1-11 | grep '^{"versao":' > /dev/null
       - uses: actions/upload-artifact@v4
         with: { name: 'backup-${{ github.run_number }}', path: backup.json.gz.enc, retention-days: 90, if-no-files-found: error }
+      # Só agora, com o arquivo cifrado já guardado: o app mostra "último backup" a partir desta anotação.
+      # Se qualquer passo acima falhar, este não roda e o app passa a avisar o editor do backup atrasado.
+      - name: Anotar a hora do backup concluído
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/backup.mjs --marcar

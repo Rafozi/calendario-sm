@@ -257,9 +257,15 @@ describe('propriedades do Gerar que enxergam ausência (sorteio, várias semente
         const outras = g1.final.filter((r) => r.id !== s.id && r.data === s.data && conta(r) && SESSAO.has(r.tipo_id));
         if (outras.length) problemas.push(`(e) ${NOME[s.tipo_id]} sugerida em ${s.data}, que já tem ${outras.map((o) => NOME[o.tipo_id]).join(' e ')}`);
       }
-      // (i) nenhuma Instrutiva, Quadro ou Direção sugerida em 01/01 ou 25/12 (decisão do dono, auditoria 7)
-      for (const s of g1.novos.filter((r) => FLEXIVEIS.includes(r.tipo_id) && /-(01-01|12-25)$/.test(r.data))) {
+      // (i) nenhuma sessão criada em 01/01, 25/12 ou 31/12, de tipo nenhum, fora a Escala Anual (decisão do dono, auditorias 7 e 8)
+      for (const s of g1.novos.filter((r) => r.tipo_id !== T.anual && /-(01-01|12-25|12-31)$/.test(r.data))) {
         problemas.push(`(i) ${NOME[s.tipo_id]} sugerida em ${s.data}`);
+      }
+      // (k) descartar é definitivo no ano: nada do mesmo tipo é criado no dia de uma descartada (auditoria 8)
+      for (const d of c.antes.filter((r) => r.status === 'descartado' && anoDe(r.data) === ano)) {
+        for (const s of g1.novos.filter((r) => r.tipo_id === d.tipo_id && r.data === d.data)) {
+          problemas.push(`(k) ${NOME[s.tipo_id]} sugerida em ${s.data}, dia de uma descartada`);
+        }
       }
       // (j) com o ano seguinte já gerado, nenhuma Instrutiva nova a menos de 60 dias da primeira de lá
       const primeiraSeguinte = doAno(c.antes, T.instrutiva, ano + 1)[0];

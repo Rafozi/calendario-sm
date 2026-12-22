@@ -4,8 +4,8 @@ import type { Premissa } from '../dominio/motor/tipos';
 import { paraLinhaPremissa } from './linhaPremissa';
 import { supabase } from './supabase';
 
-/** A premissa como o banco devolve: com a versão (`atualizado_em`), quando o banco já tem a coluna. */
-export type PremissaLida = Premissa & { atualizado_em?: string };
+/** A premissa como o banco devolve: com a versão (`atualizado_em`, coluna da migração 22). */
+export type PremissaLida = Premissa & { atualizado_em: string };
 
 export class ConflitoPremissa extends Error {
   constructor() { super('Esta premissa foi alterada por outra pessoa.'); }
@@ -16,19 +16,14 @@ export class PremissaInexistente extends Error {
 }
 /** No lugar da versão: grava por cima do que outra pessoa salvou (escolha explícita de quem está editando). */
 export const SOBRESCREVER = Symbol('sobrescrever');
-/**
- * No lugar da versão quando o banco ainda não tem a coluna `atualizado_em` (o app é publicado antes da migração
- * 20261221000022): grava só pelo id, como o app fazia antes. Só `versaoDaPremissa` devolve este valor.
- */
-export const BANCO_SEM_VERSAO = Symbol('banco sem versão');
-export type VersaoPremissa = string | typeof SOBRESCREVER | typeof BANCO_SEM_VERSAO;
+export type VersaoPremissa = string | typeof SOBRESCREVER;
 
 /**
- * A versão de uma premissa LIDA DO SERVIDOR. Sem a coluna no banco (a linha veio sem o campo), devolve
- * `BANCO_SEM_VERSAO`; com a coluna, a versão lida. Uma premissa que não veio do servidor não deve passar por aqui.
+ * A versão de uma premissa LIDA DO SERVIDOR. Sem ela (a linha não veio do servidor) devolve '', e nenhuma gravação
+ * aceita versão vazia: quem tentar gravar recebe erro em vez de gravar por cima.
  */
-export function versaoDaPremissa(p: PremissaLida): string | typeof BANCO_SEM_VERSAO {
-  return typeof p.atualizado_em === 'string' && p.atualizado_em ? p.atualizado_em : BANCO_SEM_VERSAO;
+export function versaoDaPremissa(p: { atualizado_em?: string }): string {
+  return typeof p.atualizado_em === 'string' ? p.atualizado_em : '';
 }
 
 export async function listarPremissas(): Promise<PremissaLida[]> {
@@ -38,7 +33,7 @@ export async function listarPremissas(): Promise<PremissaLida[]> {
 }
 
 function exigirVersao(versao: VersaoPremissa, quem: string): void {
-  if (versao === SOBRESCREVER || versao === BANCO_SEM_VERSAO) return;
+  if (versao === SOBRESCREVER) return;
   if (typeof versao !== 'string' || !versao) throw new Error(`${quem}: sem a versão da premissa não grava.`);
 }
 

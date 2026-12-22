@@ -18,10 +18,23 @@ As migrações em `supabase/migrations/` foram escritas à mão, sem a CLI. Na p
 ## Aplicar migrações
 ```bash
 supabase login
-supabase link --project-ref <ref-do-projeto>
-supabase db push
 ```
-Repetir o `link` e o `push` para cada projeto (dev e prod).
+```bash
+supabase link --project-ref <ref-do-projeto>
+```
+```bash
+supabase db push --remote --dry-run
+```
+```bash
+supabase db push --remote
+```
+- **O `--remote` é obrigatório.** Sem ele, a CLI 3.7.0 mira o banco **local** (o da sua máquina) e o projeto do
+  Supabase não recebe nada, mesmo depois do `link`.
+- O `--dry-run` só mostra o que seria aplicado ("Would push these migrations" e a lista, ou "Remote database is up
+  to date."). Rode antes, sempre.
+- Repetir o `link` e o `push` para cada projeto. No de **testes** (`calendario-mr-dev`) é à mão, antes de enviar o
+  código. No de **produção** o caminho normal é a etapa `migrar-producao` do GitHub, com a sua aprovação (`ci.md`);
+  à mão só se ela não puder ser usada.
 
 ## Primeiro editor (bootstrap)
 No SQL Editor do projeto:
@@ -43,7 +56,7 @@ gh api -X POST repos/{owner}/calendario-sm/pages -f build_type=workflow
 ```
 
 ### Produção do Supabase (checklist)
-- [ ] `supabase link --project-ref <ref-prod> && supabase db push`;
+- [ ] `supabase link --project-ref <ref-prod>` e depois `supabase db push --remote` (com `--dry-run` antes, para ver o que vai);
 - [ ] URL Configuration conforme "Projetos" acima;
 - [ ] Confirm email desligado e senha mínima 8;
 - [ ] bootstrap do primeiro editor (SQL em "Primeiro editor (bootstrap)").

@@ -1,5 +1,7 @@
 // Backup completo do banco em JSON (stdout). Uso no GitHub Actions (.github/workflows/backup.yml):
 //   SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/backup.mjs > backup.json
+// Exportar NÃO anota a hora do backup. Isso é um segundo passo, só depois de o arquivo cifrado estar guardado:
+//   SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/backup.mjs --marcar [hora ISO; padrão: agora]
 // Mesma forma do Exportar do app (interface Backup em src/dados/tabelasBackup.ts).
 import { createClient } from '@supabase/supabase-js';
 import { pathToFileURL } from 'node:url';
@@ -42,8 +44,10 @@ export async function listarContas(cliente) {
 /**
  * Anota em `app_config.ultimo_backup` a hora deste backup: o app avisa o editor quando passa de 8 dias sem
  * (migração 23). Só o service_role grava nessa tabela. Devolve a hora gravada.
+ * Chamar só com o backup concluído (exportado, cifrado e guardado): veja `--marcar` no fim do arquivo.
  */
 export async function marcarBackup(cliente, quando = new Date().toISOString()) {
+  if (Number.isNaN(new Date(quando).getTime())) throw new Error(`Hora de backup inválida: ${quando}`);
   const { error } = await cliente.from('app_config').upsert({ chave: 'ultimo_backup', valor: quando }, { onConflict: 'chave' });
   if (error) throw new Error(`Erro ao anotar a hora do backup: ${error.message}`);
   return quando;
@@ -61,16 +65,19 @@ export function clienteDoAmbiente() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const cliente = clienteDoAmbiente();
-    const backup = await exportarTudo(cliente);
-    backup.auth_usuarios = await listarContas(cliente);
-    process.stdout.write(JSON.stringify(backup));
-    const resumo = TABELAS.map((t) => `${t}: ${backup.tabelas[t].length}`).join(', ');
-    console.error(`Backup gerado (${resumo}; contas: ${backup.auth_usuarios.length}).`);
-    // No fim: a exportação deu certo e o JSON já saiu. O script não sabe se a etapa seguinte do workflow
-    // (cifrar e guardar o arquivo) deu certo; se ela falhar, a execução aparece em vermelho no GitHub.
-    // Falhar aqui não invalida o backup já gerado: só avisa (e o app vai mostrar o backup como atrasado).
-    try { await marcarBackup(cliente, backup.gerado_em); }
-    catch (e) { console.error(`Aviso: ${e instanceof Error ? e.message : e}`); }
+    if (process.argv[2] === '--marcar') {
+      // Passo à parte, chamado pelo workflow só DEPOIS de o arquivo cifrado estar guardado. Antes a hora era anotada
+      // aqui embaixo, logo depois de exportar: se a cifragem ou o envio falhassem, o app mostrava um backup em dia
+      // que não existia (auditoria 8).
+      const quando = await marcarBackup(cliente, process.argv[3] || undefined);
+      console.error(`Hora do backup anotada: ${quando}.`);
+    } else {
+      const backup = await exportarTudo(cliente);
+      backup.auth_usuarios = await listarContas(cliente);
+      process.stdout.write(JSON.stringify(backup));
+      const resumo = TABELAS.map((t) => `${t}: ${backup.tabelas[t].length}`).join(', ');
+      console.error(`Backup gerado (${resumo}; contas: ${backup.auth_usuarios.length}).`);
+    }
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);

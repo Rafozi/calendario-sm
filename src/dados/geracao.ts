@@ -5,7 +5,7 @@ import type { DataISO, Registro } from '../dominio/tipos';
 import { escolhasDeCasal, tipoCasal, type EscolhaDeCasal } from '../dominio/pendentes';
 import { paraLinhasSugestao } from './linhasSugestao';
 import { listarPremissas } from './premissas';
-import { COLUNAS, ehFuncaoAusente, normalizar } from './registros';
+import { COLUNAS, normalizar } from './registros';
 import { todasAsPaginas } from './paginas';
 import { supabase } from './supabase';
 
@@ -110,13 +110,22 @@ export async function voltarParaPendente(ids: string[], statusAplicado: 'confirm
   if (error) throw error;
 }
 
-export interface ResumoGeracao { sessoes: number; confirmadas: number; informacoes: number }
+export interface ResumoGeracao {
+  /** sessões do motor que não foram descartadas */
+  sessoes: number;
+  confirmadas: number;
+  informacoes: number;
+  /** sessões do motor descartadas: não aparecem no calendário, mas o Excluir ano também as apaga */
+  descartadas: number;
+  /** tudo o que tem a chave do ano: é exatamente o que o Excluir ano apaga */
+  total: number;
+}
 
 /**
  * Quantos registros o "Gerar" criou para o ano (sessões do motor e informações calculadas). Pelo ano da chave, o
  * mesmo critério de `excluirGeracaoDoAno`: o número do diálogo "Excluir ano" é o que será apagado. Antes contava
  * pela data do registro, e uma sessão gerada para 2027 e movida para 2028 era contada num ano e apagada com o outro
- * (auditoria 7).
+ * (auditoria 7). As descartadas vêm contadas à parte, e `total` é a soma de tudo o que sai (auditoria 8, B6).
  */
 export async function resumoGeracaoDoAno(ano: number, cliente: SupabaseClient = supabase): Promise<ResumoGeracao> {
   const linhas = await todasAsPaginas<LinhaResumo>((i, f) => cliente.from('registros')
@@ -130,10 +139,13 @@ interface LinhaResumo { origem: string; status: string | null; chave_geracao: st
 export function resumirGeracao(linhas: LinhaResumo[], ano: number): ResumoGeracao {
   const doAno = linhas.filter((r) => anoDaChave(r.chave_geracao) === ano);
   const sessoes = doAno.filter((r) => r.origem === 'motor');
+  const descartadas = sessoes.filter((r) => r.status === 'descartado').length;
   return {
-    sessoes: sessoes.filter((r) => r.status !== 'descartado').length,
+    sessoes: sessoes.length - descartadas,
     confirmadas: sessoes.filter((r) => r.status === 'confirmado').length,
     informacoes: doAno.filter((r) => r.origem === 'calculado').length,
+    descartadas,
+    total: doAno.length,
   };
 }
 
@@ -143,23 +155,11 @@ export function resumirGeracao(linhas: LinhaResumo[], ano: number): ResumoGeraca
  */
 export async function excluirGeracaoDoAno(ano: number, cliente: SupabaseClient = supabase): Promise<number> {
   // No banco, de uma vez só (função da migração 23): o ano não fica apagado pela metade, e é por ela que as
-  // informações calculadas podem sair (a exclusão direta delas pela API é recusada).
+  // informações calculadas podem sair (a exclusão direta delas pela API é recusada). Não há mais o caminho antigo,
+  // direto na tabela: se a função falhar, a tela mostra o erro e nada é apagado (auditoria 8, B1).
   const { data, error } = await cliente.rpc('excluir_geracao_do_ano', { p_ano: ano });
-  if (!error) return typeof data === 'number' ? data : 0;
-  if (!ehFuncaoAusente(error)) throw error;
-  // banco ainda sem a migração 23: o caminho antigo, direto na tabela
-  // pelo ano da chave, não pela data atual: um registro gerado para este ano e movido para o seguinte também sai,
-  // e um gerado para o ano seguinte que veio para este fica
-  const candidatos = await todasAsPaginas<{ id: string; chave_geracao: string }>((i, f) => cliente.from('registros')
-    .select('id, chave_geracao').like('chave_geracao', `%:${ano}%`).order('id').range(i, f));
-  const ids = candidatos.filter((r) => anoDaChave(r.chave_geracao) === ano).map((r) => r.id);
-  let apagados = 0;
-  for (let i = 0; i < ids.length; i += LOTE_IDS) {
-    const { data: lote, error: e } = await cliente.from('registros').delete().in('id', ids.slice(i, i + LOTE_IDS)).select('id');
-    if (e) throw e;
-    apagados += lote.length;
-  }
-  return apagados;
+  if (error) throw error;
+  return typeof data === 'number' ? data : 0;
 }
 
 const LOTE_IDS = 150;

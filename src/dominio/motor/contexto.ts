@@ -36,6 +36,14 @@ export function nEsimoDiaSemana(ano: number, mes: number, diaSemana: number, n: 
   return dia <= diasNoMes(ano, mes) ? paraISO(ano, mes, dia) : null;
 }
 
+/**
+ * Dias evitados (MM-DD): 1º de janeiro, 25 e 31 de dezembro. O Gerar não cria sessão nenhuma nesses dias, de tipo
+ * nenhum, a não ser a Escala Anual, que tem data fixa (decisão do dono, auditorias 7 e 8). Registro lançado à mão
+ * nesses dias continua valendo e não ganha alerta por isso.
+ */
+export const DIAS_EVITADOS: ReadonlySet<string> = new Set(['01-01', '12-25', '12-31']);
+export const diaEvitado = (d: DataISO): boolean => DIAS_EVITADOS.has(d.slice(5));
+
 export const ordemNoMes = (d: DataISO): number => Math.ceil(deISO(d).dia / 7);
 
 /** Sábado do fim de semana: o próprio sábado, o dia anterior ao domingo, ou o próximo sábado nos outros dias. */

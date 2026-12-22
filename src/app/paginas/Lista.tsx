@@ -1,5 +1,5 @@
 import { ListFilter, Lock, Search, X } from 'lucide-react';
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { filtrarPorNome } from '../../dominio/busca';
 import { limiteVisivel } from '../../dominio/acesso';
@@ -11,6 +11,9 @@ import FolhaFiltros from '../componentes/FolhaFiltros';
 import RegistroItem from '../componentes/RegistroItem';
 import { useSessao } from '../sessao';
 import { useDadosCalendario } from '../useDadosCalendario';
+
+/** O que fica guardado na entrada do histórico, como texto, para comparar. */
+const chaveDoEstado = (termo: string, verAnteriores: boolean): string => (termo || verAnteriores ? JSON.stringify([termo, verAnteriores]) : '');
 
 export default function Lista() {
   const hoje = hojeBrasil();
@@ -27,9 +30,19 @@ export default function Lista() {
   const { tipos, registros, carregando, offlineDesde, erro, recarregar } = useDadosCalendario(somarDias(hoje, -366), somarDias(hoje, 800));
   const porTipo = useMemo(() => new Map(tipos.map((t) => [t.id, t])), [tipos]);
   const [termo, setTermo] = useState(typeof guardado?.termo === 'string' ? guardado.termo : '');
+  // Só regrava a entrada do histórico quando a busca ou o período MUDAM. Antes regravava também ao abrir a tela, e
+  // esse "substituir" atrasado podia cair em cima de uma navegação feita logo em seguida: o endereço voltava para a
+  // Lista (era a causa do teste de tela instável de versao.spec.ts, auditoria 8, M5).
+  const guardadoAgora = useRef(chaveDoEstado(typeof guardado?.termo === 'string' ? guardado.termo : '', guardado?.verAnteriores === true));
   useEffect(() => {
+    const chave = chaveDoEstado(termo, verAnteriores);
+    if (chave === guardadoAgora.current) return;
+    guardadoAgora.current = chave;
     navegar('.', { replace: true, state: termo || verAnteriores ? { termo, verAnteriores } : null });
   }, [termo, verAnteriores, navegar]);
+  const campoBusca = useRef<HTMLInputElement>(null);
+  /** Limpa a busca e deixa o cursor no campo, pronto para digitar de novo. */
+  const limparBusca = () => { setTermo(''); campoBusca.current?.focus(); };
   const termoAdiado = useDeferredValue(termo);
   const visiveis = useMemo(() => filtrarPorNome(filtrar(registros, filtro), termoAdiado), [registros, filtro, termoAdiado]);
   const buscando = termo.trim() !== '';
@@ -56,11 +69,12 @@ export default function Lista() {
       <AvisoOffline desde={offlineDesde} />
       <div className="busca-lista" role="search">
         <Search aria-hidden />
-        <input type="search" value={termo} onChange={(e) => setTermo(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Escape') setTermo(''); }}
+        <input ref={campoBusca} type="search" value={termo} onChange={(e) => setTermo(e.target.value)}
+          // Esc limpa o texto e o foco fica no campo (preventDefault: em alguns navegadores o Esc tira o foco do campo de busca)
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); limparBusca(); } }}
           placeholder="Buscar pelo nome" aria-label="Buscar registro pelo nome" enterKeyHint="search" autoComplete="off" />
         {buscando && (
-          <button type="button" className="fantasma pequeno icone" onClick={() => setTermo('')} aria-label="Limpar busca"><X aria-hidden /></button>
+          <button type="button" className="fantasma pequeno icone" onClick={limparBusca} aria-label="Limpar busca"><X aria-hidden /></button>
         )}
       </div>
       {/* no celular abre numa folha por cima da lista, como no Calendário */}

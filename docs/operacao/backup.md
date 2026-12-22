@@ -10,6 +10,10 @@ agendamento de um repositório público depois de 60 dias sem nenhum commit. Qua
 e-mail e basta reativar em Actions → Backup → **Enable workflow**. Para não depender do e-mail, cada backup
 grava a data em que rodou e o app mostra ao editor, em **Mais**, um aviso quando o último tem mais de 8 dias.
 
+A data só é gravada **depois** de o backup estar concluído: exportado, criptografado, conferido (o workflow abre o
+arquivo com a senha e vê que é o JSON do backup) e guardado como artefato. É o último passo do workflow
+(`node scripts/backup.mjs --marcar`). Se qualquer passo antes falhar, a data antiga fica e o app passa a avisar.
+
 O export manual, feito pelo próprio app, fica em **Mais → Exportar dados**.
 
 ## Segredos (uma vez)

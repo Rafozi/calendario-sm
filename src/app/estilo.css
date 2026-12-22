@@ -159,6 +159,13 @@ a.linha > svg:last-child { color: var(--texto-3); width: 18px; height: 18px; }
 /* ---------- Calendário ---------- */
 .mes-nav { display: flex; align-items: center; gap: .25rem; }
 .mes-nav button.hoje-btn { min-height: 36px; }
+/* Tela de 320 px (iPhone SE antigo) com toque: Buscar / Filtros / ‹ Hoje › somavam 2 px a mais do que cabe e a seta
+   passava da borda (auditoria 8, B1). Aperta os espaços entre os botões e dentro dos dois que têm texto. */
+@media (max-width: 359px) {
+  .cabecalho .acoes { gap: .25rem; }
+  .mes-nav { gap: 0; }
+  .cabecalho .acoes button.pequeno:not(.icone) { padding-inline: .6rem; }
+}
 .filtros-painel { margin: -.5rem 0 1.25rem; }
 .filtros-painel .tipos { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
 .filtros-painel .tipos label { display: inline-flex; align-items: center; gap: .4rem; font-weight: 500; font-size: .8125rem;
@@ -617,8 +624,14 @@ button.escolha-casal-topo:focus-visible { box-shadow: inset var(--foco); outline
 div.encerrados { margin-top: 1.5rem; }
 div.encerrados > .cartao:first-of-type { margin-top: .75rem; }
 /* Erros do app (Mais) e aviso de backup */
-.erros-app .mensagem { display: block; font-weight: 550; overflow-wrap: anywhere; }
+.erros-app .mensagem { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-weight: 550; overflow-wrap: anywhere; }
 .erros-app small { overflow-wrap: anywhere; }
+.erros-app .cresce { min-width: 0; }
+.erros-app details { margin-top: .35rem; }
+.erros-app summary { cursor: pointer; color: var(--verde-texto, var(--verde)); font-size: .875rem; font-weight: 550; padding: .5rem 0; width: fit-content; }
+.erros-app details pre { margin: .25rem 0 .5rem; padding: .6rem .7rem; background: var(--superficie-2); border-radius: var(--r-controle);
+  font-size: .75rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; user-select: text; }
+.erros-app details small { display: block; }
 .nota-backup { display: flex; align-items: flex-start; gap: .4rem; margin: 1rem 0 0; }
 .nota-backup svg { flex: none; margin-top: .15rem; color: var(--atencao); }
 /* campo apontado pelo formulário ("Informe o título.") */
@@ -627,12 +640,27 @@ input[aria-invalid='true'] { border-color: var(--erro); }
 /* ===== Premissas: impacto da mudança de regra (auditoria 7) — início ===== */
 .impacto-regra { margin-bottom: .75rem; border-color: var(--atencao); }
 .impacto-regra .impacto-grupo { margin: .75rem 0; }
-.impacto-regra .impacto-grupo h3 { margin: 0 0 .25rem; font-size: 1rem; }
+.impacto-regra .impacto-grupo h4 { margin: 0 0 .25rem; font-size: .9375rem; }
+.impacto-regra .impacto-grupo > p { margin: 0 0 .25rem; }
+.impacto-regra:focus { outline: none; }
+.impacto-regra { scroll-margin-top: 4rem; }
+/* um bloco por ano afetado, cada um com os seus botões (auditoria 8) */
+.impacto-ano { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--borda); }
+.impacto-ano > h3 { margin: 0 0 .25rem; font-size: 1.0625rem; }
+.impacto-ano > p { margin: .25rem 0; }
+.impacto-ano > .grupo-botoes { margin: .5rem 0; }
+/* o que o Refazer fez (ou onde parou), no alto da tela */
+.retorno-refazer { margin-bottom: .75rem; border-color: var(--ok); }
+.retorno-refazer.falhou { border-color: var(--erro); }
+.retorno-refazer > p { margin: 0 0 .35rem; overflow-wrap: anywhere; }
+.retorno-refazer > button.link { min-height: 44px; }
+/* retorno do interruptor, junto da linha tocada */
+.linha-premissa > .retorno-linha { margin: 0 1rem .75rem; font-size: .875rem; scroll-margin: 5rem; }
+.linha-premissa > .retorno-linha button.link { min-height: 44px; }
 .impacto-lista { list-style: none; margin: 0; padding: 0; }
 .impacto-lista > li { padding: .5rem 0; border-top: 1px solid var(--borda); overflow-wrap: anywhere; }
 .impacto-lista > li > a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 .impacto-alerta { display: flex; gap: .4rem; align-items: flex-start; font-size: .875rem; }
 .impacto-alerta > svg { flex: none; margin-top: 2px; }
 .impacto-regra .impacto-grupo > button.link { min-height: 44px; }
-.impacto-regra .grupo-botoes { margin-top: .75rem; }
 /* ===== Premissas: impacto da mudança de regra — fim ===== */

@@ -55,8 +55,7 @@ function Formulario({ id }: { id?: string }) {
   useEffect(() => {
     if (!carregando) setCarregouUmaVez(true);
     if (id && !r && original && doServidor) {
-      const { id: _id, ordem: _ordem, atualizado_em: _versao, ...resto } = original;
-      setR(resto);
+      setR(rascunhoDe(original));
       setLida(original);
     }
   }, [id, r, original, carregando, doServidor]);
@@ -149,7 +148,18 @@ function Formulario({ id }: { id?: string }) {
     el.style.height = `${el.scrollHeight + 2}px`;
   }, [descricao]);
 
-  const titulo = <>{dialogo}<Voltar para="/premissas" /><h1>{id ? 'Editar premissa' : 'Nova premissa'}</h1><AvisoOffline desde={offlineDesde} /></>;
+  // Cancelar e Voltar perguntam antes de jogar fora o que foi mudado (como no formulário de registro)
+  const base = id ? (lida ? rascunhoDe(lida) : null) : (r ? rascunhoNovo(r.modelo) : null);
+  const sujo = !!r && !!base && emOrdem(r) !== emOrdem(base);
+  const podeSair = async () => !sujo || confirmar({
+    titulo: 'Descartar as alterações?',
+    texto: 'O que você mudou neste formulário ainda não foi salvo.',
+    acao: 'Descartar',
+    desistir: 'Continuar editando',
+  });
+  const cancelar = async () => { if (await podeSair()) navegar('/premissas'); };
+
+  const titulo = <>{dialogo}<Voltar para="/premissas" antes={podeSair} /><h1>{id ? 'Editar premissa' : 'Nova premissa'}</h1><AvisoOffline desde={offlineDesde} /></>;
 
   if (erro) return <section>{titulo}<p className="erro">{erro}</p><Link to="/premissas">Voltar</Link></section>;
   if (id && !r) {
@@ -292,7 +302,7 @@ function Formulario({ id }: { id?: string }) {
         )}
         <div className="acoes-form">
           <button disabled={salvando || conflito === 'excluido'}>{salvando ? 'Salvando…' : 'Salvar'}</button>
-          <button type="button" className="secundario" onClick={() => navegar('/premissas')}>Cancelar</button>
+          <button type="button" className="secundario" onClick={cancelar}>Cancelar</button>
           {id && !semExcluir && conflito !== 'excluido' && <button type="button" className="perigo empurra" onClick={excluir}>Excluir</button>}
         </div>
       </form>
@@ -304,4 +314,16 @@ function Formulario({ id }: { id?: string }) {
 function semVersao(p: PremissaLida): Premissa {
   const { atualizado_em: _versao, ...resto } = p;
   return resto;
+}
+
+/** O que o formulário edita de uma premissa lida: tudo menos o id, a ordem e a versão. */
+function rascunhoDe(p: PremissaLida): RascunhoPremissa {
+  const { id: _id, ordem: _ordem, atualizado_em: _versao, ...resto } = p;
+  return resto;
+}
+
+/** O valor como texto, com as chaves em ordem: para comparar o rascunho com o que foi lido. */
+function emOrdem(v: unknown): string {
+  return JSON.stringify(v, (_chave, x: unknown) => (x && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
 }

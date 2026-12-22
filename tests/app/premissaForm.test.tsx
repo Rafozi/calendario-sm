@@ -225,12 +225,60 @@ describe('edição simultânea', () => {
     expect(doBanco().at(-1)).toMatchObject({ operacao: 'update', linha: { ativa: false }, ids: [ID_PREMISSA] });
   });
 
-  it('banco ainda sem a coluna de versão (app publicado antes da migração): grava pelo id, como antes', async () => {
+  it('premissa que chega sem versão: não grava (o desvio do banco antigo saiu; produção e testes já têm a coluna)', async () => {
     for (const p of banco.tabelas.premissas) delete p.atualizado_em;
     await abrir(`/premissas/${ID_PREMISSA}`);
-    await digitar('texto com o banco antigo');
+    await digitar('texto sem versão');
     await salvar();
-    expect(doBanco()[0].filtros).toEqual({ id: ID_PREMISSA });
-    expect(premissa().descricao).toBe('texto com o banco antigo');
+    expect(doBanco()).toEqual([]);
+    expect(premissa().descricao).toBe('Escala: 1º e 3º sábado de cada mês.');
+    expect(texto()).toContain('Não foi possível salvar. Tente de novo.');
+  });
+});
+
+describe('Cancelar e Voltar com alterações perguntam antes (auditoria 8)', () => {
+  const pergunta = () => document.querySelector('dialog h2')?.textContent;
+
+  it('sem alteração: sai direto', async () => {
+    await abrir(`/premissas/${ID_PREMISSA}`);
+    await clicar(botao('Cancelar')!);
+    await esperar(() => titulo() === 'Premissas', 'a lista');
+    expect(pergunta()).toBeUndefined();
+  });
+
+  it('com alteração: "Descartar as alterações?"; "Continuar editando" fica no formulário com o texto digitado', async () => {
+    await abrir(`/premissas/${ID_PREMISSA}`);
+    await digitar('texto que ainda não foi salvo');
+    await clicar(botao('Cancelar')!);
+    expect(pergunta()).toBe('Descartar as alterações?');
+    await clicar(botao('Continuar editando')!);
+    expect(titulo()).toBe('Editar premissa');
+    expect(campoDescricao()!.value).toBe('texto que ainda não foi salvo');
+    // o Voltar do topo pergunta também; "Descartar" sai sem gravar
+    await clicar(botao('Voltar')!);
+    expect(pergunta()).toBe('Descartar as alterações?');
+    await clicar(botao('Descartar')!);
+    await esperar(() => titulo() === 'Premissas', 'a lista');
+    expect(doBanco()).toEqual([]);
+    expect(premissa().descricao).toBe('Escala: 1º e 3º sábado de cada mês.');
+  });
+
+  it('texto mudado e desfeito não conta como alteração; premissa nova com algo preenchido pergunta', async () => {
+    await abrir(`/premissas/${ID_PREMISSA}`);
+    await digitar('outro texto');
+    await digitar('Escala: 1º e 3º sábado de cada mês.');
+    await clicar(botao('Cancelar')!);
+    await esperar(() => titulo() === 'Premissas', 'a lista');
+    expect(pergunta()).toBeUndefined();
+
+    await ir('/premissas/nova', 'Nova premissa');
+    await clicar(document.querySelector('button.modelo')!);
+    await clicar(botao('Cancelar')!); // modelo escolhido, nada preenchido: sai direto
+    await esperar(() => titulo() === 'Premissas', 'a lista');
+    await ir('/premissas/nova', 'Nova premissa');
+    await clicar(document.querySelector('button.modelo')!);
+    await digitar('regra nova pela metade');
+    await clicar(botao('Cancelar')!);
+    expect(pergunta()).toBe('Descartar as alterações?');
   });
 });

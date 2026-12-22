@@ -108,15 +108,7 @@ export async function gravarInformacoes(infos: InformacaoCalculada[], tipos: Tip
     // pela função do banco (migração 23): a edição direta de data e título de um calculado é recusada pela API
     const { error: e } = await supabase.rpc('atualizar_informacoes_calculadas',
       { p_mudancas: mudancas.map((m) => ({ id: m.id, data: m.data, titulo: m.titulo })) });
-    if (e && !ehFuncaoAusente(e)) throw e;
-    if (e) {
-      // banco ainda sem a migração 23: o caminho antigo, direto na tabela
-      for (const m of mudancas) {
-        const { error: e2 } = await supabase.from('registros').update({ data: m.data, titulo: m.titulo })
-          .eq('id', m.id).eq('origem', 'calculado');
-        if (e2) throw e2;
-      }
-    }
+    if (e) throw e;
   }
 
   const ano = linhas.length ? anoDaChave(linhas[0].chave_geracao) : null;
@@ -128,19 +120,11 @@ export async function gravarInformacoes(infos: InformacaoCalculada[], tipos: Tip
     for (let i = 0; i < orfaos.length; i += LOTE_CHAVES) {
       const lote = orfaos.slice(i, i + LOTE_CHAVES);
       const { error: e2 } = await supabase.rpc('excluir_aniversarios_calculados', { p_ids: lote });
-      if (e2 && !ehFuncaoAusente(e2)) throw e2;
-      if (e2) {
-        const { error: e3 } = await supabase.from('registros').delete().eq('origem', 'calculado').in('id', lote);
-        if (e3) throw e3;
-      }
+      if (e2) throw e2;
     }
   }
   return data.length;
 }
-
-/** A API não conhece a função chamada: o banco ainda não recebeu a migração que a cria. */
-export const ehFuncaoAusente = (e: unknown): boolean =>
-  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'PGRST202';
 
 /** Chaves por consulta `in(...)`: mantém a URL curta. */
 const LOTE_CHAVES = 150;

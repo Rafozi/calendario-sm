@@ -89,5 +89,10 @@ export function useContextoAnos(anos: number[]) {
   }, [offlineDesde, buscar]);
 
   const doServidor = !carregando && !!de && servidor === `${de}:${ate}`;
-  return { premissas, tipos, registros, carregando, erro, recarregar, offlineDesde, doServidor };
+  /**
+   * Ainda não há dados destes anos para mostrar (a primeira carga, ou a troca de ano). Numa recarga (`recarregar`)
+   * fica false: a tela pode continuar mostrando o que tem em vez de trocar tudo por "Carregando…" (auditoria 8).
+   */
+  const carregandoInicial = !de || pronto !== `${de}:${ate}`;
+  return { premissas, tipos, registros, carregando, carregandoInicial, erro, recarregar, offlineDesde, doServidor };
 }

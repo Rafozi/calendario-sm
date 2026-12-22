@@ -73,6 +73,21 @@ test('sem login não grava; falha de rede e de download de parte do app não sã
   expect(banco.gravadas).toEqual([]);
 });
 
+test('erro sem login não gasta a cota da sessão: depois de entrar, os 5 ainda valem', async () => {
+  banco.sessao = false;
+  for (let i = 0; i < 10; i++) await registrarErro(new Error(`antes de entrar ${i}`));
+  expect(banco.gravadas).toEqual([]);
+  banco.sessao = true;
+  for (let i = 0; i < 10; i++) await registrarErro(new Error(`depois de entrar ${i}`));
+  expect(banco.gravadas).toHaveLength(MAX_POR_SESSAO);
+  // o mesmo erro, que não foi gravado por falta de login, é gravado quando acontece de novo com login
+  reiniciarRegistroDeErros(); banco.gravadas = []; banco.sessao = false;
+  await registrarErro(new Error('o mesmo'));
+  banco.sessao = true;
+  await registrarErro(new Error('o mesmo'));
+  expect(banco.gravadas).toHaveLength(1);
+});
+
 test('nunca lança: banco recusando ou a gravação quebrando', async () => {
   banco.erroAoGravar = { message: 'new row violates row-level security policy' };
   await expect(registrarErro(new Error('a'))).resolves.toBeUndefined();

@@ -59,7 +59,7 @@ describe('excluir o ano gerado', () => {
       { tipo_id: tipo!.id, data: `${ano}-01-18`, titulo: `${RODADA} pendente`, status: 'pendente', origem: 'motor', chave_geracao: `${RODADA}:${ano}-01-18` },
       { tipo_id: tipo!.id, data: `${ano}-02-01`, titulo: `${RODADA} manual`, status: 'confirmado', origem: 'manual' },
     ]);
-    expect(await resumoGeracaoDoAno(ano, editor)).toEqual({ sessoes: 2, confirmadas: 1, informacoes: 0 });
+    expect(await resumoGeracaoDoAno(ano, editor)).toEqual({ sessoes: 2, confirmadas: 1, informacoes: 0, descartadas: 0, total: 2 });
     await total.from('registros').delete().gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
     expect((await resumoGeracaoDoAno(ano, editor)).sessoes).toBe(2);
     expect(await excluirGeracaoDoAno(ano, editor)).toBe(2);

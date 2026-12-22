@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ensaio:
+        description: 'Ensaio da migração: só simula (dry-run) no banco de produção, depois da sua aprovação. Não testa, não publica e não aplica nada.'
+        type: boolean
+        default: false
 # Só push em main e disparo manual: não há gatilho de pull request, então código de fork nunca vê os segredos.
 permissions:
   contents: read
@@ -10,7 +15,8 @@ jobs:
   # Testes de banco (integração) e de tela (e2e) contra o projeto de TESTES do Supabase. Barram a publicação.
   testes:
     # proteção extra caso alguém acrescente um gatilho de pull request: a chave service_role não pode ir para fork
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    # no ensaio da migração (disparo manual com `ensaio` marcado) nada disto roda: só o job `ensaio-migracao`
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.ensaio != true)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Uma execução por vez no banco de testes (os testes criam e apagam dados, e o cadastro tem limite por hora).
@@ -107,13 +113,49 @@ jobs:
         uses: actions/deploy-pages@v4
 
   # Banco de produção. Roda DEPOIS de o app novo estar no ar (app antigo não entende banco novo; ver docs/operacao/versao.md).
-  # Este primeiro job só olha se há migração por aplicar; não grava nada.
+  # Este primeiro job só olha se há migração por aplicar. Não grava nada e NÃO recebe credencial do banco: compara a
+  # última migração do repositório com `app_config.versao_banco`, lida pela API pública com a chave anon (a mesma que
+  # vai dentro do app publicado). As credenciais de verdade só existem no environment `banco-de-producao`.
   migracoes-pendentes:
     needs: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     outputs:
       pendentes: ${{ steps.ver.outputs.pendentes }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        name: Comparar o repositório com a versão do banco
+        env:
+          URL_BANCO: ${{ secrets.VITE_SUPABASE_URL }}
+          CHAVE_ANON: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: bash scripts/ci/versao-do-banco.sh
+      - name: Avisar quando a migração automática está desligada
+        # A variável MIGRACAO_AUTOMATICA (não é segredo) só é ligada pelo dono depois de cadastrar os dois segredos e
+        # de o ensaio passar. Enquanto não for 'sim', o job `migrar-producao` nem pede aprovação: a migração é manual.
+        if: steps.ver.outputs.pendentes != 'nao' && vars.MIGRACAO_AUTOMATICA != 'sim'
+        run: |
+          echo "::warning::Há migração por aplicar no banco de produção e a migração automática está desligada. Aplique à mão (docs/operacao/supabase.md) ou ligue a automática (docs/operacao/ci.md)."
+          echo "Migração de produção pendente; a automática está desligada (variável MIGRACAO_AUTOMATICA)." >> "$GITHUB_STEP_SUMMARY"
+
+  # Só roda quando há migração por aplicar (ou quando não deu para saber), só em `main`, e só se TUDO antes passou
+  # (testes, build, publicação). O environment `banco-de-producao` exige a aprovação do dono no GitHub, e é só nele
+  # que ficam SUPABASE_ACCESS_TOKEN e SUPABASE_DB_PASSWORD: sem aprovação, nenhum job lê essas credenciais.
+  migrar-producao:
+    needs: [testes, build, deploy, migracoes-pendentes]
+    # success() já exige que os jobs de `needs` tenham passado; os `result` repetem isso por extenso, para a regra
+    # não depender de como o GitHub trata job pulado: se os testes falharem ou forem pulados, este job não roda.
+    if: >-
+      ${{ success() && github.ref == 'refs/heads/main' && inputs.ensaio != true && vars.MIGRACAO_AUTOMATICA == 'sim'
+      && needs.testes.result == 'success' && needs.build.result == 'success'
+      && needs.deploy.result == 'success' && needs.migracoes-pendentes.result == 'success'
+      && (needs.migracoes-pendentes.outputs.pendentes == 'sim' || needs.migracoes-pendentes.outputs.pendentes == 'nao-sei') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: banco-de-producao
+    concurrency:
+      group: banco-de-producao
+      cancel-in-progress: false
     env:
       REF_PRODUCAO: vmotwiiitpjczgnrtmve
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -122,26 +164,45 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with: { version: 3.7.0 }
-      - id: ver
+      - name: Conferir os segredos do environment
         run: |
+          set -euo pipefail
           if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
-            echo "::warning::Migração automática desligada: faltam os segredos SUPABASE_ACCESS_TOKEN e SUPABASE_DB_PASSWORD (ver docs/operacao/ci.md). Aplique a migração à mão."
-            echo "pendentes=nao" >> "$GITHUB_OUTPUT"; exit 0
+            echo "::error::Faltam SUPABASE_ACCESS_TOKEN e SUPABASE_DB_PASSWORD no environment banco-de-producao (ver docs/operacao/ci.md). Nada foi aplicado."
+            exit 1
           fi
+      - name: Ligar ao projeto de produção
+        run: |
+          set -euo pipefail
           supabase link --project-ref "$REF_PRODUCAO" > /dev/null
-          supabase db push --remote --dry-run 2>&1 | tee plano.txt
-          if grep -q '•' plano.txt; then
-            echo "pendentes=sim" >> "$GITHUB_OUTPUT"
-            { echo "### Migrações por aplicar na produção"; grep '•' plano.txt; } >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "pendentes=nao" >> "$GITHUB_OUTPUT"
-            echo "Banco de produção em dia." >> "$GITHUB_STEP_SUMMARY"
+      - id: plano
+        name: Simular (não grava nada)
+        run: bash scripts/ci/plano-de-migracao.sh "Antes de aplicar"
+      - name: Aplicar as migrações
+        if: steps.plano.outputs.pendentes == 'sim'
+        run: |
+          set -euo pipefail
+          supabase db push --remote --yes
+      - id: depois
+        name: Simular de novo
+        if: steps.plano.outputs.pendentes == 'sim'
+        run: bash scripts/ci/plano-de-migracao.sh "Depois de aplicar"
+      - name: Conferir que não sobrou nenhuma
+        if: steps.plano.outputs.pendentes == 'sim'
+        env:
+          SOBROU: ${{ steps.depois.outputs.pendentes }}
+        run: |
+          set -euo pipefail
+          if [ "$SOBROU" != "nao" ]; then
+            echo "::error::Ainda há migração por aplicar depois do push. Ver docs/operacao/ci.md (Se a migração falhar no meio)."
+            exit 1
           fi
+          echo "Migrações aplicadas; não sobrou nenhuma." >> "$GITHUB_STEP_SUMMARY"
 
-  # Só existe quando há migração por aplicar. O ambiente `banco-de-producao` exige a aprovação do dono no GitHub.
-  migrar-producao:
-    needs: migracoes-pendentes
-    if: needs.migracoes-pendentes.outputs.pendentes == 'sim'
+  # Ensaio: Actions → Deploy → Run workflow → marcar `ensaio`. Passa pela mesma aprovação e usa os mesmos segredos do
+  # environment, mas só simula (`--dry-run`): serve para o dono testar os segredos sem aplicar nada.
+  ensaio-migracao:
+    if: github.event_name == 'workflow_dispatch' && inputs.ensaio == true && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: banco-de-producao
@@ -156,11 +217,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with: { version: 3.7.0 }
-      - run: supabase link --project-ref "$REF_PRODUCAO" > /dev/null
-      - name: Aplicar as migrações
-        run: supabase db push --remote --yes
-      - name: Conferir que não sobrou nenhuma
+      - name: Conferir os segredos do environment
         run: |
-          supabase db push --remote --dry-run 2>&1 | tee plano.txt
-          ! grep -q '•' plano.txt
-
+          set -euo pipefail
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
+            echo "::error::Faltam SUPABASE_ACCESS_TOKEN e SUPABASE_DB_PASSWORD no environment banco-de-producao (ver docs/operacao/ci.md)."
+            exit 1
+          fi
+      - name: Ligar ao projeto de produção
+        run: |
+          set -euo pipefail
+          supabase link --project-ref "$REF_PRODUCAO" > /dev/null
+      - name: Simular (não grava nada)
+        run: bash scripts/ci/plano-de-migracao.sh "Ensaio da migração (nada foi aplicado)"

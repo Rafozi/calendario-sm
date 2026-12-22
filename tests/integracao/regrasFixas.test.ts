@@ -144,7 +144,7 @@ describe('regras fixas no banco (migrações 19, 20 e 23)', () => {
     // que o resumo não conta e o Excluir ano também apaga; por isso "pelo menos")
     const apagados = await excluirGeracaoDoAno(ano, editor);
     expect(apagados).toBeGreaterThanOrEqual(resumo.sessoes + resumo.informacoes);
-    expect(await resumoGeracaoDoAno(ano, editor)).toEqual({ sessoes: 0, confirmadas: 0, informacoes: 0 });
+    expect(await resumoGeracaoDoAno(ano, editor)).toEqual({ sessoes: 0, confirmadas: 0, informacoes: 0, descartadas: 0, total: 0 });
     const { data: sobrou } = await admin.from('registros').select('titulo').like('titulo', `${RODADA}%`)
       .in('titulo', [`${RODADA} lua`, `${RODADA} movida`, `${RODADA} do ano seguinte`, `${RODADA} manual`]);
     expect(sobrou!.map((x) => x.titulo).sort()).toEqual([`${RODADA} do ano seguinte`, `${RODADA} manual`]);
