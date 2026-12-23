@@ -617,7 +617,7 @@ export default function Premissas() {
           )}
           <div className="cartao">
             <h2>Gerar {ano}</h2>
-            <p className="sutil">Cria as sessões do ano pelas premissas, mais luas, feriados, datas comemorativas e aniversários. Escalas, Escalas Anuais e Transmissões já nascem confirmadas; as outras ficam a confirmar. Pode rodar de novo: nada é duplicado e o que você confirmou, moveu ou descartou não muda. {REGRA_SO_VALE_PARA_O_NOVO}</p>
+            <p className="sutil">Cria as sessões do ano pelas premissas, mais luas, feriados, datas comemorativas e aniversários. Escalas, Escalas Anuais e Transmissões já nascem confirmadas; as outras ficam a confirmar. A Transmissão que cai num dia de Escala também fica a confirmar: ao confirmar, as duas viram uma sessão só. Pode rodar de novo: nada é duplicado e o que você confirmou, moveu ou descartou não muda. {REGRA_SO_VALE_PARA_O_NOVO}</p>
             {temGerado && (
               <p className="sutil">Já gerado em {ano}: {resumo.sessoes} sessões ({resumo.confirmadas} confirmadas) e {resumo.informacoes} informações.</p>
             )}

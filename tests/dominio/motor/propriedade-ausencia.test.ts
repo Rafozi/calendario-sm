@@ -254,7 +254,9 @@ describe('propriedades do Gerar que enxergam ausência (sorteio, várias semente
       }
       // (e) tipo que muda de dia (flexíveis e Transmissão) nunca é sugerido num dia que já tem outra sessão
       for (const s of g1.novos.filter((r) => MUDAM_DE_DIA.has(r.tipo_id))) {
-        const outras = g1.final.filter((r) => r.id !== s.id && r.data === s.data && conta(r) && SESSAO.has(r.tipo_id));
+        // (a Transmissão a confirmar divide o dia com a Escala de que deriva: as duas viram uma ao confirmar)
+        const outras = g1.final.filter((r) => r.id !== s.id && r.data === s.data && conta(r) && SESSAO.has(r.tipo_id)
+          && !(s.tipo_id === T.transmissao && s.status === 'pendente' && r.tipo_id === T.escala));
         if (outras.length) problemas.push(`(e) ${NOME[s.tipo_id]} sugerida em ${s.data}, que já tem ${outras.map((o) => NOME[o.tipo_id]).join(' e ')}`);
       }
       // (i) nenhuma sessão criada em 01/01, 25/12 ou 31/12, de tipo nenhum, fora a Escala Anual (decisão do dono, auditorias 7 e 8)

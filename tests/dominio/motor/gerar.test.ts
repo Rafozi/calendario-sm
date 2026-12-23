@@ -18,27 +18,32 @@ describe('gerar 2027 do zero com as premissas iniciais', () => {
     expect(r2027.naoSugeridas).toEqual([]);
   });
 
-  test('Escala no 1º e 3º sábado, exceto as que viram Transmissão', () => {
+  test('Escala em todo 1º e 3º sábado, inclusive no dia da Transmissão', () => {
     const escalas = doTipo(T.escala);
-    expect(escalas).toHaveLength(22);
+    expect(escalas).toHaveLength(24);
     expect(escalas.every((d) => diaDaSemana(d) === 6)).toBe(true);
     expect(escalas).toContain('2027-01-02');
-    expect(escalas).not.toContain('2027-03-20');
+    expect(escalas).toContain('2027-03-20');
   });
 
-  test('Transmissão nos meses ímpares: converte a Escala de 20/03 e cria extra em 23/01', () => {
+  test('Transmissão nos meses ímpares: fica com a Escala de 20/03 e cria extra em 23/01', () => {
     expect(doTipo(T.transmissao)).toEqual(['2027-01-23', '2027-03-20', '2027-05-22', '2027-07-24', '2027-09-25', '2027-11-20']);
     const jan = r2027.sugestoes.find((s) => s.tipoId === T.transmissao && s.data === '2027-01-23')!;
     expect(jan.motivo).toContain('extra');
   });
 
-  test('a Transmissão que cai num dia de Escala leva os dois nomes; a extra, só o dela', () => {
-    const titulos = Object.fromEntries(r2027.sugestoes.filter((s) => s.tipoId === T.transmissao).map((s) => [s.data, s.titulo]));
-    expect(titulos).toEqual({
-      '2027-01-23': 'Transmissão da Assistência', '2027-03-20': 'Sessão de Escala com Transmissão da Assistência',
-      '2027-05-22': 'Transmissão da Assistência', '2027-07-24': 'Transmissão da Assistência',
-      '2027-09-25': 'Transmissão da Assistência', '2027-11-20': 'Sessão de Escala com Transmissão da Assistência',
-    });
+  test('no dia de Escala ficam as duas: a Escala confirmada e a Transmissão a confirmar; a extra nasce confirmada', () => {
+    const doDia = (data: string) => r2027.sugestoes.filter((s) => s.data === data).map((s) => [s.tipoId, s.titulo, s.status]);
+    for (const data of ['2027-03-20', '2027-11-20']) {
+      expect(doDia(data).sort()).toEqual([
+        [T.escala, 'Sessão de Escala', 'confirmado'], [T.transmissao, 'Transmissão da Assistência', 'pendente']]);
+    }
+    for (const data of ['2027-01-23', '2027-05-22', '2027-07-24', '2027-09-25']) {
+      expect(doDia(data)).toEqual([[T.transmissao, 'Transmissão da Assistência', 'confirmado']]);
+    }
+    expect(r2027.conversoes).toEqual([]);
+    // as duas no mesmo dia não são um alerta
+    expect(r2027.alertas.filter((a) => /20\/03|20\/11/.test(a.mensagem))).toEqual([]);
   });
 
   test('Escalas Anuais com nome e Casal reservado em todo 5º sábado', () => {
@@ -54,7 +59,7 @@ describe('gerar 2027 do zero com as premissas iniciais', () => {
     expect(status(T.escala)).toEqual(new Set(['confirmado']));
     expect(status(T.anual)).toEqual(new Set(['confirmado']));
     expect(status(T.casal)).toEqual(new Set(['pendente']));
-    expect(status(T.transmissao)).toEqual(new Set(['confirmado']));
+    expect(status(T.transmissao)).toEqual(new Set(['confirmado', 'pendente'])); // pendente só no dia de Escala
     expect(status(T.instrutiva)).toEqual(new Set(['pendente']));
   });
 
@@ -95,7 +100,7 @@ describe('gerar de novo', () => {
     const chave = r2027.sugestoes.find((s) => s.tipoId === T.escala && s.data === '2027-01-02')!.chaveGeracao;
     const r = gerar(ctx([], premissasIniciais()), new Set([chave]));
     expect(r.sugestoes.some((s) => s.chaveGeracao === chave)).toBe(false);
-    expect(r.sugestoes.filter((s) => s.tipoId === T.escala)).toHaveLength(21);
+    expect(r.sugestoes.filter((s) => s.tipoId === T.escala)).toHaveLength(23);
   });
 
   test('respeita uma Instrutiva movida e calcula a próxima a partir dela', () => {
@@ -147,11 +152,11 @@ describe('Quadro de Mestres no dia de uma Escala Anual', () => {
 });
 
 describe('Transmissão no dia de uma Escala Anual', () => {
-  test('em julho de 2028 a Transmissão sai de 22/07 e a Escala de 15/07 vira Transmissão', () => {
+  test('em julho de 2028 a Transmissão sai de 22/07 e fica com a Escala de 15/07', () => {
     const r = gerar(ctx([], premissasIniciais(), 2028));
     const julho = r.sugestoes.filter((s) => s.data.startsWith('2028-07'));
     expect(julho.filter((s) => s.tipoId === T.transmissao).map((s) => s.data)).toEqual(['2028-07-15']);
-    expect(julho.filter((s) => s.tipoId === T.escala).map((s) => s.data)).toEqual(['2028-07-01']);
+    expect(julho.filter((s) => s.tipoId === T.escala).map((s) => s.data)).toEqual(['2028-07-01', '2028-07-15']);
     expect(julho.filter((s) => s.data === '2028-07-22').map((s) => s.tipoId)).toEqual([T.anual]);
     expect(r.alertas.filter((a) => a.forca === 'obrigatoria' && /julho|Transmiss|Escala/.test(a.mensagem))).toEqual([]);
   });
@@ -209,12 +214,12 @@ describe('premissa desejável no Gerar', () => {
 });
 
 describe('decisões de 20/12/2026 e casos que faltavam na auditoria', () => {
-  test('Transmissão nasce confirmada também quando é extra (sem Escala na janela)', () => {
+  test('Transmissão extra (sem Escala na janela) nasce confirmada; no dia de Escala, a confirmar', () => {
     const r = gerar(ctx([], premissasIniciais(), 2028));
     const transmissoes = r.sugestoes.filter((s) => s.tipoId === T.transmissao);
     expect(transmissoes.length).toBeGreaterThan(0);
     expect(transmissoes.some((s) => s.motivo.includes('extra'))).toBe(true);
-    expect(transmissoes.every((s) => s.status === 'confirmado')).toBe(true);
+    for (const s of transmissoes) expect(s.status, s.data).toBe(s.motivo.includes('extra') ? 'confirmado' : 'pendente');
   });
 
   test('data fixa em 29/02: 28/02 em ano não bissexto, 29/02 em ano bissexto, sem quebrar o Gerar', () => {
@@ -290,11 +295,11 @@ describe('Gerar ano após ano (auditoria 2)', () => {
     }
   });
 
-  test('nada deixa de ser sugerido e nenhum dia tem duas sessões', () => {
+  test('nada deixa de ser sugerido e nenhum dia tem duas sessões, fora a Escala com a Transmissão a confirmar', () => {
     for (const [ano, r] of porAno) expect(r.naoSugeridas, `não sugeridas em ${ano}`).toEqual([]);
     const porDia = new Map<string, string[]>();
     for (const r of banco.filter((x) => sessoes.has(x.tipo_id))) porDia.set(r.data, [...(porDia.get(r.data) ?? []), r.tipo_id]);
-    expect([...porDia].filter(([, tipos]) => tipos.length > 1)).toEqual([]);
+    expect([...porDia].filter(([, tipos]) => tipos.length > 1 && tipos.slice().sort().join() !== [T.escala, T.transmissao].sort().join())).toEqual([]);
   });
 
   test('a primeira Direção do ano pode ficar a menos de 75 dias da última do ano anterior', () => {
@@ -461,31 +466,41 @@ describe('auditoria 4: um registro fora da janela não vira a primeira do ano', 
   });
 });
 
-describe('auditoria 6: Transmissão num sábado que já tem Sessão de Escala registrada', () => {
+describe('Transmissão num sábado que já tem Sessão de Escala registrada (regra de 23/12/2026: ficam as duas)', () => {
   const P = premissasIniciais();
   const sessoesNoDia = (regs: Registro[], data: string) => regs.filter((r) => r.data === data && r.status !== 'descartado').map((r) => r.tipo_id);
   const gravar = (antes: Registro[], r: ReturnType<typeof gerar>) => [...aplicarConversoes(antes, r.conversoes), ...comoRegistros(r.sugestoes).map((x, i) => ({ ...x, status: r.sugestoes[i].status }))];
   const chavesDe = (regs: Registro[]) => new Map(regs.filter((x) => x.chave_geracao).map((x) => [x.chave_geracao!, x.data]));
 
-  test('Escala lançada à mão em 22/01/2028: ela vira a Transmissão (confirmada, sem chave), uma sessão só no dia', () => {
+  test('Escala lançada à mão em 22/01/2028: ela fica, e a Transmissão nasce a confirmar no mesmo dia', () => {
     const escala = reg(T.escala, '2028-01-22', { id: 'escala-manual', status: 'pendente' });
     const r = gerar(ctx([escala], P, 2028));
-    expect(r.conversoes).toEqual([expect.objectContaining({
-      registroId: 'escala-manual', data: '2028-01-22', tipoAnteriorId: T.escala, novoTipoId: T.transmissao,
-      status: 'confirmado', chaveGeracao: null, titulo: 'Sessão de Escala com Transmissão da Assistência',
-    })]);
-    expect(r.sugestoes.filter((s) => s.tipoId === T.transmissao && s.data.startsWith('2028-01'))).toEqual([]);
+    expect(r.conversoes).toEqual([]);
+    expect(r.sugestoes.filter((s) => s.tipoId === T.transmissao && s.data.startsWith('2028-01')).map((s) => [s.data, s.status, s.titulo]))
+      .toEqual([['2028-01-22', 'pendente', 'Transmissão da Assistência']]);
     const depois = gravar([escala], r);
-    expect(sessoesNoDia(depois, '2028-01-22')).toEqual([T.transmissao]);
-    expect(depois.find((x) => x.id === 'escala-manual')).toMatchObject({ tipo_id: T.transmissao, status: 'confirmado', origem: 'manual', chave_geracao: null });
+    expect(sessoesNoDia(depois, '2028-01-22').sort()).toEqual([T.escala, T.transmissao].sort());
+    expect(depois.find((x) => x.id === 'escala-manual')).toMatchObject({ tipo_id: T.escala, status: 'pendente', origem: 'manual' });
     expect(r.alertas.filter((a) => a.forca === 'obrigatoria' && /22\/01|janeiro/.test(a.mensagem))).toEqual([]);
-    // gerar de novo: nenhuma outra Transmissão em janeiro, nenhuma conversão, nenhuma Escala em 22/01
+    // gerar de novo: nada muda
     const r2 = gerar(ctx(depois, P, 2028), chavesDe(depois));
     expect(r2.sugestoes).toEqual([]);
     expect(r2.conversoes).toEqual([]);
   });
 
-  test('Transmissão excluída e o dia dela ocupado: a Escala gerada de 17/01/2032 vira a Transmissão e fica com a chave do mês', () => {
+  test('confirmada a Transmissão (as duas já juntas num registro só), o Gerar não recria a Escala do dia', () => {
+    const r1 = gerar(ctx([], P, 2027));
+    const gerado = gravar([], r1);
+    // o que o banco faz ao confirmar: apaga a Escala do dia e a Transmissão fica confirmada com o nome combinado
+    const juntos = gerado.filter((x) => !(x.tipo_id === T.escala && x.data === '2027-03-20'))
+      .map((x) => (x.tipo_id === T.transmissao && x.data === '2027-03-20'
+        ? { ...x, status: 'confirmado' as const, titulo: 'Sessão de Escala com Transmissão da Assistência' } : x));
+    const r2 = gerar(ctx(juntos, P, 2027), chavesDe(juntos));
+    expect(r2.sugestoes).toEqual([]);
+    expect(r2.alertas.filter((a) => a.forca === 'obrigatoria' && /20\/03|março/.test(a.mensagem))).toEqual([]);
+  });
+
+  test('Transmissão excluída e o dia dela ocupado: a Transmissão vai para o dia da Escala de 17/01/2032, a confirmar', () => {
     const r1 = gerar(ctx([], P, 2032));
     const gerado = gravar([], r1);
     expect(sessoesNoDia(gerado, '2032-01-24')).toEqual([T.transmissao]);
@@ -493,17 +508,14 @@ describe('auditoria 6: Transmissão num sábado que já tem Sessão de Escala re
     // o editor exclui a Transmissão de 24/01 e marca um Caráter Instrutivo no dia
     const banco = [...gerado.filter((x) => !(x.tipo_id === T.transmissao && x.data === '2032-01-24')), reg(T.ci, '2032-01-24')];
     const r2 = gerar(ctx(banco, P, 2032), chavesDe(banco));
-    expect(r2.sugestoes.filter((s) => s.tipoId === T.transmissao)).toEqual([]);
-    expect(r2.conversoes).toEqual([expect.objectContaining({
-      registroId: `db:${T.escala}:2032-01-17`, novoTipoId: T.transmissao, status: 'confirmado', chaveGeracao: `${T.transmissao}:2032-01`,
-    })]);
+    expect(r2.conversoes).toEqual([]);
+    expect(r2.sugestoes.filter((s) => s.tipoId === T.transmissao).map((s) => [s.data, s.status])).toEqual([['2032-01-17', 'pendente']]);
     const depois = gravar(banco, r2);
-    expect(sessoesNoDia(depois, '2032-01-17')).toEqual([T.transmissao]);
+    expect(sessoesNoDia(depois, '2032-01-17').sort()).toEqual([T.escala, T.transmissao].sort());
     expect(r2.alertas.filter((a) => a.forca === 'obrigatoria' && /17\/01|Transmiss/.test(a.mensagem))).toEqual([]);
-    // gerar de novo: nada muda (nem 2ª Transmissão, nem a Escala de 17/01 de volta)
+    // gerar de novo: nada muda
     const r3 = gerar(ctx(depois, P, 2032), chavesDe(depois));
     expect(r3.sugestoes).toEqual([]);
-    expect(r3.conversoes).toEqual([]);
   });
 
   test('sábado da Transmissão com sessão de outro tipo: a Transmissão muda de sábado, como antes, e nada é convertido', () => {
@@ -513,7 +525,8 @@ describe('auditoria 6: Transmissão num sábado que já tem Sessão de Escala re
     expect(jan).toHaveLength(1);
     expect(jan[0]).not.toBe('2028-01-22');
     expect(diaDaSemana(jan[0])).toBe(6);
-    expect(r.sugestoes.filter((s) => s.data === jan[0])).toHaveLength(1);
+    // se o sábado escolhido é dia de Escala, ficam as duas (a Escala e a Transmissão a confirmar)
+    expect(r.sugestoes.filter((s) => s.data === jan[0] && ![T.escala, T.transmissao].includes(s.tipoId))).toEqual([]);
   });
 
   test('Transmissão manual em outro dia do mês (13/03/2027): a Escala do 3º sábado (20/03) é gerada mesmo assim', () => {

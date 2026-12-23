@@ -1,7 +1,7 @@
 import { diferencaDias, somarDias } from '../../datas';
 import { alerta, anoDe, conta, fmt, nomeTipo, ocorrencias } from '../contexto';
 import type {
-  ParamsExcecaoLimitada, ParamsIntervalo, ParamsJanelaPrimeira, ParamsOrdemPrimeiras, Validador,
+  ParamsExcecaoLimitada, ParamsProximidadeAlvo, ParamsIntervalo, ParamsJanelaPrimeira, ParamsOrdemPrimeiras, Validador,
 } from '../tipos';
 
 function faixa(min?: number, max?: number): string {
@@ -78,9 +78,20 @@ export const ordemPrimeiras: Validador = (p, ctx) => {
 export const excecaoLimitada: Validador = (p, ctx) => {
   const pr = p.parametros as unknown as ParamsExcecaoLimitada;
   const situacao = new Set(pr.tiposSituacao);
+  // tipo de origem → tipos que derivam dele por uma premissa de proximidade ativa (Escala → Transmissão)
+  const derivados = new Map<string | null, Set<string | null>>();
+  for (const x of ctx.premissas) {
+    if (!x.ativa || x.modelo !== 'proximidade_alvo') continue;
+    const origem = (x.parametros as unknown as ParamsProximidadeAlvo)?.tipoOrigemId;
+    derivados.set(origem, (derivados.get(origem) ?? new Set()).add(x.tipo_alvo_id));
+  }
   const apos = ocorrencias(ctx, p.tipo_alvo_id, ctx.ano).filter((r) => {
     const antes = somarDias(r.data, -1);
-    return ctx.registros.some((x) => x.data === antes && conta(x) && situacao.has(x.tipo_id));
+    // A Escala que divide o dia com a Transmissão que deriva dela (a confirmar) não conta: confirmada a Transmissão,
+    // as duas viram um registro só, do tipo Transmissão, que nunca contou aqui. Assim o resultado é o mesmo antes e
+    // depois de confirmar.
+    return ctx.registros.some((x) => x.data === antes && conta(x) && situacao.has(x.tipo_id)
+      && !ctx.registros.some((y) => y.data === antes && conta(y) && derivados.get(x.tipo_id)?.has(y.tipo_id)));
   });
   if (apos.length <= pr.maximoPorAno) return [];
   const nomes = pr.tiposSituacao.map((t) => nomeTipo(ctx, t)).join(' ou ');

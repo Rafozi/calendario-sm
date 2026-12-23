@@ -252,11 +252,10 @@ class Gerador {
 
   // ---------- 1. fixos e derivados ----------
   fixos() {
-    const convertidas = new Map<string, Set<DataISO>>(); // tipo de origem → datas que viram outro tipo
     // datas fixas primeiro: a Transmissão (proximidade) precisa saber quais dias já estão ocupados
     for (const p of this.ativas.filter((x) => x.modelo === 'data_fixa_anual')) this.seguro(p, () => this.dataFixa(p));
-    for (const p of this.ativas.filter((x) => x.modelo === 'proximidade_alvo')) this.seguro(p, () => this.proximidade(p, convertidas));
-    for (const p of this.ativas.filter((x) => x.modelo === 'recorrencia_mensal')) this.seguro(p, () => this.recorrencia(p, convertidas));
+    for (const p of this.ativas.filter((x) => x.modelo === 'proximidade_alvo')) this.seguro(p, () => this.proximidade(p));
+    for (const p of this.ativas.filter((x) => x.modelo === 'recorrencia_mensal')) this.seguro(p, () => this.recorrencia(p));
   }
 
   /** Uma premissa com parâmetros malformados não derruba o "Gerar": vira um aviso e as outras seguem. */
@@ -288,13 +287,11 @@ class Gerador {
       && (p.parametros as unknown as ParamsCondicaoLivre).exige === 'proprio_dia');
   }
 
-  private proximidade(p: Premissa, convertidas: Map<string, Set<DataISO>>) {
+  private proximidade(p: Premissa) {
     const pr = p.parametros as unknown as ParamsProximidadeAlvo;
     const nome = nomeTipo(this.ctx, p.tipo_alvo_id);
     const origem = this.datasDaRecorrencia(pr.tipoOrigemId);
     const diaSemanaOrigem = origem[0]?.diaSemana ?? 6;
-    const conv = convertidas.get(pr.tipoOrigemId) ?? new Set<DataISO>();
-    convertidas.set(pr.tipoOrigemId, conv);
     // com a premissa "Dia livre: o próprio dia", a Transmissão não cai num dia que já tem outra sessão
     // (ex.: Escala Anual); a Escala que ela substituiria não conta
     const exigeLivre = this.exigeProprioDiaLivre(p.tipo_alvo_id);
@@ -304,8 +301,6 @@ class Gerador {
       .some((r) => r.tipo_id !== pr.tipoOrigemId && r.tipo_id !== p.tipo_alvo_id));
     const nomeOri = nomeTipo(this.ctx, pr.tipoOrigemId);
     const datasOrigem = new Set(origem.map((o) => o.data));
-    // a Transmissão que cai num dia de Escala leva os dois nomes; a extra, em outro sábado, só o dela (pedido do dono, 23/12/2026)
-    const nomeNaEscala = `${nomeOri} com ${nome}`;
     for (const mes of pr.meses) {
       const inicioMes = paraISO(this.ctx.ano, mes, 1);
       const fimMes = paraISO(this.ctx.ano, mes, diasNoMes(this.ctx.ano, mes));
@@ -325,48 +320,25 @@ class Gerador {
             .sort((a, b) => perto(a, b) || Number(datasOrigem.has(b)) - Number(datasOrigem.has(a)) || a.localeCompare(b))[0];
           if (data) {
             motivo = datasOrigem.has(data)
-              ? `${nome}: o dia ${pr.dia} já tem outra sessão, então a ${nomeOri} de ${fmt(data)} vira ${nome}.`
+              ? `${nome}: o dia ${pr.dia} já tem outra sessão, então fica com a ${nomeOri} de ${fmt(data)}.`
               : `${nome} extra: o dia ${pr.dia} já tem outra sessão, então fica para ${fmt(data)}.`;
           }
         }
-        if (data && datasOrigem.has(data)) naJanela.push(data);
       }
       const chave = `${p.tipo_alvo_id}:${this.ctx.ano}-${String(mes).padStart(2, '0')}`;
-      // a Transmissão do mês já existe (em qualquer dia): nada a fazer. A Escala do 3º sábado só deixa de ser gerada se
-      // a Transmissão estiver nele (ela é aceita no lugar); com a Transmissão em outro dia, a Escala sai normalmente.
+      // a Transmissão do mês já existe (em qualquer dia): nada a fazer
       const jaTem = this.registros.some((r) => r.tipo_id === p.tipo_alvo_id && conta(r) && r.data >= inicioMes && r.data <= fimMes);
-      if (jaTem) continue;
-      naJanela.forEach((d) => conv.add(d));
-      if (this.existe(chave)) continue;
-      if (!data) continue;
-      // Transmissão é obrigatória: nasce confirmada, convertida de uma Escala ou extra (decisão do núcleo, 20/12/2026)
-      const status = p.forca === 'obrigatoria' ? 'confirmado' : 'pendente';
-      // o sábado já tem uma Sessão de Escala registrada (gerada antes ou lançada à mão): ela vira a Transmissão, em vez
-      // de nascer uma segunda sessão no dia (decisão do dono, auditoria 6)
+      if (jaTem || this.existe(chave) || !data) continue;
+      // Num dia de Escala (da recorrência ou já registrada) ficam as duas: a Escala confirmada e a Transmissão a
+      // confirmar. Quando o administrador confirma a Transmissão, o banco junta as duas num registro só, "Sessão de
+      // Escala com Transmissão da Assistência" (pedido do dono, 23/12/2026; gatilho da migração 32). A extra, em
+      // outro sábado, continua nascendo confirmada quando a premissa é obrigatória (decisão do núcleo, 20/12/2026).
       const diaEscolhido = data;
-      // Mais de uma no dia (entrada já irregular): a escolha não depende da ordem em que os registros chegam. Primeiro a
-      // que o Gerar criou (fica com a chave do mês), depois a manual confirmada, e a manual pendente só por último (é a
-      // que o editor ainda não decidiu); no empate, o menor id. A que sobra continua no dia e o Gerar avisa.
-      const escalas = this.registros.filter((r) => r.data === diaEscolhido && conta(r) && r.tipo_id === pr.tipoOrigemId)
-        .sort((a, b) => Number(!a.chave_geracao) - Number(!b.chave_geracao)
-          || Number(a.status !== 'confirmado') - Number(b.status !== 'confirmado') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-      const escala = escalas[0];
-      if (escala) {
-        if (escalas.length > 1) {
-          this.avisos.push(`Em ${fmt(data)} havia ${escalas.length} registros de ${nomeOri}: um virou ${nome} e `
-            + `${escalas.length === 2 ? 'o outro continua' : 'os outros continuam'} no dia. Exclua o que sobrou.`);
-        }
-        const chaveNova = escala.chave_geracao ? chave : null;
-        this.conversoes.push({
-          registroId: escala.id, data, tipoAnteriorId: escala.tipo_id, novoTipoId: p.tipo_alvo_id!, titulo: nomeNaEscala, status,
-          chaveGeracao: chaveNova, premissaId: p.id,
-          motivo: `${nome}: a ${nomeOri} já registrada em ${fmt(data)} vira ${nome} (um dia, uma sessão).`,
-        });
-        this.registros = aplicarConversoes(this.registros, this.conversoes.slice(-1));
-        continue;
-      }
-      this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: datasOrigem.has(data) ? nomeNaEscala : nome,
-        chaveGeracao: chave, premissaId: p.id, motivo, status });
+      const comEscala = datasOrigem.has(data)
+        || this.registros.some((r) => r.data === diaEscolhido && conta(r) && r.tipo_id === pr.tipoOrigemId);
+      const status = !comEscala && p.forca === 'obrigatoria' ? 'confirmado' : 'pendente';
+      if (comEscala) motivo += ` Ao confirmar, ela e a ${nomeOri} do dia viram uma sessão só.`;
+      this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: p.id, motivo, status });
     }
   }
 
@@ -382,18 +354,23 @@ class Gerador {
     }
   }
 
-  private recorrencia(p: Premissa, convertidas: Map<string, Set<DataISO>>) {
+  private recorrencia(p: Premissa) {
     const pr = p.parametros as unknown as ParamsRecorrenciaMensal;
     if (pr.apenasReservar) { this.reservas(p, pr); return; }
     const nome = nomeTipo(this.ctx, p.tipo_alvo_id);
     const aceitos = new Set([p.tipo_alvo_id, ...(pr.tiposAceitos ?? [])]);
-    const conv = convertidas.get(p.tipo_alvo_id!) ?? new Set<DataISO>();
+    // A Transmissão ainda a confirmar não ocupa o lugar da Escala: as duas ficam no dia até a confirmação juntá-las.
+    // Confirmada (já junta), ela vale pela Escala, como os outros tipos aceitos.
+    const derivados = new Set(this.ativas.filter((x) => x.modelo === 'proximidade_alvo'
+      && (x.parametros as unknown as ParamsProximidadeAlvo)?.tipoOrigemId === p.tipo_alvo_id).map((x) => x.tipo_alvo_id));
+    const cumprida = (data: DataISO) => this.registros.some((r) => r.data === data && conta(r) && aceitos.has(r.tipo_id)
+      && !(r.status === 'pendente' && derivados.has(r.tipo_id)));
     for (const mes of pr.meses ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
       for (const n of pr.ocorrencias) {
         const data = nEsimoDiaSemana(this.ctx.ano, mes, pr.diaSemana, n);
-        if (!data || conv.has(data)) continue;
+        if (!data) continue;
         const chave = `${p.tipo_alvo_id}:${data}`;
-        if (this.existe(chave) || this.temNoDia(data, aceitos)) continue;
+        if (this.existe(chave) || cumprida(data)) continue;
         if (this.semSugestao(p.tipo_alvo_id, data)) {
           // 1º sábado em 01/01 (2028, 2033, 2039...): a Escala não nasce, e o Gerar diz (decisão do dono, auditoria 8)
           if (diaEvitado(data)) {

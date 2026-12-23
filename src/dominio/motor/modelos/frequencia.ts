@@ -3,11 +3,13 @@ import type { DataISO } from '../../tipos';
 import {
   NOMES_MESES_MIN, alerta, fmt, mesDe, nomeTipo, ocorrencias, ordemNoMes, sabadoDoFimDeSemana, sessoesNoDia,
 } from '../contexto';
-import type { ContextoAno, ParamsCondicaoLivre, ParamsFrequenciaMinima, Validador } from '../tipos';
+import type { ContextoAno, ParamsCondicaoLivre, ParamsFrequenciaMinima, ParamsProximidadeAlvo, Validador } from '../tipos';
 
 export const condicaoLivre: Validador = (p, ctx) => {
   const { exige } = p.parametros as unknown as ParamsCondicaoLivre;
   const nome = nomeTipo(ctx, p.tipo_alvo_id);
+  const origens = new Set(ctx.premissas.filter((x) => x.ativa && x.modelo === 'proximidade_alvo' && x.tipo_alvo_id === p.tipo_alvo_id)
+    .map((x) => (x.parametros as unknown as ParamsProximidadeAlvo)?.tipoOrigemId));
   return ocorrencias(ctx, p.tipo_alvo_id, ctx.ano).flatMap((r) => {
     let dias: DataISO[];
     let mensagem: string;
@@ -20,7 +22,9 @@ export const condicaoLivre: Validador = (p, ctx) => {
       const sab = sabadoDoFimDeSemana(r.data); const dom = somarDias(sab, 1);
       dias = [sab, dom]; mensagem = `${nome} em ${fmt(r.data)}: o fim de semana ${fmt(sab)}–${fmt(dom)} não está livre`;
     }
-    const ocupando = dias.flatMap((d) => sessoesNoDia(ctx, d, r.id));
+    // a Transmissão ainda a confirmar divide o dia com a Escala de que ela deriva: as duas viram uma ao confirmar
+    const ocupando = dias.flatMap((d) => sessoesNoDia(ctx, d, r.id))
+      .filter((o) => !(exige === 'proprio_dia' && r.status === 'pendente' && origens.has(o.tipo_id)));
     return ocupando.length === 0 ? [] : [alerta(p, r.id, [r.id, ...ocupando.map((o) => o.id)], mensagem)];
   });
 };

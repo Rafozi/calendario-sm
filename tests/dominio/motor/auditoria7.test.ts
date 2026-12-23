@@ -114,38 +114,29 @@ describe('auditoria 7, M1: ordem das primeiras com o tipo seguinte já lançado 
   });
 });
 
-describe('auditoria 7, B2/B3: qual Escala vira a Transmissão', () => {
-  // 2028 começa num sábado: a Escala de 01/01 não nasce e o Gerar avisa (auditoria 8). Os testes abaixo são de 2028 e
-  // por isso passaram a esperar também este aviso, além dos da conversão.
+describe('Escala já registrada no sábado da Transmissão: nenhuma vira Transmissão (regra de 23/12/2026)', () => {
+  // Antes (auditoria 7, B2/B3) uma das Escalas do dia virava a Transmissão. Agora a Escala fica e a Transmissão nasce
+  // a confirmar no mesmo dia; quem junta as duas é o banco, quando o administrador confirma a Transmissão.
+  // 2028 começa num sábado: a Escala de 01/01 não nasce e o Gerar avisa (auditoria 8).
   const ESCALA_DE_01_01 = 'A Sessão de Escala de 01/01/2028 não foi criada porque cai em dia evitado (01/01, 25/12 e 31/12). Se quiser, crie à mão.';
   const pendente = reg(T.escala, '2028-01-22', { id: 'z-pendente', status: 'pendente' });
   const confirmada = reg(T.escala, '2028-01-22', { id: 'a-confirmada', status: 'confirmado' });
+  const transmissaoDeJaneiro = (r: ReturnType<typeof gerar>) => r.sugestoes
+    .filter((s) => s.tipoId === T.transmissao && s.data.startsWith('2028-01')).map((s) => [s.data, s.status]);
 
-  test.each([['pendente primeiro', [pendente, confirmada]], ['confirmada primeiro', [confirmada, pendente]]])(
-    'duas Escalas manuais no mesmo sábado (%s): vira Transmissão a confirmada, e o Gerar avisa da que sobrou', (_n, regs) => {
+  test.each([['uma pendente', [pendente]], ['duas, pendente primeiro', [pendente, confirmada]], ['duas, confirmada primeiro', [confirmada, pendente]]])(
+    'Escala manual no sábado (%s): nada é convertido e a Transmissão nasce a confirmar no mesmo dia', (_n, regs) => {
       const r = gerar(ctx(regs, PREMISSAS, 2028));
-      expect(r.conversoes.map((c) => c.registroId)).toEqual(['a-confirmada']);
-      expect(r.avisos).toEqual(['Em 22/01 havia 2 registros de Sessão de Escala: um virou Transmissão da Assistência e o outro continua no dia. Exclua o que sobrou.', ESCALA_DE_01_01]);
+      expect(r.conversoes).toEqual([]);
+      expect(transmissaoDeJaneiro(r)).toEqual([['2028-01-22', 'pendente']]);
+      expect(r.sugestoes.filter((s) => s.tipoId === T.escala && s.data === '2028-01-22')).toEqual([]);
+      expect(r.avisos).toEqual([ESCALA_DE_01_01]);
     });
 
-  test('a ordem dos registros na entrada não muda as conversões', () => {
-    const a = reg(T.escala, '2028-05-20', { id: 'm-2', status: 'pendente' });
-    const b = reg(T.escala, '2028-05-20', { id: 'm-1', status: 'pendente' });
-    const r1 = gerar(ctx([pendente, a, b], PREMISSAS, 2028));
-    const r2 = gerar(ctx([b, a, pendente], PREMISSAS, 2028));
-    expect(r1.conversoes).toEqual(r2.conversoes);
-    expect(r1.conversoes.map((c) => c.registroId)).toEqual(['z-pendente', 'm-1']);
-  });
-
-  test('Escala gerada e Escala manual no mesmo sábado: vira Transmissão a gerada, com a chave do mês', () => {
+  test('Escala que o Gerar já tinha criado no sábado: continua Escala, com a chave dela', () => {
     const gerada = reg(T.escala, '2028-01-22', { id: 'g', origem: 'motor', chave_geracao: `${T.escala}:2028-01-22` });
-    const r = gerar(ctx([confirmada, gerada], PREMISSAS, 2028), new Map([[gerada.chave_geracao!, gerada.data]]));
-    expect(r.conversoes).toEqual([expect.objectContaining({ registroId: 'g', chaveGeracao: `${T.transmissao}:2028-01` })]);
-  });
-
-  test('uma só Escala manual pendente no sábado: continua virando a Transmissão confirmada (decisão do dono, auditoria 6), sem aviso', () => {
-    const r = gerar(ctx([pendente], PREMISSAS, 2028));
-    expect(r.conversoes).toEqual([expect.objectContaining({ registroId: 'z-pendente', status: 'confirmado', chaveGeracao: null })]);
-    expect(r.avisos).toEqual([ESCALA_DE_01_01]);
+    const r = gerar(ctx([gerada], PREMISSAS, 2028), new Map([[gerada.chave_geracao!, gerada.data]]));
+    expect(r.conversoes).toEqual([]);
+    expect(transmissaoDeJaneiro(r)).toEqual([['2028-01-22', 'pendente']]);
   });
 });

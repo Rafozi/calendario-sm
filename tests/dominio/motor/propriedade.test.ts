@@ -11,7 +11,7 @@ import { premissasIniciais } from './premissasIniciais';
  * Propriedades do "Gerar" com registros manuais (auditoria 5). As duas rodadas anteriores de correção do motor criaram,
  * cada uma, um defeito novo no mesmo trecho; os testes de caso só conferiam o caso relatado. Aqui o sorteio (semente
  * fixa, sempre o mesmo) põe Instrutivas, Quadros e Direções à mão antes do Gerar e confere:
- *  (a) nenhum dia com duas sessões;
+ *  (a) nenhum dia com duas sessões (fora a Escala com a Transmissão a confirmar, que viram uma ao confirmar);
  *  (b) nenhuma sugestão entra num alerta obrigatório com outro registro quando havia como evitar;
  *  (c) nenhuma sugestão fica colada (menos que o intervalo mínimo) numa manual do mesmo tipo quando ela sobra;
  *  (d) nenhuma sessão criada em 01/01, 25/12 ou 31/12, de tipo nenhum, fora a Escala Anual (decisão do dono, auditorias 7 e 8).
@@ -103,7 +103,10 @@ function diasComDuas(ano: number, regs: Registro[]): string[] {
     if (anoDe(r.data) !== ano || !conta(r) || !SESSAO.has(r.tipo_id)) continue;
     porDia.set(r.data, [...(porDia.get(r.data) ?? []), r]);
   }
-  return [...porDia].filter(([, rs]) => rs.length > 1).map(([d, rs]) => `${d}: ${rs.map((r) => r.id).join(' + ')}`);
+  // o par permitido: a Escala e a Transmissão a confirmar que deriva dela (as duas viram uma ao confirmar)
+  const par = (rs: Registro[]) => rs.length === 2 && rs.some((r) => r.tipo_id === T.escala)
+    && rs.some((r) => r.tipo_id === T.transmissao && r.status === 'pendente');
+  return [...porDia].filter(([, rs]) => rs.length > 1 && !par(rs)).map(([d, rs]) => `${d}: ${rs.map((r) => r.id).join(' + ')}`);
 }
 
 /** 01/01, 25/12 e 31/12: o Gerar não cria sessão nesses dias, fora a Escala Anual (data fixa). Propriedade (d). */
