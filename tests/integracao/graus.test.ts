@@ -222,3 +222,15 @@ describe('o calendário não fica sem administrador', () => {
     }
   });
 });
+
+// O dono do calendário já existia: administrador sem grau. Ele mesmo informa o grau e continua administrador.
+test('administrador sem grau informa o próprio grau e continua administrador', async () => {
+  const { cliente, id } = await cadastrar(1);
+  await admin.from('usuarios').update({ grau: null, nivel_id: 1, admin: true }).eq('id', id);
+  const { error } = await cliente.from('usuarios').update({ grau: 'quadro_de_mestre', admin: true }).eq('id', id);
+  expect(error).toBeNull();
+  const { data } = await admin.from('usuarios').select('grau, nivel_id, admin').eq('id', id).single();
+  expect(data).toEqual({ grau: 'quadro_de_mestre', nivel_id: 2, admin: true });
+  const { data: ok } = await cliente.rpc('sou_editor');
+  expect(ok).toBe(true);
+});

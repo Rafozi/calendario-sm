@@ -41,6 +41,8 @@ export default function Usuarios() {
       texto: 'O Mestre Representante é administrador: cria, edita e vê tudo, e gerencia os usuários.',
       acao: 'Passar para Mestre Representante', perigo: false,
     }))) return;
+    // o próprio administrador informa o seu grau sem perder o acesso: a marca de administrador vai junto
+    if (u.id === eu?.id) { await salvar(u, { grau, admin: true }, 'Grau alterado.'); return; }
     if (adminPeloPerfil(u) && grau !== GRAU_DO_MESTRE && !u.admin && !(await confirmar({
       titulo: `Mudar o grau de ${u.nome}?`,
       texto: `Com o grau ${nomeDoGrau(grau)}, ${u.nome} deixa de ser administrador e passa a só ver o calendário.`,
@@ -85,7 +87,8 @@ export default function Usuarios() {
               <p className="sutil">{u.email} · <small>{origem(u)}</small></p>
               <div className="usuario-campos">
                 <label>Grau
-                  <select value={u.grau ?? ''} disabled={travado} aria-label={`Grau de ${u.nome}`}
+                  {/* o próprio grau pode ser alterado; tirar o próprio acesso (administrador, ativo) é que não */}
+                  <select value={u.grau ?? ''} disabled={acao.ocupado} aria-label={`Grau de ${u.nome}`}
                     onChange={(e) => mudarGrau(u, e.target.value as Grau)}>
                     {!u.grau && <option value="" disabled>Grau não informado</option>}
                     {GRAUS.map((g) => <option key={g.codigo} value={g.codigo}>{g.nome}</option>)}

@@ -126,11 +126,11 @@ describe('cadastro pelo convite', () => {
 describe('Mais › Usuários', () => {
   beforeEach(() => entrarComo(NIVEL_EDICAO));
 
-  it('mostra o grau e o perfil de cada pessoa; a própria linha fica travada', async () => {
+  it('mostra o grau e o perfil de cada pessoa; na própria linha só o grau pode mudar', async () => {
     await abrir('/mais/usuarios');
     const meu = campo<HTMLSelectElement>('Grau de Pessoa de Teste');
     expect(meu.value).toBe('mestre_representante');
-    expect(meu.disabled).toBe(true);
+    expect(meu.disabled).toBe(false);
     expect(campo('Pessoa de Teste é administrador').checked).toBe(true);
     expect(campo('Pessoa de Teste é administrador').disabled).toBe(true);
     expect(campo('Pessoa de Teste está ativo').disabled).toBe(true);
@@ -143,6 +143,14 @@ describe('Mais › Usuários', () => {
     expect(cartao.querySelector('.usuario-perfil')!.textContent).toBe('Perfil de acessoIrmandade');
     expect(cartao.querySelector('.usuario-topo')!.textContent).toBe('Outra Pessoa');
     expect(campo('Outra Pessoa é administrador').checked).toBe(false);
+  });
+
+  it('o administrador muda o próprio grau e continua administrador', async () => {
+    await abrir('/mais/usuarios');
+    await escolher(campo<HTMLSelectElement>('Grau de Pessoa de Teste'), 'quadro_de_mestre');
+    await esperar(() => vi.mocked(cadastros.salvarUsuario).mock.calls.length === 1, 'gravar');
+    expect(vi.mocked(cadastros.salvarUsuario).mock.calls[0][1]).toEqual({ grau: 'quadro_de_mestre', admin: true });
+    expect(document.querySelector('dialog.confirmacao[open]')).toBeNull();
   });
 
   it('mudar o grau grava só o grau (o banco troca o perfil)', async () => {
