@@ -10,6 +10,8 @@ export default defineConfig({
           name: 'unidade',
           include: ['tests/dominio/**/*.test.ts', 'tests/dados/**/*.test.ts'],
           environment: 'node',
+          // as varreduras do motor (anos inteiros, milhares de cenários) passam de 5 s na máquina do GitHub
+          testTimeout: 60_000,
         },
       },
       {

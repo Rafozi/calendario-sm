@@ -63,7 +63,7 @@ describe('auditoria 7, M2: o Gerar olha a primeira sessão do ano seguinte já g
       }
     }
     expect(falhas).toEqual([]);
-  });
+  }, 120_000);
 });
 
 describe('auditoria 7: nenhuma Direção, Quadro ou Instrutiva sugerida em 01/01 ou 25/12 (decisão do dono)', () => {
