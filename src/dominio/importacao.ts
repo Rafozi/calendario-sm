@@ -10,15 +10,20 @@ import type { DataISO, Registro } from './tipos';
 /** Uma célula como chega do arquivo: texto no CSV; no .xlsx também número, data ou verdadeiro/falso. */
 export type Celula = string | number | boolean | Date | null | undefined;
 
-/** Os dois jeitos de uma linha: evento regional (gera alerta) ou informação regional (só aparece no dia). */
-export type Jeito = 'evento' | 'informacao';
-export const NOMES_JEITO: Record<Jeito, string> = { evento: 'Evento', informacao: 'Informação' };
+/**
+ * Os três jeitos de uma linha: evento regional e sessão regional (geram alerta se caem em dia de sessão do núcleo) ou
+ * informação regional (só aparece no dia). Evento e sessão só mudam o tipo gravado, e com ele o tom da cor.
+ */
+export type Jeito = 'evento' | 'sessao' | 'informacao';
+export const JEITOS: readonly Jeito[] = ['evento', 'sessao', 'informacao'];
+export const NOMES_JEITO: Record<Jeito, string> = { evento: 'Evento', sessao: 'Sessão', informacao: 'Informação' };
+const ehJeito = (v: unknown): v is Jeito => typeof v === 'string' && (JEITOS as readonly string[]).includes(v);
 
 export const CAMPOS = ['data', 'titulo', 'hora', 'descricao', 'jeito'] as const;
 export type CampoImportacao = (typeof CAMPOS)[number];
 export const CAMPOS_OBRIGATORIOS: readonly CampoImportacao[] = ['data', 'titulo'];
 export const NOMES_CAMPO: Record<CampoImportacao, string> = {
-  data: 'Data', titulo: 'Título', hora: 'Hora', descricao: 'Descrição', jeito: 'Jeito (evento ou informação)',
+  data: 'Data', titulo: 'Título', hora: 'Hora', descricao: 'Descrição', jeito: 'Jeito (evento, sessão ou informação)',
 };
 
 /** Coluna (posição no arquivo, a partir de 0) de cada campo; null = o arquivo não tem. */
@@ -185,7 +190,7 @@ export function lerMapeamentoSalvo(v: unknown): MapeamentoSalvo | null {
     const nome = (bruto.colunas as Record<string, unknown>)[campo];
     if (typeof nome === 'string' && nome.trim()) colunas[campo] = nome;
   }
-  return { colunas, jeitoPadrao: bruto.jeitoPadrao === 'informacao' ? 'informacao' : 'evento' };
+  return { colunas, jeitoPadrao: ehJeito(bruto.jeitoPadrao) ? bruto.jeitoPadrao : 'evento' };
 }
 
 // ---------- células ----------
@@ -262,18 +267,20 @@ export function interpretarHora(celula: Celula): Lido<string | null> {
 }
 
 const VALORES_EVENTO = new Set(['evento', 'eventos', 'e', 'ev', 'sim', 's', 'x', 'alerta', 'comalerta', 'true', 'verdadeiro', '1',
-  'encontro', 'sessao', 'reuniao']);
+  'encontro', 'reuniao']);
+const VALORES_SESSAO = new Set(['sessao', 'sessoes']);
 const VALORES_INFORMACAO = new Set(['informacao', 'informacoes', 'info', 'i', 'inf', 'nao', 'n', 'semalerta', 'false', 'falso', '0',
   'aviso', 'aniversario', 'lembrete']);
 
 /**
- * Jeito de uma célula. Vazia: o padrão do arquivo. Aceita evento/informação (e info), e sim/não de uma coluna
+ * Jeito de uma célula. Vazia: o padrão do arquivo. Aceita evento/sessão/informação (e info), e sim/não de uma coluna
  * "alerta". Valor que não se reconhece não derruba a linha: fica o padrão, com `reconhecido: false` para a tela avisar.
  */
 export function interpretarJeito(celula: Celula, padrao: Jeito): { jeito: Jeito; reconhecido: boolean } {
   if (typeof celula === 'boolean') return { jeito: celula ? 'evento' : 'informacao', reconhecido: true };
   const t = tituloNormalizado(textoDe(celula)).replace(/[^a-z0-9]/g, '');
   if (t === '') return { jeito: padrao, reconhecido: true };
+  if (VALORES_SESSAO.has(t)) return { jeito: 'sessao', reconhecido: true };
   if (VALORES_EVENTO.has(t)) return { jeito: 'evento', reconhecido: true };
   if (VALORES_INFORMACAO.has(t)) return { jeito: 'informacao', reconhecido: true };
   return { jeito: padrao, reconhecido: false };
@@ -376,12 +383,12 @@ export interface AlertaDaImportacao {
 /**
  * Os alertas que os eventos novos causariam nas sessões do núcleo já lançadas: roda as premissas do ano com e sem os
  * eventos e devolve só os alertas novos. Com a premissa "evento regional no mesmo dia" desligada, não devolve nada.
- * `tipoEventoId` é o tipo "Regional". Informação regional nunca entra (não gera alerta).
+ * `tipoEventoId` é o tipo "Regional"; evento e sessão regional contam igual. Informação regional nunca entra (não gera alerta).
  */
 export function alertasDaImportacao(
   base: Omit<ContextoAno, 'ano'>, linhas: readonly LinhaParaGravar[], tipoEventoId: string | null,
 ): AlertaDaImportacao[] {
-  const eventos = linhas.filter((l) => l.jeito === 'evento');
+  const eventos = linhas.filter((l) => l.jeito !== 'informacao');
   if (eventos.length === 0 || !tipoEventoId) return [];
   const simulados: Registro[] = eventos.map((l, i) => ({
     id: `${ID_SIMULADO}${i}`, tipo_id: tipoEventoId, data: l.data, hora: l.hora, titulo: l.titulo, descricao: null,
@@ -402,11 +409,12 @@ export function alertasDaImportacao(
 
 // ---------- modelo ----------
 
-/** Planilha de exemplo para baixar: o cabeçalho que a tela reconhece sozinha e duas linhas fictícias. */
+/** Planilha de exemplo para baixar: o cabeçalho que a tela reconhece sozinha e três linhas fictícias, uma de cada jeito. */
 export function modeloCsv(ano: number): string {
   return '\uFEFF' + [
     'data;titulo;jeito;hora;descricao',
     `15/03/${ano};Encontro regional de exemplo;evento;09:00;Linha de exemplo: apague antes de usar`,
+    `10/04/${ano};Sessão regional de exemplo;sessão;20:00;Linha de exemplo: apague antes de usar`,
     `20/04/${ano};Aniversário do Núcleo Exemplo;informação;;Linha de exemplo: apague antes de usar`,
   ].join('\r\n') + '\r\n';
 }

@@ -4,6 +4,7 @@ import { premissasQueUsamTipo } from '../../../dados/premissas';
 import type { Premissa } from '../../../dominio/motor/tipos';
 import { useConfirmacao } from '../../componentes/Confirmacao';
 import type { Categoria, TipoRegistro } from '../../../dominio/tipos';
+import { corDoTipo } from '../../../dominio/visual';
 import EstadoCarga from '../../componentes/EstadoCarga';
 import { avisar } from '../../componentes/Retorno';
 import { Voltar } from '../../componentes/Voltar';
@@ -11,6 +12,7 @@ import { useCarregar } from '../../useCarregar';
 import { esquecerTipos } from '../../cacheTipos';
 import { comRede, ehErroDeRede, mensagemDeFalha } from '../../erroDeRede';
 
+// a cor não é mais escolhida na tela (vem de núcleo/região e de sessão/evento/informação); o banco ainda exige a coluna
 const NOVO = { nome: '', categoria: 'evento' as Categoria, cor: '#2563eb', e_sessao: false, codigo: null };
 
 export default function Tipos() {
@@ -74,7 +76,10 @@ export default function Tipos() {
             <option value="evento">Evento</option><option value="informacao">Informação</option>
           </select>
         </label>
-        <label>Cor<input type="color" value={edit.cor} onChange={(e) => setEdit({ ...edit, cor: e.target.value })} /></label>
+        <p className="sutil cor-do-tipo">
+          <span className="ponto grande" style={{ background: corDoTipo(edit) }} aria-hidden />
+          A cor não se escolhe: ela diz se o registro é do núcleo ou da região, e o tom diz se é sessão, evento ou informação.
+        </p>
         {edit.categoria === 'evento' && (
           <label className="marcar">
             <input type="checkbox" checked={edit.e_sessao} onChange={(e) => setEdit({ ...edit, e_sessao: e.target.checked })} />
@@ -91,7 +96,7 @@ export default function Tipos() {
       {tipos.map((t) => (
         <div key={t.id} className="linha-com-erro">
           <div className="linha">
-            <span className="ponto grande" style={{ background: t.cor }} aria-hidden />
+            <span className="ponto grande" style={{ background: corDoTipo(t) }} aria-hidden />
             <span className="cresce">{t.nome}<small>{t.categoria === 'evento' ? 'Evento' : 'Informação'}{t.e_sessao ? ' · sessão' : ''}</small></span>
             <button type="button" className="fantasma pequeno" onClick={() => editar(t)}>Editar</button>
             {!t.codigo && <button type="button" className="fantasma pequeno perigo" onClick={() => excluir(t)}>Excluir</button>}

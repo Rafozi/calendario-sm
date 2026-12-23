@@ -1,5 +1,6 @@
-import { expect, test } from 'vitest';
-import { COR_REGIONAL, FILTRO_PADRAO, corDoRegistro, filtrar, registrosPorDia } from '../../src/dominio/visual';
+import { readFileSync } from 'node:fs';
+import { describe, expect, test } from 'vitest';
+import { FILTRO_PADRAO, LEGENDA, PALETA, classificar, corDoRegistro, corDoTipo, filtrar, registrosPorDia } from '../../src/dominio/visual';
 import type { Registro, TipoRegistro } from '../../src/dominio/tipos';
 
 const tipo: TipoRegistro = { id: 't1', codigo: null, nome: 'Escala', categoria: 'evento', cor: '#2563eb', e_sessao: true };
@@ -8,10 +9,90 @@ const r = (id: string, extra: Partial<Registro> = {}): Registro => ({
   status: 'confirmado', origem: 'manual', chave_geracao: null, atualizado_em: '', ...extra,
 });
 
-test('cor: regional usa cor única', () => {
-  expect(corDoRegistro(r('a'), tipo)).toBe('#2563eb');
-  expect(corDoRegistro(r('b', { origem: 'regional' }), tipo)).toBe(COR_REGIONAL);
-  expect(corDoRegistro(r('c'), undefined)).toBe('#6b7280');
+const t = (extra: Partial<TipoRegistro>): TipoRegistro => ({ ...tipo, ...extra });
+const INFO = { categoria: 'informacao', e_sessao: false } as const;
+
+describe('classificar: família e tom', () => {
+  test('lua e feriado valem pelo código, venham de onde vierem', () => {
+    expect(classificar(t({ codigo: 'lua', ...INFO }))).toBe('lua');
+    expect(classificar(t({ codigo: 'feriado', ...INFO }), 'calculado')).toBe('feriado');
+    expect(classificar(t({ codigo: 'feriado', ...INFO }), 'regional')).toBe('feriado');
+    expect(classificar(t({ codigo: 'lua', ...INFO }), 'regional')).toBe('lua');
+  });
+  test('núcleo: sessão, evento e informação', () => {
+    expect(classificar(tipo)).toBe('nucleo_sessao');
+    expect(classificar(tipo, 'motor')).toBe('nucleo_sessao');
+    expect(classificar(t({ nome: 'Casamento', e_sessao: false }), 'manual')).toBe('nucleo_evento');
+    expect(classificar(t({ codigo: 'comemorativa', ...INFO }), 'calculado')).toBe('nucleo_informacao');
+    expect(classificar(t({ codigo: 'aniversario', ...INFO }))).toBe('nucleo_informacao');
+    expect(classificar(t({ nome: 'Aviso', ...INFO }), 'manual')).toBe('nucleo_informacao');
+  });
+  test('região: pela origem ou pelo código do tipo, mesmo lançado à mão', () => {
+    expect(classificar(t({ codigo: 'regional', e_sessao: false }), 'regional')).toBe('regiao_evento');
+    expect(classificar(t({ codigo: 'regional', e_sessao: false }), 'manual')).toBe('regiao_evento');
+    expect(classificar(t({ codigo: 'regional_info', ...INFO }), 'manual')).toBe('regiao_informacao');
+    expect(classificar(t({ codigo: 'regional_sessao', e_sessao: false }), 'manual')).toBe('regiao_sessao');
+    expect(classificar(t({ codigo: 'regional_sessao', e_sessao: false }), 'regional')).toBe('regiao_sessao');
+  });
+  test('região com tipo do núcleo: o tom vem da categoria, e sessão do núcleo importada é evento da região', () => {
+    expect(classificar(tipo, 'regional')).toBe('regiao_evento');
+    expect(classificar(t({ nome: 'Aviso', ...INFO }), 'regional')).toBe('regiao_informacao');
+  });
+  test('sem tipo conhecido: evento do núcleo ou da região', () => {
+    expect(classificar(undefined)).toBe('nucleo_evento');
+    expect(classificar(undefined, 'regional')).toBe('regiao_evento');
+  });
+});
+
+test('cor do registro e do tipo saem da paleta, não da coluna cor do banco', () => {
+  expect(corDoRegistro(r('a'), tipo)).toBe(PALETA.nucleo_sessao);
+  expect(corDoRegistro(r('b', { origem: 'regional' }), tipo)).toBe(PALETA.regiao_evento);
+  expect(corDoRegistro(r('c'), undefined)).toBe(PALETA.nucleo_evento);
+  expect(corDoTipo(t({ codigo: 'regional_sessao', e_sessao: false }))).toBe(PALETA.regiao_sessao);
+  expect(Object.values(PALETA)).not.toContain(tipo.cor);
+});
+
+// ---------- contraste (WCAG 2), com a mesma conta do color-mix(in srgb, …) de estilo.css ----------
+type RGB = [number, number, number];
+const rgb = (hex: string): RGB => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as RGB;
+const misturar = (a: RGB, b: RGB, parteDeA: number): RGB => a.map((v, i) => v * parteDeA + b[i] * (1 - parteDeA)) as RGB;
+const luminancia = (c: RGB): number => {
+  const [R, G, B] = c.map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * R + 0.7152 * G + 0.0722 * B;
+};
+const contraste = (a: RGB, b: RGB): number => {
+  const [claro, escuro] = [luminancia(a), luminancia(b)].sort((x, y) => y - x);
+  return (claro + 0.05) / (escuro + 0.05);
+};
+const BRANCO: RGB = [255, 255, 255];
+const PRETO: RGB = [0, 0, 0];
+
+describe('paleta', () => {
+  const css = readFileSync(new URL('../../src/app/estilo.css', import.meta.url), 'utf8');
+  test('são 8 cores diferentes, todas em #rrggbb', () => {
+    const cores = Object.values(PALETA);
+    expect(cores).toHaveLength(8);
+    expect(new Set(cores).size).toBe(8);
+    for (const c of cores) expect(c).toMatch(/^#[0-9a-f]{6}$/);
+    expect(LEGENDA.flatMap((f) => f.itens.map((i) => i.chave)).sort()).toEqual(Object.keys(PALETA).sort());
+  });
+  test('o chip do CSS usa a fórmula que este teste confere', () => {
+    expect(css).toContain('background: color-mix(in srgb, var(--c) 13%, white); color: color-mix(in srgb, var(--c) 72%, black);');
+  });
+  test.each(Object.entries(PALETA))('%s: texto do chip com contraste AA (4,5:1)', (_nome, hex) => {
+    const c = rgb(hex);
+    expect(contraste(misturar(c, PRETO, 0.72), misturar(c, BRANCO, 0.13))).toBeGreaterThanOrEqual(4.5);
+  });
+  test.each(Object.entries(PALETA))('%s: ponto visível sobre o branco (3:1)', (_nome, hex) => {
+    expect(contraste(rgb(hex), BRANCO)).toBeGreaterThanOrEqual(3);
+  });
+  test('os três tons de cada família vão do mais escuro (sessão) ao mais claro (informação), com folga entre eles', () => {
+    for (const f of ['nucleo', 'regiao'] as const) {
+      const [s, e, i] = (['sessao', 'evento', 'informacao'] as const).map((tom) => contraste(rgb(PALETA[`${f}_${tom}`]), BRANCO));
+      expect(s / e).toBeGreaterThanOrEqual(1.4);
+      expect(e / i).toBeGreaterThanOrEqual(1.4);
+    }
+  });
 });
 
 test('filtrar por origem e tipo', () => {

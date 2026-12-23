@@ -12,7 +12,8 @@ export default function RegistroItem({ registro: r, tipo, hoje, aoClicar, semDat
   const pendente = ehPendente(r);
   // o motivo do motor aparece na caixa de Pendentes; aqui só a descrição escrita por alguém
   const descricao = r.origem === 'motor' ? null : r.descricao;
-  const nomeTipo = r.origem === 'regional' ? 'Regional' : tipo?.nome;
+  // o que veio da agenda regional é "Regional"; a sessão regional diz que é sessão
+  const nomeTipo = r.origem === 'regional' && tipo?.codigo !== 'regional_sessao' ? 'Regional' : tipo?.nome;
   // título igual ao tipo ("Sessão de Escala / Sessão de Escala"): a cor da linha já diz o tipo
   const mesmoNome = nomeTipo === r.titulo;
   const conteudo = (

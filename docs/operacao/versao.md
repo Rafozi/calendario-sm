@@ -47,6 +47,12 @@ Regional" (código `regional_info`) e as funções `importar_regional` e `desfaz
 primeiro e só depois aplicar a migração em produção. Enquanto a 26 não entra em produção, o editor vê "O banco ainda não recebeu a
 última atualização", o Gerar fica bloqueado e a tela Mais › Importar regional abre, mas não grava (a função ainda não existe).
 
+A migração 27 (Sessão Regional) subiu só `versao_banco` e `VERSAO_BANCO_ESPERADA`. Ela cria o tipo "Sessão Regional" (código
+`regional_sessao`, evento que não é sessão do núcleo) e ensina o jeito `sessao` à função `importar_regional`. Não mexe em
+`versao_minima` nem em `VERSAO_APP` (continuam em 26): o app anterior mostra o tipo novo como qualquer outro tipo de evento, e um
+registro de origem regional já gerava o alerta e já era evitado pelo Gerar. Enquanto a 27 não entra em produção, o editor vê "O banco
+ainda não recebeu a última atualização", o Gerar fica bloqueado e importar uma linha com o jeito Sessão é recusado pelo banco.
+
 ## O que os testes conferem sozinhos
 `npm test` barra a publicação se o processo acima for esquecido:
 - `tests/dados/processoDeVersao.test.ts`

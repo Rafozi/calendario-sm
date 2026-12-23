@@ -179,7 +179,7 @@ export const MODELO_INFO: Record<Modelo, InfoModelo> = {
   },
   evento_regional: {
     nome: 'Evento regional no mesmo dia',
-    ajuda: 'Sessão do núcleo no mesmo dia de um evento regional vira alerta, e o Gerar evita sugerir sessão nesses dias. Informação regional (aniversário de núcleo, aviso) não conta.',
+    ajuda: 'Sessão do núcleo no mesmo dia de um evento ou de uma sessão regional vira alerta, e o Gerar evita sugerir sessão nesses dias. Informação regional (aniversário de núcleo, aviso) não conta.',
     alvo: 'nenhum',
     campos: [],
     padrao: () => ({}),

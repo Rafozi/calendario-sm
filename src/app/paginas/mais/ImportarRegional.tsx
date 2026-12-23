@@ -6,7 +6,7 @@ import {
 } from '../../../dados/importacao';
 import { anoDePlanejamento, deISO, formatarDataCurta, hojeBrasil } from '../../../dominio/datas';
 import {
-  CAMPOS, CAMPOS_OBRIGATORIOS, MAX_LINHAS, NOMES_CAMPO, NOMES_JEITO, alertasDaImportacao, dataSemAno, linhasParaGravar,
+  CAMPOS, CAMPOS_OBRIGATORIOS, JEITOS, MAX_LINHAS, NOMES_CAMPO, NOMES_JEITO, alertasDaImportacao, dataSemAno, linhasParaGravar,
   mapeamentoParaSalvar, modeloCsv, montarPlanilha, montarPrevia, nomeDaColuna, resumirPrevia, sugerirMapeamento,
   type CampoImportacao, type Jeito, type LinhaPrevia, type MapaColunas, type Planilha,
 } from '../../../dominio/importacao';
@@ -151,7 +151,7 @@ export default function ImportarRegional() {
   const paraGravar = useMemo(() => linhasParaGravar(previa, desmarcadas), [previa, desmarcadas]);
 
   // alertas: as premissas do(s) ano(s) dos eventos, com e sem os eventos novos
-  const anos = useMemo(() => [...new Set(paraGravar.filter((l) => l.jeito === 'evento').map((l) => deISO(l.data).ano))].sort(), [paraGravar]);
+  const anos = useMemo(() => [...new Set(paraGravar.filter((l) => l.jeito !== 'informacao').map((l) => deISO(l.data).ano))].sort(), [paraGravar]);
   const contexto = useContextoAnos(anos);
   const alertas = useMemo(() => {
     if (anos.length === 0 || contexto.carregandoInicial || contexto.erro) return [];
@@ -268,7 +268,7 @@ export default function ImportarRegional() {
       {!r && !lendo && (
         <p className="sutil mt-1">
           A primeira linha tem os nomes das colunas. Precisa de uma coluna de data e uma de título; hora, descrição e
-          jeito (evento ou informação) são opcionais. O modelo mostra como fica.
+          jeito (evento, sessão ou informação) são opcionais. O modelo mostra como fica.
         </p>
       )}
 
@@ -290,6 +290,7 @@ export default function ImportarRegional() {
             <label>{r.mapa.jeito === null ? 'Jeito das linhas deste arquivo' : 'Jeito quando a célula está vazia'}
               <select value={r.jeitoPadrao} onChange={(e) => mudar({ jeitoPadrao: e.target.value as Jeito })}>
                 <option value="evento">Evento (gera alerta se cair em dia de sessão)</option>
+                <option value="sessao">Sessão regional (gera alerta, como o evento)</option>
                 <option value="informacao">Informação (só aparece no dia)</option>
               </select>
             </label>
@@ -335,7 +336,7 @@ export default function ImportarRegional() {
                       );
                     })}
                   </ul>
-                  <p className="sutil">O alerta não impede gravar. Para um evento não gerar alerta, troque o jeito da linha para Informação ou desmarque a linha.</p>
+                  <p className="sutil">O alerta não impede gravar. Para um evento ou uma sessão regional não gerar alerta, troque o jeito da linha para Informação ou desmarque a linha.</p>
                 </div>
               )}
               {anos.length > 0 && contexto.erro && <p className="sutil" role="status">Não foi possível conferir os alertas agora ({contexto.erro})</p>}
@@ -363,8 +364,7 @@ export default function ImportarRegional() {
                       {nova && (
                         <select className="jeito" aria-label={`Jeito da linha ${l.n}`} value={l.jeito} disabled={gravando}
                           onChange={(e) => mudar({ jeitos: { ...r.jeitos, [l.n]: e.target.value as Jeito } })}>
-                          <option value="evento">{NOMES_JEITO.evento}</option>
-                          <option value="informacao">{NOMES_JEITO.informacao}</option>
+                          {JEITOS.map((j) => <option key={j} value={j}>{NOMES_JEITO[j]}</option>)}
                         </select>
                       )}
                     </li>

@@ -83,12 +83,12 @@ export function datasSuspensiveis(ctx: ContextoAno, tipoId: string | null): (dat
 
 /**
  * Eventos regionais que contam para o alerta, por dia: evento (pendente ou confirmado) que não é sessão e que veio da
- * importação regional (origem `regional`) ou é do tipo "Regional" lançado à mão. A "Informação Regional" (aniversário
+ * importação regional (origem `regional`) ou é do tipo "Regional" ou "Sessão Regional" lançado à mão. A "Informação Regional" (aniversário
  * de núcleo, aviso) é informação, não tem status e nunca entra aqui.
  */
 export function eventosRegionaisPorDia(ctx: ContextoAno): Map<DataISO, Registro[]> {
   const sessao = new Set(ctx.tipos.filter((t) => t.e_sessao).map((t) => t.id));
-  const tipoRegional = new Set(ctx.tipos.filter((t) => t.codigo === 'regional').map((t) => t.id));
+  const tipoRegional = new Set(ctx.tipos.filter((t) => t.codigo === 'regional' || t.codigo === 'regional_sessao').map((t) => t.id));
   const dias = new Map<DataISO, Registro[]>();
   for (const r of ctx.registros) {
     if (!conta(r) || sessao.has(r.tipo_id) || !(r.origem === 'regional' || tipoRegional.has(r.tipo_id))) continue;

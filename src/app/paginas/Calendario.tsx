@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { disponivelEm, limiteVisivel, mesBloqueado } from '../../dominio/acesso';
 import type { Registro } from '../../dominio/tipos';
 import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta, gradeDoMes, hojeBrasil } from '../../dominio/datas';
-import { FILTRO_PADRAO, corDoRegistro, ehPendente, filtrar, registrosPorDia, type Filtro } from '../../dominio/visual';
+import { FILTRO_PADRAO, classificar, corDoRegistro, ehPendente, filtrar, registrosPorDia, type Filtro } from '../../dominio/visual';
 import AvisoOffline from '../componentes/AvisoOffline';
 import BuscaRegistros from '../componentes/BuscaRegistros';
 import FolhaFiltros from '../componentes/FolhaFiltros';
@@ -167,7 +167,7 @@ export default function Calendario() {
                     const t = porTipo.get(r.tipo_id);
                     const info = t?.categoria === 'informacao';
                     return (
-                      <span key={r.id} aria-hidden className={`chip${info ? ' info' : ''}${ehPendente(r) ? ' pendente' : ''}`}
+                      <span key={r.id} aria-hidden className={`chip${info ? ' info' : ''}${classificar(t, r.origem).endsWith('_sessao') ? ' sessao' : ''}${ehPendente(r) ? ' pendente' : ''}`}
                         style={cor(corDoRegistro(r, t))} title={r.titulo}>
                         {r.hora && `${r.hora.slice(0, 5).replace(':', 'h')} `}{r.titulo}
                       </span>

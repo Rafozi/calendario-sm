@@ -134,7 +134,7 @@ describe('Importar regional: acesso e estado inicial', () => {
     expect(cliques).toEqual(['modelo-agenda-regional.csv']);
     const conteudo = await blobs[0].text();
     expect(conteudo).toContain('data;titulo;jeito;hora;descricao');
-    expect(conteudo.trim().split('\r\n')).toHaveLength(3);
+    expect(conteudo.trim().split('\r\n')).toHaveLength(4);
   });
 });
 
@@ -222,6 +222,25 @@ describe('Importar regional: da planilha à gravação', () => {
     expect((chamadas[0].args as { p_linhas: unknown[] }).p_linhas).toEqual([
       { data: '2031-03-06', hora: '09:00', titulo: 'Encontro de exemplo', descricao: 'Detalhe', jeito: 'informacao' },
     ]);
+  });
+
+  it('o jeito Sessão: escolhido na linha, mantém o alerta e vai para o banco como "sessao"; a planilha também pode trazer', async () => {
+    await abrir();
+    await escolherArquivo(csv());
+    await previaPronta();
+    const jeito = linha(2).querySelector('select.jeito') as HTMLSelectElement;
+    expect([...jeito.options].map((o) => [o.value, o.textContent])).toEqual([['evento', 'Evento'], ['sessao', 'Sessão'], ['informacao', 'Informação']]);
+    await escolher(jeito, 'sessao');
+    await esperar(() => texto().includes('1 sessão do núcleo fica com alerta'), 'o alerta continuar');
+    await clicar(gravar()!);
+    await clicar(botao('Gravar')!);
+    await esperar(() => chamadas.length === 1, 'a gravação');
+    expect((chamadas[0].args as { p_linhas: { jeito: string }[] }).p_linhas.map((l) => l.jeito)).toEqual(['sessao', 'informacao']);
+
+    await escolherArquivo(csv('data;titulo;jeito\n07/03/2031;Sessão regional de exemplo;Sessão\n08/03/2031;Outra;sessao', 'sessoes.csv'));
+    await previaPronta();
+    expect([2, 3].map((n) => (linha(n).querySelector('select.jeito') as HTMLSelectElement).value)).toEqual(['sessao', 'sessao']);
+    expect([...seletor('Jeito quando').options].map((o) => o.value)).toEqual(['evento', 'sessao', 'informacao']);
   });
 
   it('sem coluna de jeito, o seletor do arquivo define o padrão; data sem ano pede o ano', async () => {

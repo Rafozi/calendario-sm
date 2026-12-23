@@ -140,6 +140,13 @@ describe('interpretarJeito', () => {
       expect(interpretarJeito(v, 'evento'), String(v)).toEqual({ jeito: 'informacao', reconhecido: true });
     }
   });
+  it('sessão, com ou sem acento, é o terceiro jeito', () => {
+    for (const v of ['sessão', 'sessao', 'Sessão', ' SESSAO ', 'sessões']) {
+      expect(interpretarJeito(v, 'evento'), v).toEqual({ jeito: 'sessao', reconhecido: true });
+    }
+    expect(interpretarJeito('', 'sessao')).toEqual({ jeito: 'sessao', reconhecido: true });
+    expect(interpretarJeito('encontro', 'sessao')).toEqual({ jeito: 'evento', reconhecido: true });
+  });
   it('vazio é o padrão do arquivo; valor desconhecido fica no padrão e avisa', () => {
     expect(interpretarJeito('', 'informacao')).toEqual({ jeito: 'informacao', reconhecido: true });
     expect(interpretarJeito(null, 'evento')).toEqual({ jeito: 'evento', reconhecido: true });
@@ -264,7 +271,7 @@ describe('alertasDaImportacao', () => {
   const regra: Premissa = { id: 'p-regional', modelo: 'evento_regional', tipo_alvo_id: null, parametros: {}, forca: 'obrigatoria', ativa: true, descricao: 'x', ordem: 6 };
   const sessao: Registro = { id: 's1', tipo_id: ESCALA, data: '2027-03-06', hora: null, titulo: 'Sessão de Escala', descricao: null,
     status: 'confirmado', origem: 'motor', chave_geracao: null, atualizado_em: '' };
-  const linha = (data: string, jeito: 'evento' | 'informacao' = 'evento') => ({ data, hora: null, titulo: 'Encontro de exemplo', descricao: null, jeito });
+  const linha = (data: string, jeito: 'evento' | 'sessao' | 'informacao' = 'evento') => ({ data, hora: null, titulo: 'Encontro de exemplo', descricao: null, jeito });
   const base = { premissas: [regra], tipos, registros: [sessao] };
 
   it('evento novo no dia de uma sessão já lançada: um alerta, com a sessão e a data', () => {
@@ -272,6 +279,9 @@ describe('alertasDaImportacao', () => {
     expect(alertas).toEqual([{ chave: 'p-regional:s1', forca: 'obrigatoria',
       mensagem: 'Sessão de Escala em 06/03: mesmo dia do evento regional "Encontro de exemplo"',
       sessao: { id: 's1', data: '2027-03-06', titulo: 'Sessão de Escala' } }]);
+  });
+  it('sessão regional nova no dia de uma sessão do núcleo: alerta igual ao do evento', () => {
+    expect(alertasDaImportacao(base, [linha('2027-03-06', 'sessao')], REGIONAL).map((a) => a.chave)).toEqual(['p-regional:s1']);
   });
   it('informação no mesmo dia não gera alerta; premissa desligada também não', () => {
     expect(alertasDaImportacao(base, [linha('2027-03-06', 'informacao')], REGIONAL)).toEqual([]);
@@ -285,7 +295,7 @@ describe('alertasDaImportacao', () => {
 });
 
 describe('modelo de planilha', () => {
-  it('o próprio modelo é lido sem ajuste: duas linhas novas, uma de cada jeito', () => {
+  it('o próprio modelo é lido sem ajuste: três linhas novas, uma de cada jeito', () => {
     const texto = modeloCsv(2027);
     expect(texto.startsWith('\uFEFFdata;titulo;jeito;hora;descricao\r\n')).toBe(true);
     const p = montarPlanilha(lerCsv(texto));
@@ -293,6 +303,6 @@ describe('modelo de planilha', () => {
     expect(Object.values(mapa).every((i) => i !== null)).toBe(true);
     const previa = montarPrevia(p, mapa, { anoPadrao: null, jeitoPadrao: 'evento' }, []);
     expect(previa.map((l) => [l.situacao, l.jeito, l.data, l.hora])).toEqual([
-      ['nova', 'evento', '2027-03-15', '09:00'], ['nova', 'informacao', '2027-04-20', null]]);
+      ['nova', 'evento', '2027-03-15', '09:00'], ['nova', 'sessao', '2027-04-10', '20:00'], ['nova', 'informacao', '2027-04-20', null]]);
   });
 });

@@ -12,10 +12,12 @@ import { T, premissa, reg, tipos as tiposBase } from './fixtures';
 
 const REGIONAL = 't-regional';
 const REGIONAL_INFO = 't-regional-info';
+const REGIONAL_SESSAO = 't-regional-sessao';
 const tipos: TipoRegistro[] = [
   ...tiposBase,
   { id: REGIONAL, codigo: 'regional', nome: 'Regional', categoria: 'evento', cor: '#7c3aed', e_sessao: false },
   { id: REGIONAL_INFO, codigo: 'regional_info', nome: 'Informação Regional', categoria: 'informacao', cor: '#7c3aed', e_sessao: false },
+  { id: REGIONAL_SESSAO, codigo: 'regional_sessao', nome: 'Sessão Regional', categoria: 'evento', cor: '#5a1ea6', e_sessao: false },
 ];
 const regra = premissa('evento_regional', null, {}, 'obrigatoria', 'p-regional');
 const ctx = (registros: Registro[], premissas: Premissa[] = [regra], ano = 2027): ContextoAno => ({ ano, premissas, tipos, registros });
@@ -63,6 +65,18 @@ describe('validar: evento regional no mesmo dia de uma sessão', () => {
     expect(validar(ctx([reg(T.escala, '2028-03-04'), evento('2028-03-04')], [regra], 2027))).toEqual([]);
   });
 
+  it('a "Sessão Regional" vale como evento regional, importada ou lançada à mão, e não é sessão do núcleo', () => {
+    const importada = reg(REGIONAL_SESSAO, '2027-03-06', { origem: 'regional', titulo: 'Sessão regional de exemplo' });
+    const aMao = reg(REGIONAL_SESSAO, '2027-03-13', { origem: 'manual', titulo: 'Sessão regional à mão' });
+    const alertas = validar(ctx([reg(T.escala, '2027-03-06'), importada, reg(T.instrutiva, '2027-03-13'), aMao]));
+    expect(alertas.map((a) => a.mensagem)).toEqual([
+      'Sessão de Escala em 06/03: mesmo dia do evento regional "Sessão regional de exemplo"',
+      'Sessão Instrutiva em 13/03: mesmo dia do evento regional "Sessão regional à mão"']);
+    // duas sessões regionais no mesmo dia, ou sessão regional com evento regional: nenhuma é sessão do núcleo, não há alerta
+    const umaPorDia = premissa('uma_sessao_por_dia', null, {}, 'obrigatoria', 'p-uma');
+    expect(validar(ctx([importada, reg(REGIONAL_SESSAO, '2027-03-06', { origem: 'manual' }), evento('2027-03-06')], [regra, umaPorDia]))).toEqual([]);
+  });
+
   it('desligada não gera alerta; como preferência vira aviso', () => {
     const registros = [reg(T.escala, '2027-03-06'), evento('2027-03-06')];
     expect(validar(ctx(registros, [{ ...regra, ativa: false }]))).toEqual([]);
@@ -99,6 +113,11 @@ describe('Gerar: evita o dia de um evento regional', () => {
   it('sem evento regional a sessão sai em 02/01; com evento em 02/01 ela vai para 03/01', () => {
     expect(dataDaExtra([], [extra, regra])).toBe('2027-01-02');
     expect(dataDaExtra([evento('2027-01-02')], [extra, regra])).toBe('2027-01-03');
+  });
+
+  it('sessão regional no dia, importada ou lançada à mão, também empurra a sugestão', () => {
+    expect(dataDaExtra([reg(REGIONAL_SESSAO, '2027-01-02', { origem: 'regional' })], [extra, regra])).toBe('2027-01-03');
+    expect(dataDaExtra([reg(REGIONAL_SESSAO, '2027-01-02', { origem: 'manual' })], [extra, regra])).toBe('2027-01-03');
   });
 
   it('informação regional não muda a data; com a premissa desligada o evento também não', () => {

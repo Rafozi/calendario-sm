@@ -105,6 +105,30 @@ describe('editor: toda rota abre sem cair na fronteira de erro', () => {
     semErroDeTela('/lista');
   });
 
+  it('Tipos: não há mais seletor de cor; o ponto usa a cor calculada (núcleo/região, sessão/evento/informação)', async () => {
+    const { PALETA } = await import('../../src/dominio/visual');
+    const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+    await abrir('/mais/tipos');
+    expect(document.querySelector('input[type="color"]')).toBeNull();
+    expect(texto()).toContain('A cor não se escolhe');
+    const ponto = (nome: string) => ([...document.querySelectorAll('.lista-linhas .linha')]
+      .find((l) => l.querySelector('.cresce')?.firstChild?.textContent === nome)?.querySelector('.ponto') as HTMLElement).style.background;
+    expect(ponto('Sessão de Escala')).toBe(rgb(PALETA.nucleo_sessao));
+    expect(ponto('Lua')).toBe(rgb(PALETA.lua));
+    expect(ponto('Feriado')).toBe(rgb(PALETA.feriado));
+    expect(ponto('Data comemorativa')).toBe(rgb(PALETA.nucleo_informacao));
+  });
+
+  it('Calendário, painel de filtros: a legenda mostra as famílias e os tons', async () => {
+    await abrir('/');
+    await clicar(botao(/Filtros/)!);
+    const legenda = document.querySelector('.legenda-cores')!;
+    expect([...legenda.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Núcleo', 'Região', 'Outros']);
+    expect([...legenda.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(
+      ['sessão', 'evento', 'informação', 'sessão', 'evento', 'informação', 'lua', 'feriado']);
+    expect(texto()).toContain('Local e regional');
+  });
+
   it('rota desconhecida volta para o Calendário', async () => {
     await abrir('/nao-existe');
     expect(window.location.hash).toBe('#/');

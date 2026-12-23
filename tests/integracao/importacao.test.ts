@@ -11,7 +11,7 @@ import { RODADA, admin, cadastrar, limpar } from './ambiente';
 let editor: SupabaseClient, visitante: SupabaseClient, idEditor: string;
 const MAPA: MapeamentoSalvo = { colunas: { data: 'data', titulo: 'titulo' }, jeitoPadrao: 'evento' };
 const arquivo = (nome: string) => `${RODADA} ${nome}.csv`;
-const linha = (data: string, titulo: string, jeito: 'evento' | 'informacao' = 'evento', extra: Partial<LinhaParaGravar> = {}): LinhaParaGravar =>
+const linha = (data: string, titulo: string, jeito: 'evento' | 'sessao' | 'informacao' = 'evento', extra: Partial<LinhaParaGravar> = {}): LinhaParaGravar =>
   ({ data, hora: null, titulo: `${RODADA} ${titulo}`, descricao: null, jeito, ...extra });
 const doLote = async (lote: string) => (await admin.from('registros')
   .select('id, data, hora, titulo, descricao, status, origem, lote_id, criado_por, tipo:tipos_registro(codigo, categoria)')
@@ -205,10 +205,35 @@ describe('premissa "evento regional no mesmo dia" e apoio', () => {
     }
   });
 
-  test('versão: o banco está na 26 e exige o app 26', async () => {
+  test('migração 27: o tipo "Sessão Regional" existe como evento que não é sessão do núcleo', async () => {
+    const { data } = await editor.from('tipos_registro').select('nome, categoria, e_sessao').eq('codigo', 'regional_sessao').single();
+    expect(data).toEqual({ nome: 'Sessão Regional', categoria: 'evento', e_sessao: false });
+  });
+
+  test('migração 27: o jeito "sessao" grava com o tipo Sessão Regional, confirmado, origem regional', async () => {
+    const r = await importarRegional(arquivo('sessao regional'), MAPA, [
+      linha('2051-11-06', 'Sessão regional de exemplo', 'sessao', { hora: '20:00' }),
+      linha('2051-11-07', 'Encontro depois da sessão', 'evento'),
+      linha('2051-11-08', 'Aviso depois da sessão', 'informacao'),
+    ], editor);
+    expect(r.gravados).toBe(3);
+    const regs = await doLote(r.lote_id!);
+    expect(regs.map((x) => [x.data, x.status, x.origem, (x.tipo as unknown as { codigo: string }).codigo])).toEqual([
+      ['2051-11-06', 'confirmado', 'regional', 'regional_sessao'],
+      ['2051-11-07', 'confirmado', 'regional', 'regional'],
+      ['2051-11-08', null, 'regional', 'regional_info'],
+    ]);
+    expect(regs[0].hora).toBe('20:00:00');
+    // reimportar a sessão com outro jeito continua sendo o mesmo registro: é pulada
+    const deNovo = await importarRegional(arquivo('sessao regional de novo'), MAPA, [linha('2051-11-06', 'Sessão regional de exemplo', 'evento')], editor);
+    expect(deNovo).toEqual({ lote_id: null, gravados: 0, pulados: 1 });
+    expect(await desfazerLote(r.lote_id!, editor)).toBe(3);
+  });
+
+  test('versão: o banco está na 27 e continua exigindo o app 26', async () => {
     const { data } = await editor.from('app_config').select('chave, valor').in('chave', ['versao_banco', 'versao_minima']);
     const valor = (chave: string) => Number(data!.find((l) => l.chave === chave)?.valor);
-    expect(valor('versao_banco')).toBeGreaterThanOrEqual(26);
-    expect(valor('versao_minima')).toBeGreaterThanOrEqual(26);
+    expect(valor('versao_banco')).toBeGreaterThanOrEqual(27);
+    expect(valor('versao_minima')).toBe(26);
   });
 });
