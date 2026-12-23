@@ -185,7 +185,9 @@ describe('impacto da mudança de regra em ano já gerado', () => {
     banco.tabelas.registros = [
       instrutiva('1', somarDias(s0, -7), { status: 'confirmado', descricao: motivo(somarDias(s0, -7)) }), // conflito, mas confirmado
       instrutiva('2', s0, { descricao: motivo(s0) }),
-      instrutiva('3', s1, { descricao: motivo(somarDias(s1, 2)) }), // o editor trouxe de segunda para sábado
+      // o editor trouxe de segunda para sábado: a descrição já acompanha a data nova; quem diz que foi movida é a
+      // data que o Gerar gravou (data_gerada, migração 29). As outras não têm a coluna preenchida: método antigo.
+      instrutiva('3', s1, { descricao: motivo(s1), data_gerada: somarDias(s1, 2) }),
       instrutiva('4', s2, { descricao: motivo(s2) }), // no domingo: sem alerta, mas sai junto
       instrutiva('5', s3, { descricao: 'combinado com o mestre' }), // descrição reescrita
     ];

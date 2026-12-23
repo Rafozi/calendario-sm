@@ -11,10 +11,16 @@ export default function Aniversarios() {
   const carga = useCarregar(listarAniversarios);
   const lista = carga.dados ?? [];
   const acao = useAcao();
-  const [nome, setNome] = useState(''); const [dia, setDia] = useState(1); const [mes, setMes] = useState(1);
+  const [nome, setNome] = useState('');
+  // A data é escolhida no calendário do navegador (dia, mês e ano), mas do aniversário só valem o dia e o mês:
+  // o ano escolhido é ignorado e não é gravado.
+  const [data, setData] = useState('');
+  const partes = /^\d{4,}-(\d{2})-(\d{2})$/.exec(data);
+  const dia = partes ? Number(partes[2]) : 0;
+  const mes = partes ? Number(partes[1]) : 0;
   const [dialogo, confirmar] = useConfirmacao();
   const [tentou, setTentou] = useState(false);
-  const erroData = validarAniversario(dia, mes);
+  const erroData = partes ? validarAniversario(dia, mes) : 'Escolha a data do aniversário.';
   // o calendário dos anos já gerados acompanha o cadastro: sem isto, o aniversário só aparecia depois de rodar o
   // "Gerar informações do ano" de novo
   const [calendario, setCalendario] = useState<{ texto: string; falhou: boolean } | null>(null);
@@ -35,7 +41,7 @@ export default function Aniversarios() {
     if (erroData) return;
     const ok = await acao.executar(async () => { await salvarAniversario({ nome: nome.trim(), dia, mes }); await carga.recarregar(); await levarAoCalendario(); },
       'Aniversário adicionado.', 'Não foi possível adicionar. Tente de novo.');
-    if (ok) { setNome(''); setTentou(false); }
+    if (ok) { setNome(''); setData(''); setTentou(false); }
   }
   return (
     <section>
@@ -43,11 +49,10 @@ export default function Aniversarios() {
       <Voltar para="/mais" />
       <h1>Aniversários dos Mestres</h1>
       <form onSubmit={enviar}>
-        <label>Nome (como aparece no calendário)<input required placeholder="M. João Marcelo" value={nome} onChange={(e) => setNome(e.target.value)} /></label>
-        <label>Dia<input type="number" min={1} max={31} required value={dia || ''} aria-invalid={tentou && !!erroData}
-          onChange={(e) => setDia(Number(e.target.value))} /></label>
-        <label>Mês<input type="number" min={1} max={12} required value={mes || ''} aria-invalid={tentou && !!erroData}
-          onChange={(e) => setMes(Number(e.target.value))} /></label>
+        <label>Nome (como aparece no calendário)<input required placeholder="M. Nome" value={nome} onChange={(e) => setNome(e.target.value)} /></label>
+        <label>Data do aniversário<input type="date" required value={data} aria-invalid={tentou && !!erroData}
+          aria-describedby="aniversario-dica" onChange={(e) => setData(e.target.value)} /></label>
+        <p id="aniversario-dica" className="sutil">O ano não é guardado: só o dia e o mês.</p>
         {tentou && erroData && <p className="erro" role="alert">{erroData}</p>}
         {!erroData && dia === 29 && mes === 2 && <p className="sutil">Nos anos sem 29 de fevereiro, aparece em 28/02.</p>}
         {acao.erro && <p className="erro" role="alert">{acao.erro}</p>}

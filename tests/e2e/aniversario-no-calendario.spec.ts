@@ -27,8 +27,9 @@ test('salvar um aniversário já o põe no calendário dos anos gerados; excluir
   await page.getByRole('link', { name: 'Mais' }).click();
   await page.getByRole('link', { name: /Aniversários/ }).click();
   await page.getByLabel(/Nome/).fill(NOME);
-  await page.getByLabel('Dia').fill('14');
-  await page.getByLabel('Mês').fill('3');
+  // o calendário do navegador pede uma data inteira; o ano escolhido não é guardado
+  await expect(page.getByLabel(/Nome/)).toHaveAttribute('placeholder', 'M. Nome');
+  await page.getByLabel('Data do aniversário').fill('1980-03-14');
   await page.getByRole('button', { name: 'Adicionar' }).click();
   await expect(page.getByText(/Calendário atualizado/)).toBeVisible({ timeout: 30_000 });
 

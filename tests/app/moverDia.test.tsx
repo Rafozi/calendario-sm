@@ -42,7 +42,9 @@ beforeEach(() => {
     // a Escala é de recorrência (data fixa pela regra): não muda de dia
     linha(ID_ESCALA, TIPO_ESCALA, DIA, 'Sessão de Escala'),
     // a Instrutiva (sugestão do Gerar) pode mudar de dia
-    linha(ID_INSTRUTIVA, TIPO_INSTRUTIVA, DIA, 'Sessão Instrutiva', { status: 'pendente', origem: 'motor', chave_geracao: `${TIPO_INSTRUTIVA}:2031:1` }),
+    // (com o motivo que o Gerar grava: a data dentro dele acompanha a mudança de dia)
+    linha(ID_INSTRUTIVA, TIPO_INSTRUTIVA, DIA, 'Sessão Instrutiva', { status: 'pendente', origem: 'motor', chave_geracao: `${TIPO_INSTRUTIVA}:2031:1`,
+      descricao: 'Sessão Instrutiva em qua, 12/03: quarta, 63 dias da anterior, em 08/01, atende todas as preferências.' }),
     linha('00000000-0000-4000-8000-0000000000f3', TIPO_ESCALA, OUTRA_SESSAO, 'Sessão de Escala'),
     // uma Instrutiva descartada em 15/03: o dia continua aceitando a Instrutiva (mudar de dia é à mão), com a nota
     linha('00000000-0000-4000-8000-0000000000f4', TIPO_INSTRUTIVA, DESCARTADA, 'Sessão Instrutiva',
@@ -130,6 +132,10 @@ describe('arrastar o chip (desktop)', () => {
     const g = gravacoesDeRegistro()[0];
     expect(g.filtros).toMatchObject({ id: ID_INSTRUTIVA, atualizado_em: V1 });
     expect(g.linha).toMatchObject({ data: '2031-03-13', status: 'pendente', titulo: 'Sessão Instrutiva' });
+    // a descrição gravada leva a data nova (e só ela: a outra data citada fica; nada de "movido de … para …")
+    expect(g.linha.descricao).toBe('Sessão Instrutiva em qui, 13/03: quinta, 63 dias da anterior, em 08/01, atende todas as preferências.');
+    // quem move não manda a data que o Gerar calculou: ela fica como está no banco
+    expect(g.linha).not.toHaveProperty('data_gerada');
     expect(banco.tabelas.registros.find((r) => r.id === ID_INSTRUTIVA)!.origem).toBe('motor');
     await esperar(() => window.location.hash.includes('dia=2031-03-13'), 'o dia de destino aberto');
   });
@@ -208,7 +214,8 @@ describe('arrastar pela alça da lista do dia (celular)', () => {
     await esperar(() => dialogo() !== null, 'a confirmação');
     await clicar(botao('Mover')!);
     await esperar(() => gravacoesDeRegistro().length > 0, 'a gravação');
-    expect(gravacoesDeRegistro()[0].linha).toMatchObject({ data: '2031-03-14' });
+    expect(gravacoesDeRegistro()[0].linha).toMatchObject({ data: '2031-03-14',
+      descricao: 'Sessão Instrutiva em sex, 14/03: sexta, 63 dias da anterior, em 08/01, atende todas as preferências.' });
     // a ordem do dia não foi gravada no dia de origem (não houve reordenação)
     expect(gravacoes.some((g) => g.tabela === 'ordem_do_dia')).toBe(false);
   });
@@ -249,7 +256,8 @@ describe('"Mudar de dia" sem arrastar (teclado)', () => {
     expect(dialogo()!.textContent).toContain('Resolve 1 alerta');
     await clicar(botao('Mover')!);
     await esperar(() => gravacoesDeRegistro().length > 0, 'a gravação');
-    expect(gravacoesDeRegistro()[0]).toMatchObject({ filtros: { id: ID_INSTRUTIVA, atualizado_em: V1 }, linha: { data: '2031-04-02' } });
+    expect(gravacoesDeRegistro()[0]).toMatchObject({ filtros: { id: ID_INSTRUTIVA, atualizado_em: V1 }, linha: { data: '2031-04-02',
+      descricao: 'Sessão Instrutiva em qua, 02/04: quarta, 63 dias da anterior, em 08/01, atende todas as preferências.' } });
     await esperar(() => window.location.hash.includes('mes=2031-04') && window.location.hash.includes('dia=2031-04-02'), 'abrir o dia de destino');
   });
 

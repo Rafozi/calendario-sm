@@ -3,10 +3,11 @@
  * dá para mudar de dia; abre até 3 opções logo abaixo; mover grava com a versão lida e, se outra pessoa mudou o
  * registro antes, avisa e recarrega.
  */
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NIVEL_EDICAO, NIVEL_PARCIAL, TIPO_ESCALA, TIPO_INSTRUTIVA, banco, entrarComo, reiniciarBanco } from './apoio/supabaseFalso';
 import { gravacoes, outraPessoaAltera, reiniciarFiltro } from './apoio/bancoComFiltro';
-import { assentar, botao, clicar, definirOnline, desmontarTudo, esperar, montar, prepararNavegador, texto } from './apoio/tela';
+import { assentar, botao, clicar, definirOnline, desmontarTudo, esperar, montar, preencher, prepararNavegador, texto } from './apoio/tela';
 import { anoDePlanejamento, diaDaSemana, formatarDataCurta, somarDias } from '../../src/dominio/datas';
 
 vi.mock('../../src/dados/supabase', async () => ({ supabase: (await import('./apoio/bancoComFiltro')).supabaseComFiltro }));
@@ -23,6 +24,9 @@ while (diaDaSemana(sabado) !== 6) sabado = somarDias(sabado, 1);
 const DIA_INSTRUTIVA = sabado;
 const DIA_DUAS_ESCALAS = somarDias(sabado, 14);
 const ID_INSTRUTIVA = '00000000-0000-4000-8000-0000000000f1';
+
+// o motivo que o Gerar grava na sugestão: começa com a data
+const MOTIVO = (dia: string) => `Sessão Instrutiva em ${dia}: atende todas as preferências.`;
 
 const linha = (id: string, tipo_id: string, data: string, extra: Record<string, unknown> = {}) => ({
   id, tipo_id, data, hora: null, titulo: tipo_id === TIPO_ESCALA ? 'Sessão de Escala' : 'Sessão Instrutiva', descricao: null,
@@ -46,7 +50,7 @@ beforeEach(() => {
     // Escala e Instrutiva (sugestão do Gerar) no mesmo sábado: a Instrutiva pode mudar de dia
     linha('00000000-0000-4000-8000-0000000000f2', TIPO_ESCALA, DIA_INSTRUTIVA),
     linha(ID_INSTRUTIVA, TIPO_INSTRUTIVA, DIA_INSTRUTIVA,
-      { status: 'pendente', origem: 'motor', chave_geracao: `${TIPO_INSTRUTIVA}:${ANO}:1` }),
+      { status: 'pendente', origem: 'motor', chave_geracao: `${TIPO_INSTRUTIVA}:${ANO}:1`, descricao: MOTIVO(formatarDataCurta(DIA_INSTRUTIVA)) }),
     // duas Escalas no mesmo sábado: nenhuma muda de dia por aqui (a Escala é de recorrência)
     linha('00000000-0000-4000-8000-0000000000f3', TIPO_ESCALA, DIA_DUAS_ESCALAS),
     linha('00000000-0000-4000-8000-0000000000f4', TIPO_ESCALA, DIA_DUAS_ESCALAS),
@@ -94,6 +98,8 @@ describe('Sugerir outro dia na tela Premissas', () => {
     const g = gravacoes.find((x) => x.tabela === 'registros' && x.operacao === 'update')!;
     expect(g.filtros).toMatchObject({ id: ID_INSTRUTIVA, atualizado_em: V1 });
     expect(g.linha).toMatchObject({ status: 'pendente', tipo_id: TIPO_INSTRUTIVA });
+    // a descrição gravada leva a data nova, sem dizer que mudou
+    expect(g.linha.descricao).toBe(MOTIVO(dia));
     const movida = banco.tabelas.registros.find((r) => r.id === ID_INSTRUTIVA)!;
     expect(formatarDataCurta(movida.data as string)).toBe(dia);
     expect(movida.origem).toBe('motor');
@@ -156,5 +162,45 @@ describe('Sugerir outro dia em outros lugares', () => {
     expect(campo.value).not.toBe(DIA_INSTRUTIVA);
     expect(formatarDataCurta(campo.value)).toBe(usar.textContent!.replace('Usar ', ''));
     expect(gravacoes.filter((g) => g.tabela === 'registros')).toEqual([]);
+  });
+
+  const abrirFormulario = async () => {
+    window.location.hash = `#/registrar/${ID_INSTRUTIVA}`;
+    await montar(<App />);
+    await esperar(() => document.querySelector('form textarea') !== null, 'o formulário');
+    return {
+      data: document.querySelector<HTMLInputElement>('form input[type="date"]')!,
+      descricao: document.querySelector<HTMLTextAreaElement>('form textarea')!,
+    };
+  };
+  const salvo = async () => {
+    await clicar(botao('Salvar')!);
+    await esperar(() => gravacoes.some((g) => g.tabela === 'registros' && g.operacao === 'update'), 'a gravação');
+    return gravacoes.find((g) => g.tabela === 'registros' && g.operacao === 'update')!.linha;
+  };
+  const NOVA = somarDias(DIA_INSTRUTIVA, 5);
+
+  it('no formulário: mudar a data sem mexer na descrição leva a data nova para dentro dela', async () => {
+    const campos = await abrirFormulario();
+    await preencher(campos.data, NOVA);
+    expect(await salvo()).toMatchObject({ data: NOVA, descricao: MOTIVO(formatarDataCurta(NOVA)) });
+  });
+
+  it('no formulário: quem editou a descrição fica com o que digitou, mesmo mudando a data', async () => {
+    const campos = await abrirFormulario();
+    const digitado = `Combinado com o mestre; a data original era ${formatarDataCurta(DIA_INSTRUTIVA)}.`;
+    await preencher(campos.data, NOVA);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(campos.descricao, digitado);
+      campos.descricao.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(await salvo()).toMatchObject({ data: NOVA, descricao: digitado });
+  });
+
+  it('no formulário: sem mudar a data, a descrição fica como está', async () => {
+    const campos = await abrirFormulario();
+    await preencher(document.querySelector<HTMLInputElement>('form input[type="time"]')!, '09:30');
+    expect(campos.data.value).toBe(DIA_INSTRUTIVA);
+    expect(await salvo()).toMatchObject({ data: DIA_INSTRUTIVA, descricao: MOTIVO(formatarDataCurta(DIA_INSTRUTIVA)) });
   });
 });

@@ -60,6 +60,16 @@ sempre (hora, depois título). Enquanto a 28 não entra em produção, o app nov
 vê "O banco ainda não recebeu a última atualização", o Gerar fica bloqueado e arrastar para mudar a ordem avisa que não gravou.
 O backup (app e script semanal) já inclui a tabela e, num banco sem ela, sai sem ela.
 
+A migração 29 (data gerada) subiu só `versao_banco` e `VERSAO_BANCO_ESPERADA`. Ela cria a coluna `registros.data_gerada`: a data
+que o Gerar calculou para a sugestão. O Gerar grava ao criar e mover o registro não muda; um gatilho garante isso para o que vem do
+app (a sugestão nasce com `data_gerada` = data, e nenhuma alteração pela API muda a coluna). É por ela que o Refazer avisa "você
+mudou esta sugestão de dia", porque a descrição agora acompanha a data quando o registro muda de dia (`descricaoComData`) e deixou
+de servir de sinal. A migração preenche os registros do Gerar que já existem (pela chave com a data inteira, ou pelo começo do motivo
+na descrição); onde não dá, fica nula e o app usa o método antigo. Não mexe em `versao_minima` nem em `VERSAO_APP` (continuam em 26):
+o app anterior não lê a coluna, e o gatilho a preenche por ele. Enquanto a 29 não entra em produção, o app novo move e acerta a
+descrição normalmente, o editor vê "O banco ainda não recebeu a última atualização" e o Gerar e o Refazer ficam bloqueados.
+O backup (app e script semanal) leva a coluna junto, porque copia todas as colunas de `registros`.
+
 ## O que os testes conferem sozinhos
 `npm test` barra a publicação se o processo acima for esquecido:
 - `tests/dados/processoDeVersao.test.ts`

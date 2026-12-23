@@ -23,7 +23,7 @@ import type { MoverDiaNaLista } from '../componentes/ListaOrdenavel';
 import { filaMudou } from '../componentes/filaPendentes';
 import { useContextoAnos } from '../useContextoAnos';
 import { comRede, mensagemDeFalha } from '../erroDeRede';
-import { ConflitoEdicao, RegistroInexistente, atualizarRegistro } from '../../dados/registros';
+import { ConflitoEdicao, RegistroInexistente, moverRegistro } from '../../dados/registros';
 import { listarDescartadasDoAno } from '../../dados/refazer';
 import type { DataDescartada } from '../../dominio/impacto';
 import { nomeDoRegistro, registroMovivel } from '../../dominio/motor/sugerirDia';
@@ -158,9 +158,8 @@ export default function Calendario() {
   const gravarMudanca = async (r: Registro, para: DataISO) => {
     setMovendo(true); setErroMover('');
     try {
-      await comRede(() => atualizarRegistro(r.id, {
-        tipo_id: r.tipo_id, data: para, hora: r.hora, titulo: r.titulo, descricao: r.descricao, status: r.status,
-      }, r.atualizado_em));
+      // a descrição acompanha: onde citava a data antiga passa a citar a nova
+      await comRede(() => moverRegistro(r, para));
       filaMudou();
       // no dia de destino o registro entra no fim (a ordem gravada do dia de origem perde o id sem erro: ordem.ts)
       const outros = ordenarDia(registros.filter((x) => x.data === para && x.id !== r.id), ordem.get(para)).map((x) => x.id);

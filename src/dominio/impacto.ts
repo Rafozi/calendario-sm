@@ -187,14 +187,19 @@ export function alcanceDoRefazer(impacto: Impacto, registros: Registro[]): Alcan
 // ---------- sugestão movida à mão ----------
 
 /**
- * A data que o Gerar calculou para a sugestão, lida do que ele gravou nela:
+ * A data que o Gerar calculou para a sugestão:
+ * - `data_gerada`, quando o registro tem (migração 29): o Gerar grava ao criar e mover não muda. É o sinal de verdade;
+ * - sem ela (registro antigo em que o banco não conseguiu preencher), o método antigo, lendo o que o Gerar gravou:
  * - chave com a data inteira (`<tipo>:2027-03-06`, das sessões de data certa): a própria data;
  * - chave numerada (`<tipo>:2027:3`, das sessões por intervalo ou frequência): o começo do motivo que o Gerar
  *   escreve na descrição, "Sessão Instrutiva em dom, 14/03: …", com o ano da chave.
  * Devolve null quando não dá para saber (a descrição foi reescrita, ou a chave é só do mês).
+ * O método antigo só vale como reserva: desde que mover passou a acertar a data dentro da descrição
+ * (`descricaoComData`), o começo do motivo acompanha a data nova e deixou de dizer onde o Gerar tinha posto.
  */
-export function dataCalculada(r: Pick<Registro, 'chave_geracao' | 'descricao'>): DataISO | null {
+export function dataCalculada(r: Pick<Registro, 'chave_geracao' | 'descricao' | 'data_gerada'>): DataISO | null {
   if (!r.chave_geracao) return null;
+  if (r.data_gerada) return r.data_gerada;
   const naChave = /:(\d{4}-\d{2}-\d{2})$/.exec(r.chave_geracao);
   if (naChave) return naChave[1];
   const ano = anoDaChave(r.chave_geracao);
@@ -313,7 +318,7 @@ export function preverRefazer(e: {
     ...aplicarConversoes(base, r.conversoes),
     ...sugestoes.map((s): Registro => ({
       id: `previa:${s.chaveGeracao}`, tipo_id: s.tipoId, data: s.data, hora: s.hora, titulo: s.titulo, descricao: s.motivo,
-      status: s.status, origem: 'motor', chave_geracao: s.chaveGeracao, atualizado_em: '',
+      status: s.status, origem: 'motor', chave_geracao: s.chaveGeracao, atualizado_em: '', data_gerada: s.data,
     })),
   ];
   const saldo = saldoDoRefazer({

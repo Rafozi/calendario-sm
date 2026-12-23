@@ -2,6 +2,7 @@ import type { Aniversario, DataISO, InformacaoCalculada, Registro, Status, TipoR
 import { aniversariosDoAno } from '../dominio/calculadoras/aniversarios';
 import { aniversariosOrfaos, informacoesParaAtualizar, type InformacaoGravada } from '../dominio/calculadoras/atualizacoes';
 import { anoDaChave } from '../dominio/chaves';
+import { descricaoComData } from '../dominio/descricaoComData';
 import { todasAsPaginas } from './paginas';
 import { supabase } from './supabase';
 
@@ -68,6 +69,45 @@ export async function atualizarRegistro(id: string, d: DadosRegistro, versao: st
   const { data: existe, error: e } = await supabase.from('registros').select('id').eq('id', id).maybeSingle();
   if (e) throw e;
   throw existe ? new ConflitoEdicao() : new RegistroInexistente();
+}
+
+/**
+ * Muda só o dia do registro (arrastar no calendário, "Mudar de dia", "Sugerir outro dia"). A descrição acompanha:
+ * onde ela cita a data antiga do próprio registro passa a citar a nova (`descricaoComData`), sem dizer que mudou.
+ * Grava com a versão lida, como `atualizarRegistro`. A data que o Gerar calculou (`data_gerada`) não é tocada.
+ */
+export function moverRegistro(r: Registro, para: DataISO): Promise<Registro> {
+  return atualizarRegistro(r.id, {
+    tipo_id: r.tipo_id, data: para, hora: r.hora, titulo: r.titulo,
+    descricao: descricaoComData(r.descricao, r.data, para), status: r.status,
+  }, r.atualizado_em);
+}
+
+/** O erro diz que a coluna `data_gerada` não existe (banco anterior à migração 29)? */
+export function semColunaDataGerada(e: unknown): boolean {
+  const { code, message } = (e ?? {}) as { code?: string; message?: string };
+  return (code === '42703' || code === 'PGRST204') && /data_gerada/.test(message ?? '');
+}
+
+/**
+ * Os mesmos registros, com a data que o Gerar calculou para cada um (`data_gerada`). É pedida à parte, só por quem
+ * precisa (o aviso de "sugestão mudada de dia" do Refazer), para as listas comuns não dependerem da coluna: num banco
+ * que ainda não recebeu a migração 29 os registros voltam como vieram, e a tela usa o método antigo.
+ */
+export async function comDataGerada(registros: Registro[]): Promise<Registro[]> {
+  const datas = new Map<string, DataISO | null>();
+  try {
+    for (let i = 0; i < registros.length; i += LOTE_CHAVES) {
+      const { data, error } = await supabase.from('registros').select('id, data_gerada')
+        .in('id', registros.slice(i, i + LOTE_CHAVES).map((r) => r.id));
+      if (error) throw error;
+      for (const l of data as { id: string; data_gerada: DataISO | null }[]) datas.set(l.id, l.data_gerada);
+    }
+  } catch (e) {
+    if (semColunaDataGerada(e)) return registros;
+    throw e;
+  }
+  return registros.map((r) => (datas.has(r.id) ? { ...r, data_gerada: datas.get(r.id) } : r));
 }
 
 export async function excluirRegistro(id: string): Promise<void> {

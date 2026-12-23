@@ -19,7 +19,8 @@ test.beforeAll(async () => {
   const { data: tipos } = await admin.from('tipos_registro').select('id, nome');
   const casamento = tipos!.find((t) => t.nome === 'Casamento')!.id;
   const { data, error } = await admin.from('registros').insert([
-    { tipo_id: casamento, data: DIA_A, titulo: A, status: 'confirmado' },
+    // com a data dentro da descrição, como o Gerar grava: ela acompanha a mudança de dia
+    { tipo_id: casamento, data: DIA_A, titulo: A, status: 'confirmado', descricao: `Casamento em ${formatarDataCurta(DIA_A)}: combinado.` },
     { tipo_id: casamento, data: DIA_B, titulo: B1, status: 'confirmado' },
     { tipo_id: casamento, data: DIA_B, titulo: B2, status: 'pendente' },
   ]).select('id, titulo');
@@ -70,6 +71,9 @@ test.describe('desktop', () => {
     await expect(page).toHaveURL(new RegExp(`dia=${DESTINO_A}`));
     await expect(titulosDoDia(page)).toHaveText([A], { timeout: 20_000 });
     expect(await dataNoBanco(A)).toEqual({ data: DESTINO_A, status: 'confirmado', titulo: A });
+    // a descrição passou a dizer a data nova, sem "movido de … para …"
+    const { data: movido } = await admin.from('registros').select('descricao').eq('id', ids[A]).single();
+    expect(movido!.descricao).toBe(`Casamento em ${formatarDataCurta(DESTINO_A)}: combinado.`);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(celula(page, DESTINO_A).locator('.chip', { hasText: A })).toBeVisible({ timeout: 30_000 });

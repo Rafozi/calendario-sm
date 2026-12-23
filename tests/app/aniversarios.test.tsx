@@ -14,16 +14,54 @@ vi.mock('../../src/dados/cadastros', () => ({
 vi.mock('../../src/dados/registros', () => ({ sincronizarAniversarios: dados.sincronizar }));
 
 import Aniversarios from '../../src/app/paginas/mais/Aniversarios';
-import { botao, clicar, desmontarTudo, esperar, montar, preencher, prepararNavegador, texto } from './apoio/tela';
+import { assentar, botao, clicar, desmontarTudo, esperar, montar, preencher, prepararNavegador, texto } from './apoio/tela';
 
 const abrir = async () => { await montar(<MemoryRouter><Aniversarios /></MemoryRouter>); await esperar(() => texto().includes('M. Exemplo'), 'lista'); };
 beforeEach(() => { prepararNavegador(); dados.lista = [{ id: 'a1', nome: 'M. Exemplo', dia: 3, mes: 5 }]; dados.sincronizar.mockReset(); });
 afterEach(desmontarTudo);
 
-async function adicionar(nome: string) {
+const campoData = () => document.querySelector<HTMLInputElement>('form input[type="date"]')!;
+async function adicionar(nome: string, data = '2026-03-14') {
   await preencher(document.querySelector<HTMLInputElement>('form input[placeholder]')!, nome);
+  if (data) await preencher(campoData(), data);
   await clicar(botao('Adicionar')!);
 }
+
+test('o nome tem o exemplo "M. Nome" e a data é um campo só, com o calendário do navegador', async () => {
+  await abrir();
+  expect(document.querySelector<HTMLInputElement>('form input[placeholder]')!.placeholder).toBe('M. Nome');
+  expect(document.querySelectorAll('form input[type="number"]')).toHaveLength(0);
+  expect(campoData().closest('label')!.textContent).toBe('Data do aniversário');
+  expect(texto()).toContain('O ano não é guardado: só o dia e o mês.');
+});
+
+test('da data escolhida só o dia e o mês são guardados, seja qual for o ano', async () => {
+  const cadastros = await import('../../src/dados/cadastros');
+  dados.sincronizar.mockResolvedValue([2027]);
+  await abrir();
+  await adicionar('M. Fictício', '1961-11-07');
+  await esperar(() => texto().includes('Calendário atualizado (2027).'), 'retorno');
+  expect(vi.mocked(cadastros.salvarAniversario)).toHaveBeenLastCalledWith({ nome: 'M. Fictício', dia: 7, mes: 11 });
+  expect(texto()).toContain('07/11 · M. Fictício');
+  // o formulário volta vazio para o próximo
+  expect(campoData().value).toBe('');
+});
+
+test('sem data não envia; 29/02 é aceito e explica o que acontece nos outros anos', async () => {
+  const cadastros = await import('../../src/dados/cadastros');
+  vi.mocked(cadastros.salvarAniversario).mockClear();
+  dados.sincronizar.mockResolvedValue([]);
+  await abrir();
+  await adicionar('M. Fictício', '');
+  await assentar();
+  expect(vi.mocked(cadastros.salvarAniversario)).not.toHaveBeenCalled();
+  expect(dados.sincronizar).not.toHaveBeenCalled();
+  await preencher(campoData(), '2028-02-29');
+  expect(texto()).toContain('Nos anos sem 29 de fevereiro, aparece em 28/02.');
+  await clicar(botao('Adicionar')!);
+  await esperar(() => vi.mocked(cadastros.salvarAniversario).mock.calls.length === 1, 'gravação');
+  expect(vi.mocked(cadastros.salvarAniversario)).toHaveBeenLastCalledWith({ nome: 'M. Fictício', dia: 29, mes: 2 });
+});
 
 test('adicionar um aniversário leva o cadastro ao calendário dos anos já gerados e diz quais', async () => {
   dados.sincronizar.mockResolvedValue([2027, 2028]);

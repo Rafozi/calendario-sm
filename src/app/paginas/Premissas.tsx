@@ -8,7 +8,7 @@ import {
   ConflitoPremissa, PremissaInexistente, definirAtiva, listarPremissas, versaoDaPremissa, type PremissaLida,
 } from '../../dados/premissas';
 import { listarDescartadasDoAno, removerSugestoesPendentes } from '../../dados/refazer';
-import { ConflitoEdicao, RegistroInexistente, atualizarRegistro, gravarInformacoes, listarRegistros } from '../../dados/registros';
+import { ConflitoEdicao, RegistroInexistente, comDataGerada, gravarInformacoes, listarRegistros, moverRegistro } from '../../dados/registros';
 import { informacoesDoAno } from '../../dominio/calculadoras/informacoesDoAno';
 import { anoDePlanejamento, formatarDataCurta } from '../../dominio/datas';
 import {
@@ -233,9 +233,8 @@ export default function Premissas() {
     setMovendo(true);
     try {
       // a mesma gravação do formulário: só grava se o registro ainda está como a tela leu
-      await comRede(() => atualizarRegistro(r.id, {
-        tipo_id: r.tipo_id, data: s.data, hora: r.hora, titulo: r.titulo, descricao: r.descricao, status: r.status,
-      }, r.atualizado_em));
+      // (a descrição acompanha: onde citava a data antiga passa a citar a nova)
+      await comRede(() => moverRegistro(r, s.data));
       filaMudou();
       const inicial = nome.charAt(0).toUpperCase() + nome.slice(1);
       setRetornoMover({ tipo: 'ok', texto: `${inicial} foi para ${formatarDataCurta(s.data)}.` });
@@ -468,7 +467,9 @@ export default function Premissas() {
         const previa = preverRefazer({
           ano: alvo, tipos, premissas: premissasAgora, registros: registrosAgora, remover: alcance.sugestoes, chaves, descartadas,
         });
-        plano = { alcance, previa, premissasAgora, registrosAgora, ...sugestoesMovidas(alcance.sugestoes, tipos) };
+        // "mudada de dia" sai da data que o Gerar gravou (data_gerada), pedida só para as sugestões que vão sair
+        const comData = await comRede(() => comDataGerada(alcance.sugestoes));
+        plano = { alcance, previa, premissasAgora, registrosAgora, ...sugestoesMovidas(comData, tipos) };
       } catch (e) {
         nadaMudou(mensagemDeFalha(e, 'Não foi possível preparar o Refazer. Nada foi alterado. Tente de novo.'));
         return;

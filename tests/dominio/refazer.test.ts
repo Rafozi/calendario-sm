@@ -90,6 +90,34 @@ describe('sugestão movida à mão (decisão A)', () => {
     expect(dataCalculada({ chave_geracao: null, descricao: 'Sessão Instrutiva em dom, 14/03: x.' })).toBeNull();
   });
 
+  test('com data_gerada (migração 29), ela é a data calculada: a descrição pode acompanhar a data nova sem apagar o sinal', () => {
+    // movida de dom 14/03 para sáb 20/03: a descrição já diz a data nova; a calculada continua sendo a que o Gerar gravou
+    const movida = { chave_geracao: `${T.instrutiva}:2027:2`, descricao: 'Sessão Instrutiva em sáb, 20/03: sábado, 63 dias da anterior.', data_gerada: '2027-03-14' };
+    expect(dataCalculada(movida)).toBe('2027-03-14');
+    // descrição reescrita ou vazia, chave só do mês: com data_gerada dá para saber
+    expect(dataCalculada({ chave_geracao: `${T.instrutiva}:2027:2`, descricao: 'combinado com o mestre', data_gerada: '2027-03-14' })).toBe('2027-03-14');
+    expect(dataCalculada({ chave_geracao: `${T.transmissao}:2027-03`, descricao: null, data_gerada: '2027-03-20' })).toBe('2027-03-20');
+    // sem data_gerada (registro antigo que o banco não conseguiu preencher): o método antigo
+    expect(dataCalculada({ chave_geracao: `${T.instrutiva}:2027:2`, descricao: 'Sessão Instrutiva em dom, 14/03: x.', data_gerada: null })).toBe('2027-03-14');
+    expect(dataCalculada({ chave_geracao: `${T.escala}:2027-03-06`, descricao: 'x', data_gerada: null })).toBe('2027-03-06');
+    expect(dataCalculada({ chave_geracao: `${T.instrutiva}:2027:2`, descricao: 'combinado', data_gerada: null })).toBeNull();
+    // registro que não veio do Gerar nunca tem data calculada
+    expect(dataCalculada({ chave_geracao: null, descricao: null, data_gerada: '2027-03-14' })).toBeNull();
+  });
+
+  test('movida com a descrição já acertada: quem avisa é a data_gerada', () => {
+    const motivo = (data: string) => `Casamento em sáb, ${data.slice(8)}/${data.slice(5, 7)}: atende todas as preferências.`;
+    const lista = [
+      sugestao('noLugar', '2027-03-06', 1, { descricao: motivo('2027-03-06'), data_gerada: '2027-03-06' }),
+      sugestao('movida', '2027-03-20', 2, { descricao: motivo('2027-03-20'), data_gerada: '2027-03-13' }),
+      sugestao('reescrita', '2027-03-27', 3, { descricao: 'data pedida pelos noivos', data_gerada: '2027-03-27' }),
+    ];
+    expect(sugestoesMovidas(lista, tipos)).toEqual({
+      movidas: [{ id: 'movida', tipoNome: 'Casamento', data: '2027-03-20', calculada: '2027-03-13' }],
+      incertas: [],
+    });
+  });
+
   test('toda sugestão que o Gerar de verdade cria tem a data calculada igual à data em que nasceu', () => {
     // se o motor mudar o texto do motivo, este teste avisa: é dele que a tela tira "foi movida à mão"
     const banco = cadeia(2026, 2027).filter((r) => r.origem === 'motor' && !/:\d{4}-\d{2}$/.test(r.chave_geracao!));

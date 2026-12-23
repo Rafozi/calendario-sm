@@ -12,6 +12,12 @@ export interface Registro {
   id: string; tipo_id: string; data: DataISO; hora: string | null;
   titulo: string; descricao: string | null; status: Status | null;
   origem: Origem; chave_geracao: string | null; atualizado_em: string;
+  /**
+   * A data que o Gerar calculou ao criar a sugestão (coluna `data_gerada`, migração 29). Mover o registro não a muda:
+   * é por ela que se sabe se a sugestão foi mudada de dia. Null nos registros que não vieram do Gerar e nos antigos em
+   * que não deu para descobrir. Não vem nas listas comuns: só quem precisa pede (`comDataGerada`).
+   */
+  data_gerada?: DataISO | null;
 }
 export interface Nivel {
   id: number; nome: string; tipo: 'edicao' | 'visualizacao';

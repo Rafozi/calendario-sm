@@ -9,6 +9,7 @@ import {
   type DadosRegistro,
 } from '../../dados/registros';
 import { deISO, formatarDataCurta, hojeBrasil } from '../../dominio/datas';
+import { descricaoComData } from '../../dominio/descricaoComData';
 import { NOVO_ID, alertasDaMudanca, simularMudanca } from '../../dominio/motor/validar';
 import type { ConfigSugerir } from '../componentes/SugerirDia';
 import type { TipoRegistro } from '../../dominio/tipos';
@@ -172,7 +173,12 @@ function Formulario() {
     }
     enviando.current = true;
     setSalvando(true); setErro(''); setConflito(null);
-    const dados = { ...d, titulo: d.titulo.trim(), descricao: d.descricao?.trim() || null,
+    // A data mudou e a pessoa não mexeu na descrição nesta edição: a descrição acompanha (onde citava a data antiga
+    // passa a citar a nova). Se ela editou a descrição, vale o que digitou.
+    const descricaoIntacta = !!id && !!gravado && semVazio(d.descricao) === semVazio(gravado.descricao);
+    const descricao = descricaoIntacta && dataOriginal && dataValida && d.data !== dataOriginal
+      ? descricaoComData(d.descricao, dataOriginal, d.data) : d.descricao;
+    const dados = { ...d, titulo: d.titulo.trim(), descricao: descricao?.trim() || null,
       status: tipo?.categoria === 'informacao' ? null : (d.status ?? 'confirmado') };
     try {
       if (id) await comRede(() => atualizarRegistro(id, dados, sobrescrever ? SOBRESCREVER : versao!));
