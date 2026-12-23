@@ -2,7 +2,7 @@ import { ListFilter, Lock, Search, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { filtrarPorNome } from '../../dominio/busca';
-import { limiteVisivel } from '../../dominio/acesso';
+import { limiteVisivel, tiposVisiveis } from '../../dominio/acesso';
 import { deISO, formatarDataCurta, hojeBrasil, somarDias } from '../../dominio/datas';
 import { anteriores, proximos } from '../../dominio/lista';
 import { FILTRO_PADRAO, filtrar, type Filtro } from '../../dominio/visual';
@@ -20,7 +20,7 @@ const chaveDoEstado = (termo: string, verAnteriores: boolean): string => (termo 
 export default function Lista() {
   const hoje = hojeBrasil();
   const { editor, nivel } = useSessao();
-  // nível com horizonte (Parcial): a lista acaba no limite; a nota no fim diz que há mais depois
+  // perfil com horizonte: a lista acaba no limite; a nota no fim diz que há mais depois
   const limite = nivel ? limiteVisivel(nivel, hoje) : null;
   const navegar = useNavigate();
   const [filtro, setFiltro] = useState<Filtro>(FILTRO_PADRAO);
@@ -30,7 +30,7 @@ export default function Lista() {
   const guardado = local.state as { termo?: unknown; verAnteriores?: unknown } | null;
   const [verAnteriores, setVerAnteriores] = useState(guardado?.verAnteriores === true);
   const { tipos, registros, carregando, offlineDesde, erro, recarregar } = useDadosCalendario(somarDias(hoje, -366), somarDias(hoje, 800));
-  // dentro de cada dia, a mesma ordem do calendário (a que o nível Edição escolheu)
+  // dentro de cada dia, a mesma ordem do calendário (a que quem edita escolheu)
   const { ordem } = useOrdemDoDia(somarDias(hoje, -366), somarDias(hoje, 800), registros);
   const porTipo = useMemo(() => new Map(tipos.map((t) => [t.id, t])), [tipos]);
   const [termo, setTermo] = useState(typeof guardado?.termo === 'string' ? guardado.termo : '');
@@ -83,7 +83,7 @@ export default function Lista() {
         )}
       </div>
       {/* no celular abre numa folha por cima da lista, como no Calendário */}
-      {verFiltros && <FolhaFiltros tipos={tipos} filtro={filtro} aoMudar={setFiltro} aoFechar={() => setVerFiltros(false)} />}
+      {verFiltros && <FolhaFiltros tipos={tiposVisiveis(tipos, nivel)} filtro={filtro} aoMudar={setFiltro} aoFechar={() => setVerFiltros(false)} />}
       {registros.length === 0 && carregando && <p className="carregando" role="status">Carregando…</p>}
       {registros.length === 0 && !carregando && (offlineDesde || erro) && (
         <p className="vazio">
@@ -114,7 +114,7 @@ export default function Lista() {
       ))}
       {limite && !verAnteriores && !carregando && !erro && !offlineDesde && (
         <p className="sutil nota-limite">
-          <Lock aria-hidden size={14} /> As datas depois de {formatarDataCurta(limite)}/{deISO(limite).ano} ainda não estão disponíveis para o seu nível.
+          <Lock aria-hidden size={14} /> As datas depois de {formatarDataCurta(limite)}/{deISO(limite).ano} ainda não estão disponíveis para o seu perfil.
         </p>
       )}
     </section>

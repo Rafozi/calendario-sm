@@ -14,7 +14,7 @@ interface Arrasto {
 
 /** Mudar de dia arrastando para a grade do mês (ou pelo botão "Mudar de dia"). Quem decide e grava é a tela. */
 export interface MoverDiaNaLista {
-  /** O registro pode mudar de dia (Edição, com internet, registro que não tem data fixa pela regra). */
+  /** O registro pode mudar de dia (quem edita, com internet, registro que não tem data fixa pela regra). */
   pode(r: Registro): boolean;
   /** O ponteiro está fora da lista, no ponto (x, y) da tela. */
   passar(r: Registro, x: number, y: number): void;
@@ -28,7 +28,7 @@ export interface MoverDiaNaLista {
 }
 
 /**
- * A lista do dia aberto. Para o nível Edição, com internet e dois ou mais registros, cada linha ganha uma alça (⋮⋮) para
+ * A lista do dia aberto. Para quem edita, com internet e dois ou mais registros, cada linha ganha uma alça (⋮⋮) para
  * mudar a ordem: arrastar a alça (mouse ou dedo; o dedo só arrasta pela alça, para não brigar com a rolagem) ou, com a
  * alça em foco, usar as setas para cima e para baixo. O leitor de tela ouve a nova posição. `aoMudar` recebe os ids na
  * ordem nova; quem grava é a tela.
@@ -36,12 +36,12 @@ export interface MoverDiaNaLista {
 export default function ListaOrdenavel({ registros, porTipo, podeOrdenar, semInternet, aoMudar, aoClicar, moverDia }: {
   registros: Registro[];
   porTipo: ReadonlyMap<string, TipoRegistro>;
-  /** nível Edição */
+  /** a pessoa pode editar (Mestre Representante ou administrador) */
   podeOrdenar: boolean;
   semInternet: boolean;
   aoMudar(ids: string[]): void;
   aoClicar(r: Registro): (() => void) | undefined;
-  /** Só para quem pode mudar de dia agora (Edição, com internet): arrastar para fora da lista, sobre a grade. */
+  /** Só para quem pode mudar de dia agora (quem edita, com internet): arrastar para fora da lista, sobre a grade. */
   moverDia?: MoverDiaNaLista;
 }) {
   const ordenavel = podeOrdenar && !semInternet && registros.length >= 2;

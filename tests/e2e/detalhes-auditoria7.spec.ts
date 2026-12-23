@@ -105,7 +105,7 @@ test('nível parcial: a Lista termina dizendo que há datas ainda não disponív
   test.setTimeout(120_000);
   await cadastrarPelaTela(page, 4, 'detalhes-p2');
   await page.getByRole('link', { name: 'Lista' }).click();
-  await expect(page.getByText(/As datas depois de .+\/\d{4} ainda não estão disponíveis para o seu nível\./)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/As datas depois de .+\/\d{4} ainda não estão disponíveis para o seu perfil\./)).toBeVisible({ timeout: 30_000 });
 });
 
 test('Entrar com o servidor respondendo erro 500 não diz "Sem conexão"', async ({ page }) => {

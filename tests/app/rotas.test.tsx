@@ -73,7 +73,7 @@ const ROTAS_DE_EDITOR: [string, RegExp][] = [
   ['/mais', /Mais/],
   ['/mais/usuarios', /Usuários/],
   ['/mais/convites', /Convites/],
-  ['/mais/niveis', /Níveis/],
+  ['/mais/niveis', /Perfis de acesso/],
   ['/mais/tipos', /Tipos/],
   ['/mais/aniversarios', /Aniversários/],
   ['/mais/informacoes', /informações/i],
@@ -158,7 +158,7 @@ describe('editor: toda rota abre sem cair na fronteira de erro', () => {
   });
 });
 
-describe('visualização Parcial', () => {
+describe('perfil de visualização', () => {
   beforeEach(() => entrarComo(NIVEL_PARCIAL));
 
   it.each(ROTAS_DE_TODOS)('%s abre', async (rota, tituloEsperado) => {

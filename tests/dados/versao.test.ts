@@ -11,13 +11,15 @@ describe('contrato de versão app × banco', () => {
     expect(appDesatualizado(null)).toBe(false);
     expect(appDesatualizado(Number.NaN)).toBe(false);
   });
-  it('a migração mais recente que mexe em versao_minima usa o mesmo número do app', async () => {
+  // "não passa", e não "é igual": o app pode estar um passo à frente enquanto a migração que sobe a exigência não
+  // chega (a 30 não sobe; ver docs/operacao/versao.md)
+  it('a migração mais recente que mexe em versao_minima não exige mais do que a versão do app', async () => {
     const { readdirSync, readFileSync } = await import('node:fs');
     const dir = 'supabase/migrations';
     const valores = readdirSync(dir).sort()
       .map((f) => readFileSync(`${dir}/${f}`, 'utf8').match(/\('versao_minima',\s*'(\d+)'\)/)?.[1])
       .filter(Boolean);
-    expect(Number(valores.at(-1))).toBe(VERSAO_APP);
+    expect(Number(valores.at(-1))).toBeLessThanOrEqual(VERSAO_APP);
   });
 });
 

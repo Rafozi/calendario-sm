@@ -70,13 +70,32 @@ o app anterior não lê a coluna, e o gatilho a preenche por ele. Enquanto a 29 
 descrição normalmente, o editor vê "O banco ainda não recebeu a última atualização" e o Gerar e o Refazer ficam bloqueados.
 O backup (app e script semanal) leva a coluna junto, porque copia todas as colunas de `registros`.
 
+A migração 30 (graus e perfis de acesso) subiu `versao_banco` e `VERSAO_BANCO_ESPERADA` para 30 e **só o `VERSAO_APP`** para 27:
+ela não grava `versao_minima` (continua em 26). É de propósito: o app é publicado primeiro, e a exigência sobe depois, numa
+migração própria (abaixo). O que ela faz: os níveis viram os perfis Mestre Representante, Quadro de Mestre, Corpo do Conselho e
+Irmandade (mesmos ids); `usuarios.grau` define o perfil (um gatilho deriva `nivel_id`); `usuarios.admin` dá o acesso de
+administrador sem mudar o grau, e `sou_editor()` passa a valer para o perfil de edição ou para quem é administrador;
+`niveis.tipos_ocultos` esconde tipos de registro de um perfil de visualização; `convites.grau_fixo` separa o link geral do link do
+Mestre Representante, e o cadastro por link geral sem grau, ou com o grau Mestre Representante, é recusado pelo banco.
+- **App novo (27) com o banco antigo (29)**: abre e funciona como antes. Quem edita vê "O banco ainda não recebeu a última
+  atualização" e o Gerar fica bloqueado. A tela de cadastro não mostra o campo de grau (o banco antigo não fala de grau) e o perfil
+  vem do convite, como era. Gerar convite, mudar grau, marcar administrador e marcar tipos em Perfis de acesso avisam que não gravaram.
+- **App antigo (26) com o banco novo (30)**: abre e continua lendo e editando. O que deixa de funcionar nele: o cadastro pela tela
+  antiga de convite é recusado (ela não manda o grau); o convite criado nele vira link geral, qualquer que seja o nível escolhido;
+  trocar o nível de alguém só vale para quem não tem grau; quem recebeu só a marca de administrador não ganha as abas de edição
+  enquanto não atualizar o app.
+- Por isso, **depois** de publicar o app 27 e aplicar a 30, vale uma migração 31 só com
+  `insert into app_config (chave, valor) values ('versao_minima', '27') on conflict (chave) do update set valor = excluded.valor;`
+  e a linha de `versao_banco` 31 (subindo `VERSAO_BANCO_ESPERADA` para 31 no mesmo commit): o app antigo passa a pedir para atualizar.
+  Enquanto ela não existe, `npm test` aceita o app um passo à frente (`versao_minima` das migrações ≤ `VERSAO_APP`).
+
 ## O que os testes conferem sozinhos
 `npm test` barra a publicação se o processo acima for esquecido:
 - `tests/dados/processoDeVersao.test.ts`
   - todo modelo aceito pelo banco (o último `check (modelo in (...))` das migrações) é conhecido do app, e o app
     não oferece modelo que o banco recusa;
   - uma migração que acrescenta um modelo grava `versao_minima` nela mesma, com o próprio número;
-  - a última `versao_minima` das migrações, escrita como `insert` ou como `update`, é igual a `VERSAO_APP`,
+  - a última `versao_minima` das migrações, escrita como `insert` ou como `update`, não passa de `VERSAO_APP`,
     e ela nunca desce;
   - toda migração da 23 em diante grava `versao_banco` com o próprio número, e `VERSAO_BANCO_ESPERADA` é o número da última migração.
 - `tests/dados/versao.test.ts`: quando o app bloqueia e quando não bloqueia (sem resposta do banco, não bloqueia), nos dois sentidos.

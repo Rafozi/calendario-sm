@@ -24,7 +24,7 @@ export async function listarOrdemDoDia(de: DataISO, ate: DataISO): Promise<Map<D
   }
 }
 
-/** Grava a ordem de um dia (só o nível Edição consegue: o banco recusa os outros). */
+/** Grava a ordem de um dia (só quem edita consegue: o banco recusa os outros). */
 export async function gravarOrdemDoDia(data: DataISO, ids: readonly string[]): Promise<void> {
   const { error } = await supabase.from('ordem_do_dia').upsert({ data, ids: [...ids] }, { onConflict: 'data' });
   if (error) throw error;

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { RODADA, criarConvite } from '../../integracao/ambiente';
+import { NOME_DO_GRAU_DO_NIVEL, RODADA, criarConvite } from '../../integracao/ambiente';
 
 export const SENHA = 'senha-de-teste-123';
 
@@ -10,8 +10,13 @@ export const SENHA = 'senha-de-teste-123';
  * O Supabase limita cadastros seguidos vindos do mesmo endereço (resposta 429, `over_request_rate_limit`): a fila
  * de testes faz dezenas em poucos minutos e, no GitHub, um deles era recusado quase toda vez. Por isso TODO teste de
  * tela se cadastra por aqui: se o cadastro for recusado, espera o limite folgar e tenta de novo, com outro convite.
+ *
+ * `nivelId` é o perfil pedido (1 a 4): 1 usa o link do Mestre Representante, em que o grau já vem preenchido e travado;
+ * os outros usam o link geral e escolhem o grau que dá aquele perfil (`grau` troca a escolha, pelo nome que está na tela).
  */
-export async function cadastrarPelaTela(page: Page, nivelId: number, apelido: string, nome = `Pessoa ${apelido}`): Promise<string> {
+export async function cadastrarPelaTela(
+  page: Page, nivelId: number, apelido: string, nome = `Pessoa ${apelido}`, grau = NOME_DO_GRAU_DO_NIVEL[nivelId],
+): Promise<string> {
   const email = `${RODADA}-${apelido}@exemplo.test`;
   const dentro = page.getByRole('link', { name: 'Calendário' });
   const recusado = page.locator('form p.erro');
@@ -21,6 +26,9 @@ export async function cadastrarPelaTela(page: Page, nivelId: number, apelido: st
     await page.getByLabel('Nome').fill(nome);
     await page.getByLabel('E-mail').fill(email);
     await page.getByLabel(/Senha/).fill(SENHA);
+    const campoGrau = page.getByLabel('Grau que está:');
+    if (nivelId === 1) await expect(campoGrau).toBeDisabled();
+    else await campoGrau.selectOption({ label: grau });
     await page.getByRole('button', { name: 'Criar acesso' }).click();
     // entra, ou a tela mostra a recusa: não espera os 20 s inteiros quando a recusa já apareceu
     await expect(dentro.or(recusado)).toBeVisible({ timeout: 20_000 });

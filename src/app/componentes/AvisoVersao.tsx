@@ -9,7 +9,7 @@ import { conferirVersao, useMotivoDoBloqueio } from '../useVersaoMinima';
  * - o banco exige um app mais novo (app_config.versao_minima > VERSAO_APP): todos veem, com o botão Atualizar.
  *   Diferente do aviso "Nova versão disponível", este não tem "Agora não".
  * - o banco está atrás do app (app_config.versao_banco < VERSAO_BANCO_ESPERADA, ou sem a linha): falta aplicar a
- *   migração. Só o nível Edição vê; os outros não têm o que fazer com o aviso.
+ *   migração. Só quem edita vê; os outros não têm o que fazer com o aviso.
  */
 export default function AvisoVersao() {
   const motivo = useMotivoDoBloqueio();

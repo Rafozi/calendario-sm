@@ -6,14 +6,14 @@
  * Fica em `src/dados` (e não em `src/app`) porque a camada de dados também usa: o registro de erros grava a versão.
  * `src/app` pode importar de `src/dados`; o contrário não (auditoria 8, B3).
  */
-export const VERSAO_APP = 26;
+export const VERSAO_APP = 27;
 
 /**
  * O contrário: a última migração de que ESTE app precisa (`app_config.versao_banco`, gravada por toda migração
  * a partir da 23). Se o banco responde um número menor, ou não tem a linha, a migração ainda não foi aplicada:
  * o editor é avisado e o Gerar fica bloqueado. Sobe a cada migração nova, no mesmo commit.
  */
-export const VERSAO_BANCO_ESPERADA = 29;
+export const VERSAO_BANCO_ESPERADA = 30;
 
 /** O banco exige uma versão mais nova do que a deste app? Sem resposta do banco, não bloqueia. */
 export function appDesatualizado(versaoMinima: number | null, versaoApp = VERSAO_APP): boolean {

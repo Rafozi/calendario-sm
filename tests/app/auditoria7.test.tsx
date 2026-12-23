@@ -376,14 +376,14 @@ describe('Lista e Convites', () => {
   it('nível parcial: a Lista termina dizendo que há datas ainda não disponíveis; o editor não vê a nota', async () => {
     entrarComo(NIVEL_PARCIAL);
     await abrir('/lista');
-    await esperar(() => /ainda não estão disponíveis para o seu nível/.test(texto()), 'a nota do limite');
-    expect(document.querySelector('.nota-limite')?.textContent).toMatch(/As datas depois de .+\/\d{4} ainda não estão disponíveis para o seu nível\./);
+    await esperar(() => /ainda não estão disponíveis para o seu perfil/.test(texto()), 'a nota do limite');
+    expect(document.querySelector('.nota-limite')?.textContent).toMatch(/As datas depois de .+\/\d{4} ainda não estão disponíveis para o seu perfil\./);
     await desmontarTudo();
     reiniciarBanco();
     entrarComo(NIVEL_EDICAO);
     await abrir('/lista');
     await assentar(30);
-    expect(texto()).not.toMatch(/ainda não estão disponíveis para o seu nível/);
+    expect(texto()).not.toMatch(/ainda não estão disponíveis para o seu perfil/);
   });
 
   it('Convites: usados e expirados ficam atrás de "Mostrar usados e expirados"', async () => {

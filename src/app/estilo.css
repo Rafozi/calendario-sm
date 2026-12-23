@@ -811,3 +811,26 @@ select[aria-invalid='true'] { border-color: var(--erro); }
 dialog.seletor-dia label { display: block; font-weight: 550; color: var(--texto); margin-bottom: .35rem; }
 dialog.seletor-dia input[type='date'] { width: 100%; }
 dialog.confirmacao .texto { max-height: 60vh; overflow-y: auto; }
+
+/* Mais › Usuários: nome e selos em cima, grau e perfil lado a lado (um embaixo do outro no celular) */
+.cartao.usuario p { margin: 0; }
+.cartao.usuario .usuario-topo { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .2rem; }
+.cartao.usuario .usuario-topo .etiqueta:not(.st-revogado) { color: var(--texto-2); background: var(--superficie-2); }
+.usuario-campos { display: grid; gap: .75rem 1rem; margin-top: .75rem; max-width: 480px; }
+.usuario-perfil { display: grid; gap: .375rem; font-size: .875rem; font-weight: 550; align-content: start; }
+.usuario-perfil strong { font-size: 1rem; font-weight: 500; min-height: 44px; display: flex; align-items: center; }
+@media (min-width: 600px) { .usuario-campos { grid-template-columns: 1fr 1fr; } }
+.cartao.usuario .grupo-botoes { gap: .5rem 1.25rem; }
+.cartao.usuario > .sutil:last-child { margin-top: .35rem; }
+
+/* Mais › Perfis de acesso: os campos de cada perfil e, embaixo, o mesmo painel de tipos dos filtros */
+.cartao.perfil { display: grid; gap: .75rem; }
+.cartao.perfil > h2, .cartao.perfil > h3, .cartao.perfil > p { margin: 0; }
+.cartao.perfil > h3 { margin-top: .5rem; }
+.cartao.perfil > label:not(.marcar) { max-width: 480px; }
+.filtros-painel.embutido { margin: 0; }
+.filtros-painel.embutido .topo { justify-content: flex-start; }
+.filtros-painel.embutido .marcar-todos { margin: 0 0 0 -.6rem; }
+
+/* Cadastro pelo convite: a nota embaixo do grau travado */
+.tela-entrada label > small { font-weight: 400; }

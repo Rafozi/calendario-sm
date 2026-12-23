@@ -10,8 +10,9 @@ export default defineConfig({
   test: {
     include: ['tests/integracao/**/*.test.ts'],
     environment: 'node',
-    testTimeout: 30_000,
-    hookTimeout: 60_000,
+    // folga para o cadastro esperar o limite de cadastros do Supabase folgar (signUpComPaciencia, em ambiente.ts)
+    testTimeout: 150_000,
+    hookTimeout: 180_000,
     fileParallelism: false,
   },
 });

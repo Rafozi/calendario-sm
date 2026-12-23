@@ -186,10 +186,13 @@ describe('migrações do repositório × app', () => {
     expect(problemasDeVersao(migracoes)).toEqual([]);
   });
 
-  it('a última versao_minima das migrações (insert ou update) é a VERSAO_APP', () => {
+  // O app pode estar um passo à frente: a migração 30 (graus e perfis) não sobe versao_minima, porque o app é publicado
+  // antes da migração; a exigência sobe depois, numa migração própria (docs/operacao/versao.md). O que não pode é o
+  // banco exigir uma versão que nenhum app tem.
+  it('a última versao_minima das migrações (insert ou update) não passa da VERSAO_APP', () => {
     const gravadas = migracoes.map((m) => versaoMinimaGravada(m.sql)).filter((v) => v !== null);
     expect(gravadas.length).toBeGreaterThan(0);
-    expect(gravadas.at(-1)).toBe(VERSAO_APP);
+    expect(gravadas.at(-1)).toBeLessThanOrEqual(VERSAO_APP);
     // versao_minima nunca desce: um app que já foi bloqueado não pode voltar a gerar com o banco mais novo
     expect(gravadas).toEqual([...gravadas].sort((a, b) => a - b));
   });

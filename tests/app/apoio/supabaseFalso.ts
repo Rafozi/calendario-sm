@@ -17,8 +17,9 @@ export const ID_USUARIO = '00000000-0000-4000-8000-0000000000aa';
 export const ID_PREMISSA = '00000000-0000-4000-8000-0000000000b1';
 export const ID_REGISTRO = '00000000-0000-4000-8000-0000000000c1';
 
-export const NIVEL_EDICAO = { id: 1, nome: 'Edição', tipo: 'edicao', horizonte_meses: null, ve_nao_confirmados: true };
-export const NIVEL_PARCIAL = { id: 4, nome: 'Visualização Parcial 2', tipo: 'visualizacao', horizonte_meses: 1, ve_nao_confirmados: false };
+// os perfis de acesso (migração 30): 1 administra; 2, 3 e 4 só veem, com parâmetros
+export const NIVEL_EDICAO = { id: 1, nome: 'Mestre Representante', tipo: 'edicao', horizonte_meses: null, ve_nao_confirmados: true, tipos_ocultos: [] as string[] };
+export const NIVEL_PARCIAL = { id: 4, nome: 'Irmandade', tipo: 'visualizacao', horizonte_meses: 1, ve_nao_confirmados: false, tipos_ocultos: [] as string[] };
 
 const hoje = new Date();
 const ano = hoje.getFullYear();
@@ -27,7 +28,8 @@ const agora = hoje.toISOString();
 
 function tabelasIniciais(): Record<string, Linha[]> {
   return {
-    niveis: [NIVEL_EDICAO, { ...NIVEL_PARCIAL, id: 2, nome: 'Visualização Total', horizonte_meses: null }, NIVEL_PARCIAL],
+    niveis: [NIVEL_EDICAO, { ...NIVEL_PARCIAL, id: 2, nome: 'Quadro de Mestre', horizonte_meses: null },
+      { ...NIVEL_PARCIAL, id: 3, nome: 'Corpo do Conselho', horizonte_meses: 3 }, NIVEL_PARCIAL],
     tipos_registro: [
       { id: TIPO_ESCALA, codigo: null, nome: 'Sessão de Escala', categoria: 'evento', cor: '#1f5a3d', e_sessao: true },
       { id: TIPO_INSTRUTIVA, codigo: null, nome: 'Sessão Instrutiva', categoria: 'evento', cor: '#7a4b00', e_sessao: true },
@@ -57,7 +59,7 @@ function tabelasIniciais(): Record<string, Linha[]> {
         chave_geracao: `lua:${ano}:${mes}:cheia`, atualizado_em: agora },
     ],
     aniversarios: [{ id: '00000000-0000-4000-8000-0000000000d1', nome: 'Mestre de Teste', dia: 5, mes: 3 }],
-    convites: [{ id: '00000000-0000-4000-8000-0000000000e1', token: 'token-de-teste', nivel_id: 4,
+    convites: [{ id: '00000000-0000-4000-8000-0000000000e1', token: 'token-de-teste', nivel_id: null, grau_fixo: null,
       expira_em: new Date(hoje.getTime() + 7 * 864e5).toISOString(), max_usos: 1, usos: 0, revogado: false, criado_em: agora }],
     usuarios: [], // preenchida por entrarComo
     // versao_banco alta: o banco de mentira nunca está "atrás do app" (o teste que quer isso troca a linha)
@@ -91,9 +93,10 @@ export function entrarComo(nivel: typeof NIVEL_EDICAO | typeof NIVEL_PARCIAL, ex
   banco.tabelas.usuarios = [
     // `nivel` embutido: é o que `select('*, nivel:niveis(*)')` devolve
     { id: ID_USUARIO, nome: 'Pessoa de Teste', email: 'pessoa@exemplo.test', nivel_id: nivel.id, ativo: true,
+      grau: nivel.id === 1 ? 'mestre_representante' : 'quadro_de_socios', admin: false,
       convite_id: null, criado_em: agora, nivel, ...extra },
     { id: '00000000-0000-4000-8000-0000000000ab', nome: 'Outra Pessoa', email: 'outra@exemplo.test',
-      nivel_id: NIVEL_PARCIAL.id, ativo: true, convite_id: null, criado_em: agora, nivel: NIVEL_PARCIAL },
+      nivel_id: NIVEL_PARCIAL.id, ativo: true, grau: 'corpo_instrutivo', admin: false, convite_id: null, criado_em: agora, nivel: NIVEL_PARCIAL },
   ];
 }
 
@@ -125,7 +128,7 @@ const semErro = async () => ({ data: null, error: null });
 export const supabaseFalso = {
   from: vi.fn((tabela: string) => consulta(tabela)),
   rpc: vi.fn(async (_nome: string, _args?: unknown) =>
-    ({ data: [{ valido: true, motivo: '', nivel_nome: NIVEL_PARCIAL.nome }], error: null })),
+    ({ data: [{ valido: true, motivo: 'ok', nivel_nome: null, grau_fixo: null, geral: true }], error: null })),
   auth: {
     getSession: vi.fn(async () =>
       ({ data: { session: banco.sessao ? { user: { id: banco.sessao } } : null }, error: null })),

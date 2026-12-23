@@ -1,7 +1,7 @@
 import { VERSAO_APP } from './versao';
 import { supabase } from './supabase';
 
-/** Uma linha de `erros_app`: o erro que derrubou uma tela, para investigar depois. Só o nível Edição lê. */
+/** Uma linha de `erros_app`: o erro que derrubou uma tela, para investigar depois. Só quem edita lê. */
 export interface ErroDoApp {
   id: string;
   criado_em: string;
@@ -109,7 +109,7 @@ export function ouvirErrosGlobais(alvo: Window = window): () => void {
 }
 
 /**
- * Os erros registrados, do mais novo para o mais antigo (no máximo 200). Só o nível Edição recebe linhas.
+ * Os erros registrados, do mais novo para o mais antigo (no máximo 200). Só quem edita recebe linhas.
  * `quem` é o nome de quem estava logado. A tabela guarda só o id da conta, então os nomes vêm numa segunda consulta;
  * se ela falhar, ou a pessoa não existir mais, a lista aparece do mesmo jeito, sem o nome.
  */

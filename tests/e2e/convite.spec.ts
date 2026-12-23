@@ -5,7 +5,7 @@ import { cadastrarPelaTela } from './apoio/cadastro';
 
 test.afterAll(limpar);
 
-test('convite Parcial 2 → cadastro → lista respeita horizonte de 1 mês', async ({ page }) => {
+test('link geral → cadastro como Quadro de Sócios (perfil Irmandade) → lista respeita horizonte de 1 mês', async ({ page }) => {
   const hoje = hojeBrasil();
   const { data: t } = await admin.from('tipos_registro').select('id').eq('nome', 'Sessão de Escala').single();
   await admin.from('registros').insert([
@@ -15,8 +15,12 @@ test('convite Parcial 2 → cadastro → lista respeita horizonte de 1 mês', as
   const convite = await criarConvite(4);
 
   await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
-  await expect(page.getByText('Visualização Parcial 2')).toBeVisible({ timeout: 20_000 });
-  // o cadastro em si vai pelo apoio (outro convite do mesmo nível): ele tenta de novo se o Supabase limitar
+  // o link geral pede o grau, sem nada marcado e sem a opção Mestre Representante
+  const grau = page.getByLabel('Grau que está:');
+  await expect(grau).toBeVisible({ timeout: 20_000 });
+  await expect(grau).toHaveValue('');
+  await expect(grau.locator('option')).toHaveText(['Escolha…', 'Quadro de Mestre', 'Corpo do Conselho', 'Corpo Instrutivo', 'Quadro de Sócios']);
+  // o cadastro em si vai pelo apoio (outro convite do mesmo tipo): ele tenta de novo se o Supabase limitar
   await cadastrarPelaTela(page, 4, 'e2e', 'Pessoa E2E');
   await expect(page.getByRole('link', { name: 'Registrar' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Lista' }).click();

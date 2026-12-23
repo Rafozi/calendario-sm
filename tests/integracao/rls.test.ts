@@ -37,8 +37,8 @@ afterAll(async () => {
   await limpar();
 });
 
-describe('leitura de registros por nível', () => {
-  test('Parcial 2 (1 mês): só até +1 mês, sem pendente/descartado; vê passado e informação', async () => {
+describe('leitura de registros por perfil', () => {
+  test('Irmandade (1 mês): só até +1 mês, sem pendente/descartado; vê passado e informação', async () => {
     const v = await visiveis(p2);
     expect(v.has(titulos.passado)).toBe(true);
     expect(v.has(titulos.d20)).toBe(true);
@@ -47,12 +47,12 @@ describe('leitura de registros por nível', () => {
     expect(v.has(titulos.pend20)).toBe(false);
     expect(v.has(titulos.desc20)).toBe(false);
   });
-  test('Parcial 1 (3 meses): vê +45, não vê +120', async () => {
+  test('Corpo do Conselho (3 meses): vê +45, não vê +120', async () => {
     const v = await visiveis(p1);
     expect(v.has(titulos.d45)).toBe(true);
     expect(v.has(titulos.d120)).toBe(false);
   });
-  test('Total: vê +120; pendente só com ve_nao_confirmados', async () => {
+  test('Quadro de Mestre: vê +120; pendente só com ve_nao_confirmados', async () => {
     let v = await visiveis(total);
     expect(v.has(titulos.d120)).toBe(true);
     expect(v.has(titulos.pend20)).toBe(false);
@@ -61,7 +61,7 @@ describe('leitura de registros por nível', () => {
     expect(v.has(titulos.pend20)).toBe(true);
     expect(v.has(titulos.desc20)).toBe(false);
   });
-  test('Edição vê tudo, inclusive descartado', async () => {
+  test('Mestre Representante vê tudo, inclusive descartado', async () => {
     const v = await visiveis(editor);
     expect(v.size).toBe(Object.keys(titulos).length);
   });
@@ -79,7 +79,7 @@ describe('escrita e tabelas restritas', () => {
     const { data: us } = await p1.from('usuarios').select('id');
     expect(us).toHaveLength(1);
   });
-  test('visualização não altera níveis', async () => {
+  test('visualização não altera perfis', async () => {
     await p1.from('niveis').update({ horizonte_meses: 99 }).eq('id', 3);
     const { data } = await admin.from('niveis').select('horizonte_meses').eq('id', 3).single();
     expect(data!.horizonte_meses).toBe(3);

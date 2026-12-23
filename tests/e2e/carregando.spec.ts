@@ -32,7 +32,7 @@ test('Lista e Convites mostram Carregando enquanto buscam, e erro quando falha',
 
 const TELAS = [
   { rota: '#/mais/usuarios', tabela: 'usuarios', falha: 'Não foi possível carregar os usuários.', pronto: 'Pessoa Mais' },
-  { rota: '#/mais/niveis', tabela: 'niveis', falha: 'Não foi possível carregar os níveis.', pronto: 'Ver eventos não confirmados' },
+  { rota: '#/mais/niveis', tabela: 'niveis', falha: 'Não foi possível carregar os perfis.', pronto: 'Ver eventos não confirmados' },
   { rota: '#/mais/tipos', tabela: 'tipos_registro', falha: 'Não foi possível carregar os tipos.', pronto: 'Sessão de Escala' },
   { rota: '#/mais/aniversarios', tabela: 'aniversarios', falha: 'Não foi possível carregar os aniversários.', pronto: null },
 ];

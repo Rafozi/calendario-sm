@@ -5,7 +5,7 @@ import {
 
 const a: Acesso = {
   usuario: { id: 'u1', nome: 'Ana', email: 'a@x', nivel_id: 1, ativo: true, convite_id: null, criado_em: '' },
-  nivel: { id: 1, nome: 'Edição', tipo: 'edicao', horizonte_meses: null, ve_nao_confirmados: true },
+  nivel: { id: 1, nome: 'Mestre Representante', tipo: 'edicao', horizonte_meses: null, ve_nao_confirmados: true },
 };
 
 function memoria(inicial: Record<string, string>): Storage {

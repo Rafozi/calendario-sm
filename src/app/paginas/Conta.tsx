@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ativarBiometria, listarBiometrias, removerBiometria, suportaBiometria, type AparelhoBiometria,
 } from '../../dados/biometria';
+import { nomeDoGrau } from '../../dominio/acesso';
 import { useSessao } from '../sessao';
 import { useConfirmacao } from '../componentes/Confirmacao';
 import { Voltar } from '../componentes/Voltar';
@@ -58,7 +59,9 @@ export default function Conta() {
       <h1>Minha conta</h1>
       <dl className="cartao">
         <dt>Nome</dt><dd>{usuario?.nome}</dd>
-        <dt>Nível</dt><dd>{nivel?.nome}</dd>
+        <dt>Grau</dt><dd>{nomeDoGrau(usuario?.grau)}</dd>
+        <dt>Perfil de acesso</dt>
+        <dd>{nivel?.nome}{usuario?.admin && usuario.grau !== 'mestre_representante' ? ' · Administrador' : ''}</dd>
       </dl>
 
       <h2>Biometria</h2>

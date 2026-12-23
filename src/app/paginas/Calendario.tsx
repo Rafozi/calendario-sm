@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, ListFilter, Lock, Plus, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoPonteiro } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { disponivelEm, limiteVisivel, mesBloqueado } from '../../dominio/acesso';
+import { disponivelEm, limiteVisivel, mesBloqueado, tiposVisiveis } from '../../dominio/acesso';
 import type { Registro } from '../../dominio/tipos';
 import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta, gradeDoMes, hojeBrasil } from '../../dominio/datas';
 import { FILTRO_PADRAO, classificar, corDoRegistro, ehPendente, filtrar, type Filtro } from '../../dominio/visual';
@@ -105,7 +105,7 @@ export default function Calendario() {
   const filtrando = filtro.tiposOcultos.size > 0 || filtro.origem !== 'todos';
   const semInternet = !online || offlineDesde !== null;
 
-  // ---------- Mudar de dia (arrastar ou o botão "Mudar de dia"): só Edição, com internet ----------
+  // ---------- Mudar de dia (arrastar ou o botão "Mudar de dia"): só quem edita, com internet ----------
   // as premissas e os registros do ano (com o vizinho de cada lado) para simular a mudança, como no "Sugerir outro dia"
   const anosDoCtx = useMemo(() => (editor ? [ano] : []), [editor, ano]);
   const contexto = useContextoAnos(anosDoCtx);
@@ -258,7 +258,7 @@ export default function Calendario() {
     }
     mostrar(deISO(r.data), r.data); setVerBusca(false); setRolarParaDia(true);
   };
-  // nível com horizonte (Parcial): o mês pode estar liberado só até um dia; os dias seguintes ainda não aparecem
+  // perfil com horizonte: o mês pode estar liberado só até um dia; os dias seguintes ainda não aparecem
   const alemDoLimite = (data: string) => limite !== null && data > limite;
   const parcial = !bloqueado && limite !== null && grade.flat().some((d) => deISO(d).mes === mes && d > limite);
   useEffect(() => {
@@ -302,7 +302,7 @@ export default function Calendario() {
           <BuscaRegistros aoEscolher={escolherDaBusca} aoFechar={() => setVerBusca(false)} />
         </div>
       )}
-      {verFiltros && <FolhaFiltros tipos={tipos} filtro={filtro} aoMudar={setFiltro} aoFechar={() => setVerFiltros(false)} />}
+      {verFiltros && <FolhaFiltros tipos={tiposVisiveis(tipos, nivel)} filtro={filtro} aoMudar={setFiltro} aoFechar={() => setVerFiltros(false)} />}
       {bloqueado && nivel?.horizonte_meses != null ? (
         <div className="vazio">
           <Lock aria-hidden size={20} />
@@ -349,7 +349,7 @@ export default function Calendario() {
               );
             })}
           </div>
-          {/* só para quem vê pendentes (Edição): para os outros níveis tudo na grade é confirmado */}
+          {/* só para quem vê pendentes: para os outros perfis tudo na grade é confirmado */}
           {nivel?.ve_nao_confirmados && (
             <div className="nota-grade" aria-hidden>
               <span><i className="conf" /> Confirmado</span>

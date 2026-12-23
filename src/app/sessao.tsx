@@ -7,10 +7,16 @@ import {
   acessoParaAbrir, apagarSessaoGuardada, decidirAcesso, esquecerAcesso, lerAcessoSalvo, salvarAcesso,
   uidDaSessaoGuardada, type Consulta,
 } from './sessaoOffline';
+import { acessoEfetivo } from '../dominio/acesso';
 import type { Nivel, Usuario } from '../dominio/tipos';
 
 interface Sessao {
-  carregando: boolean; usuario: Usuario | null; nivel: Nivel | null; editor: boolean;
+  carregando: boolean; usuario: Usuario | null;
+  /**
+   * O perfil de acesso como vale para esta pessoa (`acessoEfetivo`): para quem administra, sem horizonte e sem tipos
+   * ocultos, seja qual for o grau. `editor` é a única pergunta de "pode editar": perfil Mestre Representante ou administrador.
+   */
+  nivel: Nivel | null; editor: boolean;
   recuperandoSenha: boolean; sair(): Promise<void>; recarregar(): Promise<void>;
   /** o servidor não confirmou a conta (erro que não é de rede): mostrar "Tentar de novo", não o login */
   falhou: boolean;
@@ -23,7 +29,8 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   const [inicial] = useState(() => acessoParaAbrir(lerAcessoSalvo(), uidDaSessaoGuardada()));
   const [carregando, setCarregando] = useState(!inicial);
   const [usuario, setUsuario] = useState<Usuario | null>(inicial?.usuario ?? null);
-  const [nivel, setNivel] = useState<Nivel | null>(inicial?.nivel ?? null);
+  const [nivelGravado, setNivel] = useState<Nivel | null>(inicial?.nivel ?? null);
+  const nivel = useMemo(() => (usuario && nivelGravado ? acessoEfetivo(usuario, nivelGravado) : nivelGravado), [usuario, nivelGravado]);
   // No fluxo PKCE o link de recuperação volta como ?code=…&recuperar=1; o evento
   // PASSWORD_RECOVERY nem sempre é emitido, então a query string é a fonte confiável.
   const [recuperandoSenha, setRecuperandoSenha] = useState(

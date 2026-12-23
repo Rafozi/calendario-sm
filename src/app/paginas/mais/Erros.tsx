@@ -12,7 +12,7 @@ const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone
 const MENSAGEM_CURTA = 120;
 const temDetalhes = (e: ErroDoApp) => !!e.pilha || !!e.agente || e.mensagem.length > MENSAGEM_CURTA;
 
-/** O que o app registrou quando uma tela quebrou no aparelho de alguém: para investigar depois. Só o nível Edição. */
+/** O que o app registrou quando uma tela quebrou no aparelho de alguém: para investigar depois. Só quem edita. */
 export default function Erros() {
   const carga = useCarregar(listarErros);
   const erros = carga.dados ?? [];

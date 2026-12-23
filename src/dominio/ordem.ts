@@ -2,7 +2,7 @@ import type { DataISO, Registro } from './tipos';
 
 /**
  * Ordem dos registros dentro de um dia (pedido do dono, 22/12/2026): quando há mais de um registro no mesmo dia, o nível
- * Edição escolhe qual aparece primeiro. A ordem escolhida fica gravada à parte (tabela `ordem_do_dia`: uma lista de ids
+ * quem edita escolhe qual aparece primeiro. A ordem escolhida fica gravada à parte (tabela `ordem_do_dia`: uma lista de ids
  * por dia) e vale para todos: lista do dia, chips e pontos do mês e a tela Lista.
  *
  * Ordem efetiva de um dia: primeiro os ids gravados que ainda existem e estão visíveis, na ordem gravada; depois os

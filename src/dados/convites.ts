@@ -1,4 +1,4 @@
-import type { Convite } from '../dominio/tipos';
+import type { Convite, Grau } from '../dominio/tipos';
 import { supabase } from './supabase';
 
 export async function listarConvites(): Promise<Convite[]> {
@@ -7,10 +7,14 @@ export async function listarConvites(): Promise<Convite[]> {
   return data;
 }
 
-export async function criarConvite(d: { nivel_id: number; validade_dias: number; max_usos: number | null }): Promise<Convite> {
+/**
+ * `grau_fixo` vazio = link geral (a pessoa escolhe o grau no cadastro); 'mestre_representante' = link do Mestre
+ * Representante, que o banco limita a 1 cadastro e 24 horas.
+ */
+export async function criarConvite(d: { grau_fixo: Grau | null; validade_dias: number; max_usos: number | null }): Promise<Convite> {
   const expira_em = new Date(Date.now() + d.validade_dias * 864e5).toISOString();
   const { data, error } = await supabase.from('convites')
-    .insert({ nivel_id: d.nivel_id, expira_em, max_usos: d.max_usos }).select().single();
+    .insert({ grau_fixo: d.grau_fixo, expira_em, max_usos: d.max_usos }).select().single();
   if (error) throw error;
   return data;
 }
@@ -20,8 +24,16 @@ export async function revogarConvite(id: string): Promise<void> {
   if (error) throw error;
 }
 
-export async function verificarConvite(token: string) {
+export interface ConviteVerificado {
+  valido: boolean; motivo: string; nivel_nome: string | null;
+  /** O grau já definido pelo link (link do Mestre Representante); null no link geral. */
+  grau_fixo?: Grau | null;
+  /** Link geral: a pessoa escolhe o grau. Não vem (undefined) de um banco anterior à migração 30, que não conhece grau. */
+  geral?: boolean | null;
+}
+
+export async function verificarConvite(token: string): Promise<ConviteVerificado> {
   const { data, error } = await supabase.rpc('verificar_convite', { p_token: token });
   if (error) throw error;
-  return data[0] as { valido: boolean; motivo: string; nivel_nome: string | null };
+  return data[0] as ConviteVerificado;
 }

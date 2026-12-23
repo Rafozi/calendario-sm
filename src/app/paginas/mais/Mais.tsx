@@ -7,7 +7,7 @@ import { useUltimoBackup } from '../../useVersaoMinima';
 const ITENS: [string, string, LucideIcon][] = [
   ['/mais/usuarios', 'Usuários', Users],
   ['/mais/convites', 'Convites', Link2],
-  ['/mais/niveis', 'Níveis de acesso', ShieldCheck],
+  ['/mais/niveis', 'Perfis de acesso', ShieldCheck],
   ['/mais/tipos', 'Tipos de registro', Palette],
   ['/mais/aniversarios', 'Aniversários dos Mestres', CalendarHeart],
   ['/mais/informacoes', 'Gerar informações do ano', CalendarCog],

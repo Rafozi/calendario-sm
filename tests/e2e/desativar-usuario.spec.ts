@@ -16,12 +16,13 @@ test('administrador desativa um usuário em Mais › Usuários e ele passa a ver
   await cadastrarPelaTela(page, 1, 'adm', `Adm ${RODADA}`);
   await page.goto('#/mais/usuarios', { waitUntil: 'domcontentloaded' });
   const cartao = page.locator('.cartao').filter({ hasText: emailAlvo });
-  const ativo = cartao.getByRole('checkbox');
+  const ativo = cartao.getByRole('checkbox', { name: /está ativo/ });
   await expect(ativo).toBeChecked({ timeout: 20_000 });
 
   // o próprio administrador não pode se desativar
   const eu = page.locator('.cartao').filter({ hasText: `${RODADA}-adm@exemplo.test` });
-  await expect(eu.getByRole('checkbox')).toBeDisabled();
+  await expect(eu.getByRole('checkbox', { name: /está ativo/ })).toBeDisabled();
+  await expect(eu.getByRole('checkbox', { name: /é administrador/ })).toBeDisabled();
 
   // o quadradinho só muda depois que o banco confirma, por isso click() e não uncheck()
   await ativo.click();

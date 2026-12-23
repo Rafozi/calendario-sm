@@ -1,4 +1,4 @@
-import type { Aniversario, Nivel, TipoRegistro, Usuario } from '../dominio/tipos';
+import type { Aniversario, Grau, Nivel, TipoRegistro, Usuario } from '../dominio/tipos';
 import { supabase } from './supabase';
 
 async function ok<T>(p: PromiseLike<{ data: T | null; error: unknown }>): Promise<T> {
@@ -14,8 +14,9 @@ export const salvarTipo = (t: Omit<TipoRegistro, 'id'> & { id?: string }) =>
 export const excluirTipo = (id: string) => ok(supabase.from('tipos_registro').delete().eq('id', id));
 
 export const listarNiveis = () => ok<Nivel[]>(supabase.from('niveis').select('*').order('id'));
-export const salvarNivel = (id: number, d: { horizonte_meses: number | null; ve_nao_confirmados: boolean }) =>
-  ok(supabase.from('niveis').update(d).eq('id', id));
+/** Os parâmetros de um perfil de visualização. Só o que mudou vai ao banco. */
+export const salvarNivel = (id: number, d: Partial<Pick<Nivel, 'horizonte_meses' | 've_nao_confirmados' | 'tipos_ocultos'>>) =>
+  ok(supabase.from('niveis').update(d).eq('id', id).select('id').single());
 
 export const listarAniversarios = () =>
   ok<Aniversario[]>(supabase.from('aniversarios').select('*').order('mes').order('dia'));
@@ -24,8 +25,12 @@ export const salvarAniversario = (a: Omit<Aniversario, 'id'> & { id?: string }) 
 export const excluirAniversario = (id: string) => ok(supabase.from('aniversarios').delete().eq('id', id));
 
 export const listarUsuarios = () => ok<Usuario[]>(supabase.from('usuarios').select('*').order('nome'));
-export const salvarUsuario = (id: string, d: { nivel_id: number; ativo: boolean }) =>
-  ok(supabase.from('usuarios').update(d).eq('id', id));
+/**
+ * Altera o grau (o perfil acompanha, pelo banco), o acesso de administrador ou o ativo de uma pessoa. Só administrador
+ * consegue; `.single()` faz a recusa silenciosa do banco (nenhuma linha alterada) virar erro.
+ */
+export const salvarUsuario = (id: string, d: { grau?: Grau; admin?: boolean; ativo?: boolean }) =>
+  ok(supabase.from('usuarios').update(d).eq('id', id).select('id').single());
 
 export async function buscarMeuUsuario(id: string): Promise<{ usuario: Usuario; nivel: Nivel } | null> {
   const { data, error } = await supabase.from('usuarios').select('*, nivel:niveis(*)').eq('id', id).maybeSingle();
