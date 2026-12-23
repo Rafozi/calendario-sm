@@ -6,11 +6,13 @@ import { limiteVisivel } from '../../dominio/acesso';
 import { deISO, formatarDataCurta, hojeBrasil, somarDias } from '../../dominio/datas';
 import { anteriores, proximos } from '../../dominio/lista';
 import { FILTRO_PADRAO, filtrar, type Filtro } from '../../dominio/visual';
+import { aplicarOrdemNaLista } from '../../dominio/ordem';
 import AvisoOffline from '../componentes/AvisoOffline';
 import FolhaFiltros from '../componentes/FolhaFiltros';
 import RegistroItem from '../componentes/RegistroItem';
 import { useSessao } from '../sessao';
 import { useDadosCalendario } from '../useDadosCalendario';
+import { useOrdemDoDia } from '../useOrdemDoDia';
 
 /** O que fica guardado na entrada do histórico, como texto, para comparar. */
 const chaveDoEstado = (termo: string, verAnteriores: boolean): string => (termo || verAnteriores ? JSON.stringify([termo, verAnteriores]) : '');
@@ -28,6 +30,8 @@ export default function Lista() {
   const guardado = local.state as { termo?: unknown; verAnteriores?: unknown } | null;
   const [verAnteriores, setVerAnteriores] = useState(guardado?.verAnteriores === true);
   const { tipos, registros, carregando, offlineDesde, erro, recarregar } = useDadosCalendario(somarDias(hoje, -366), somarDias(hoje, 800));
+  // dentro de cada dia, a mesma ordem do calendário (a que o nível Edição escolheu)
+  const { ordem } = useOrdemDoDia(somarDias(hoje, -366), somarDias(hoje, 800), registros);
   const porTipo = useMemo(() => new Map(tipos.map((t) => [t.id, t])), [tipos]);
   const [termo, setTermo] = useState(typeof guardado?.termo === 'string' ? guardado.termo : '');
   // Só regrava a entrada do histórico quando a busca ou o período MUDAM. Antes regravava também ao abrir a tela, e
@@ -46,7 +50,8 @@ export default function Lista() {
   const termoAdiado = useDeferredValue(termo);
   const visiveis = useMemo(() => filtrarPorNome(filtrar(registros, filtro), termoAdiado), [registros, filtro, termoAdiado]);
   const buscando = termo.trim() !== '';
-  const grupos = verAnteriores ? anteriores(visiveis, hoje) : proximos(visiveis, hoje);
+  const grupos = (verAnteriores ? anteriores(visiveis, hoje) : proximos(visiveis, hoje))
+    .map((g) => ({ ...g, itens: aplicarOrdemNaLista(g.itens, ordem) }));
 
   const filtrando = filtro.tiposOcultos.size > 0 || filtro.origem !== 'todos';
   const [verFiltros, setVerFiltros] = useState(false);

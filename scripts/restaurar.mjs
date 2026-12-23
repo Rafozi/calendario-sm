@@ -4,11 +4,11 @@
 // A tabela `usuarios` não é restaurada: depende das contas do Auth, que o backup não recria.
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { TABELAS, clienteDoAmbiente } from './backup.mjs';
+import { TABELAS, chaveDe, clienteDoAmbiente } from './backup.mjs';
 
 const LOTE = 500;
 // Colunas que apontam para usuarios (supabase/migrations/): zeradas se a pessoa não existe no destino.
-const COLUNAS_USUARIO = { convites: ['criado_por'], lotes_importacao: ['criado_por'], registros: ['criado_por'] };
+const COLUNAS_USUARIO = { convites: ['criado_por'], lotes_importacao: ['criado_por'], registros: ['criado_por'], ordem_do_dia: ['atualizado_por'] };
 // Tabelas que as migrações já preenchem com ids próprios (sementes).
 const COM_SEMENTES = ['premissas', 'tipos_registro'];
 
@@ -72,7 +72,7 @@ async function main() {
       return copia;
     });
     for (let i = 0; i < linhas.length; i += LOTE) {
-      const { error } = await cliente.from(t).upsert(linhas.slice(i, i + LOTE), { onConflict: 'id' });
+      const { error } = await cliente.from(t).upsert(linhas.slice(i, i + LOTE), { onConflict: chaveDe(t) });
       if (error) throw new Error(`Erro ao gravar ${t}: ${error.message}`);
     }
     console.log(`${t}: ${linhas.length} linhas gravadas.`);

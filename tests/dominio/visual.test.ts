@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { FILTRO_PADRAO, LEGENDA, PALETA, classificar, corDoRegistro, corDoTipo, filtrar, registrosPorDia } from '../../src/dominio/visual';
+import { FILTRO_PADRAO, LEGENDA, PALETA, agruparTipos, classificar, corDoRegistro, corDoTipo, filtrar, marcarTipos, registrosPorDia } from '../../src/dominio/visual';
 import type { Registro, TipoRegistro } from '../../src/dominio/tipos';
 
 const tipo: TipoRegistro = { id: 't1', codigo: null, nome: 'Escala', categoria: 'evento', cor: '#2563eb', e_sessao: true };
@@ -86,6 +86,24 @@ describe('paleta', () => {
   test.each(Object.entries(PALETA))('%s: ponto visível sobre o branco (3:1)', (_nome, hex) => {
     expect(contraste(rgb(hex), BRANCO)).toBeGreaterThanOrEqual(3);
   });
+  test.each(['nucleo_sessao', 'regiao_sessao'] as const)('%s: texto branco sobre a cor cheia (sessão confirmada) com AA', (chave) => {
+    expect(css).toContain('.chip.sessao:not(.pendente) { background: var(--c); color: #fff; }');
+    expect(contraste(BRANCO, rgb(PALETA[chave]))).toBeGreaterThanOrEqual(4.5);
+  });
+  test('a região é laranja (não verde) e o feriado fica longe do laranja no matiz', () => {
+    const matiz = (hex: string) => {
+      const [R, G, B] = rgb(hex).map((v) => v / 255);
+      const max = Math.max(R, G, B), min = Math.min(R, G, B), d = max - min;
+      const h = max === R ? ((G - B) / d) % 6 : max === G ? (B - R) / d + 2 : (R - G) / d + 4;
+      return (h * 60 + 360) % 360;
+    };
+    for (const tom of ['sessao', 'evento', 'informacao'] as const) {
+      const h = matiz(PALETA[`regiao_${tom}`]);
+      expect(h).toBeGreaterThanOrEqual(10); expect(h).toBeLessThanOrEqual(40);
+      const distancia = Math.abs(((matiz(PALETA.feriado) - h + 540) % 360) - 180);
+      expect(distancia).toBeGreaterThanOrEqual(35);
+    }
+  });
   test('os três tons de cada família vão do mais escuro (sessão) ao mais claro (informação), com folga entre eles', () => {
     for (const f of ['nucleo', 'regiao'] as const) {
       const [s, e, i] = (['sessao', 'evento', 'informacao'] as const).map((tom) => contraste(rgb(PALETA[`${f}_${tom}`]), BRANCO));
@@ -101,6 +119,32 @@ test('filtrar por origem e tipo', () => {
   expect(filtrar(regs, { ...FILTRO_PADRAO, origem: 'regional' }).map((x) => x.id)).toEqual(['b']);
   expect(filtrar(regs, { ...FILTRO_PADRAO, origem: 'local' }).map((x) => x.id)).toEqual(['a', 'c']);
   expect(filtrar(regs, { ...FILTRO_PADRAO, tiposOcultos: new Set(['t2']) }).map((x) => x.id)).toEqual(['a', 'b']);
+});
+
+test('marcarTipos marca e desmarca vários de uma vez, sem mexer na origem', () => {
+  const f = { tiposOcultos: new Set(['a']), origem: 'local' as const };
+  expect([...marcarTipos(f, ['b', 'c'], false).tiposOcultos].sort()).toEqual(['a', 'b', 'c']);
+  expect([...marcarTipos(f, ['a', 'b'], true).tiposOcultos]).toEqual([]);
+  expect(marcarTipos(f, ['b'], false).origem).toBe('local');
+  expect([...f.tiposOcultos]).toEqual(['a']);
+});
+
+test('agruparTipos: família, tom e ordem alfabética; o tipo "Regional" fica em Região, Eventos', () => {
+  const tipos = [
+    t({ id: 'q', nome: 'Quadro de Mestres' }), t({ id: 'd', nome: 'Direção' }),
+    t({ id: 'c', nome: 'Casamento', e_sessao: false }), t({ id: 'an', nome: 'Aniversário de Mestre', ...INFO }),
+    t({ id: 'r', codigo: 'regional', nome: 'Regional', e_sessao: false }),
+    t({ id: 'ri', codigo: 'regional_info', nome: 'Informação Regional', ...INFO }),
+    t({ id: 'rs', codigo: 'regional_sessao', nome: 'Sessão Regional', e_sessao: false }),
+    t({ id: 'f', codigo: 'feriado', nome: 'Feriado', ...INFO }), t({ id: 'l', codigo: 'lua', nome: 'Fase da Lua', ...INFO }),
+  ];
+  const g = agruparTipos(tipos).map((f) => [f.nome, f.grupos.map((x) => [x.grupo, x.tipos.map((y) => y.id)])]);
+  expect(g).toEqual([
+    ['Núcleo', [['Sessões', ['d', 'q']], ['Eventos', ['c']], ['Informações', ['an']]]],
+    ['Região', [['Sessões', ['rs']], ['Eventos', ['r']], ['Informações', ['ri']]]],
+    ['Outros', [['Fase da lua', ['l']], ['Feriado', ['f']]]],
+  ]);
+  expect(agruparTipos([t({ id: 'x', nome: 'Escala' })]).map((f) => f.nome)).toEqual(['Núcleo']);
 });
 
 test('registrosPorDia aceita vários no mesmo dia', () => {

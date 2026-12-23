@@ -83,7 +83,8 @@ test('importar a agenda regional por CSV: prévia com duplicado e alerta, gravar
   await expect(dia).toContainText(`${RODADA} Sessão de Escala`);
 
   // o registro regional abre na tela normal de registro, com Salvar e Excluir
-  await dia.getByRole('button', { name: new RegExp(`${RODADA} Encontro de exemplo`) }).click();
+  // `^`: a alça de mudar a ordem do dia ("Mudar a ordem de …") também tem o título no nome
+  await dia.getByRole('button', { name: new RegExp(`^${RODADA} Encontro de exemplo`) }).click();
   await expect(page.getByRole('heading', { name: 'Editar registro' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('Veio da agenda regional (importado).')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Excluir' })).toBeVisible();

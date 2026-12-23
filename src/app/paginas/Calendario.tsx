@@ -4,14 +4,16 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { disponivelEm, limiteVisivel, mesBloqueado } from '../../dominio/acesso';
 import type { Registro } from '../../dominio/tipos';
 import { DIAS_SEMANA_CURTOS, NOMES_MESES, deISO, diaDaSemana, formatarDataCurta, gradeDoMes, hojeBrasil } from '../../dominio/datas';
-import { FILTRO_PADRAO, classificar, corDoRegistro, ehPendente, filtrar, registrosPorDia, type Filtro } from '../../dominio/visual';
+import { FILTRO_PADRAO, classificar, corDoRegistro, ehPendente, filtrar, type Filtro } from '../../dominio/visual';
+import { idsParaGravar, ordenarDia, registrosPorDiaOrdenados } from '../../dominio/ordem';
 import AvisoOffline from '../componentes/AvisoOffline';
 import BuscaRegistros from '../componentes/BuscaRegistros';
 import FolhaFiltros from '../componentes/FolhaFiltros';
 import OfertaBiometria from '../componentes/OfertaBiometria';
-import RegistroItem from '../componentes/RegistroItem';
+import ListaOrdenavel from '../componentes/ListaOrdenavel';
 import { useSessao } from '../sessao';
 import { useDadosCalendario } from '../useDadosCalendario';
+import { useOnline, useOrdemDoDia } from '../useOrdemDoDia';
 import { plural } from '../../dominio/plural';
 import { avisar } from '../componentes/Retorno';
 
@@ -73,7 +75,10 @@ export default function Calendario() {
   const grade = useMemo(() => gradeDoMes(ano, mes), [ano, mes]);
   const { tipos, registros, carregando, offlineDesde, erro, recarregar } = useDadosCalendario(grade[0][0], grade.at(-1)![6]);
   const porTipo = useMemo(() => new Map(tipos.map((t) => [t.id, t])), [tipos]);
-  const porDia = useMemo(() => registrosPorDia(filtrar(registros, filtro)), [registros, filtro]);
+  // a ordem escolhida para os dias com mais de um registro (src/dominio/ordem.ts): vale para a lista do dia, os chips e os pontos
+  const { ordem, gravar: gravarOrdem } = useOrdemDoDia(grade[0][0], grade.at(-1)![6], registros);
+  const online = useOnline();
+  const porDia = useMemo(() => registrosPorDiaOrdenados(filtrar(registros, filtro), ordem), [registros, filtro, ordem]);
   const limite = nivel ? limiteVisivel(nivel, hoje) : null;
   const bloqueado = mesBloqueado(ano, mes, limite);
   const filtrando = filtro.tiposOcultos.size > 0 || filtro.origem !== 'todos';
@@ -85,6 +90,12 @@ export default function Calendario() {
   };
   const irParaHoje = () => mostrar(deISO(hoje), hoje);
   const doDia = diaAberto ? porDia.get(diaAberto) ?? [] : [];
+  /** A pessoa arrumou a lista do dia: grava a ordem nova, mantendo no lugar o que os filtros escondem. */
+  const mudarOrdem = (visiveis: string[]) => {
+    if (!diaAberto) return;
+    const todos = ordenarDia(registros.filter((r) => r.data === diaAberto), ordem.get(diaAberto)).map((r) => r.id);
+    void gravarOrdem(diaAberto, idsParaGravar(todos, visiveis));
+  };
   const escolherDaBusca = (r: Registro) => {
     // o resultado pode ser de um tipo ou de uma origem que os filtros escondem: o dia abriria com "Nada marcado".
     // Tira do filtro só o que esconde este registro, e avisa.
@@ -207,12 +218,9 @@ export default function Calendario() {
               {doDia.length === 0
                 ? <p className="vazio">{alemDoLimite(diaAberto) ? 'Este dia ainda não está disponível.' : 'Nada marcado neste dia.'}</p>
                 : (
-                  <div className="lista-linhas">
-                    {doDia.map((r) => (
-                      <RegistroItem key={r.id} registro={r} tipo={porTipo.get(r.tipo_id)} semData
-                        aoClicar={editor && r.origem !== 'calculado' ? () => navegar(`/registrar/${r.id}`) : undefined} />
-                    ))}
-                  </div>
+                  <ListaOrdenavel registros={doDia} porTipo={porTipo} podeOrdenar={editor}
+                    semInternet={!online || offlineDesde !== null} aoMudar={mudarOrdem}
+                    aoClicar={(r) => (editor && r.origem !== 'calculado' ? () => navegar(`/registrar/${r.id}`) : undefined)} />
                 )}
             </div>
           )}

@@ -1,18 +1,27 @@
-import { FILTRO_PADRAO, LEGENDA, PALETA, corDoTipo, type Filtro } from '../../dominio/visual';
+import { useEffect, useRef } from 'react';
+import { agruparTipos, marcarTipos, type Filtro } from '../../dominio/visual';
 import type { TipoRegistro } from '../../dominio/tipos';
 
 /**
- * Painel de filtros. A legenda explica as cores (a cor diz se é do núcleo ou da região; o tom, se é sessão, evento ou
- * informação) e cada tipo é uma pílula com a cor calculada.
+ * Painel de filtros. Os tipos vêm arrumados por família (Núcleo, Região, Outros) e, dentro dela, por tom (Sessões,
+ * Eventos, Informações): o título de cada tom tem o ponto da cor, e assim os grupos já servem de legenda. Cada família
+ * tem uma caixa que marca ou desmarca todos os seus tipos (fica "pela metade" quando só parte está marcada), e no topo
+ * há "Marcar todos" e "Desmarcar todos".
  */
 export default function Filtros({ tipos, filtro, aoMudar }: { tipos: TipoRegistro[]; filtro: Filtro; aoMudar(f: Filtro): void }) {
-  const alternar = (id: string) => {
-    const s = new Set(filtro.tiposOcultos);
-    if (s.has(id)) s.delete(id); else s.add(id);
-    aoMudar({ ...filtro, tiposOcultos: s });
+  const familias = agruparTipos(tipos);
+  const todos = tipos.map((t) => t.id);
+  const marcados = todos.filter((id) => !filtro.tiposOcultos.has(id)).length;
+  const pilula = (t: TipoRegistro, cor: string) => {
+    const oculto = filtro.tiposOcultos.has(t.id);
+    return (
+      <label key={t.id} className={oculto ? 'oculto' : ''}>
+        <input type="checkbox" checked={!oculto} onChange={() => aoMudar(marcarTipos(filtro, [t.id], oculto))} />
+        <span className="ponto" style={{ background: cor }} aria-hidden />
+        {t.nome}
+      </label>
+    );
   };
-  const filtrando = filtro.tiposOcultos.size > 0 || filtro.origem !== 'todos';
-  const visiveis = tipos.filter((t) => t.codigo !== 'regional');
   return (
     <div className="cartao filtros-painel">
       <div className="topo">
@@ -21,32 +30,52 @@ export default function Filtros({ tipos, filtro, aoMudar }: { tipos: TipoRegistr
             <option value="todos">Local e regional</option><option value="local">Só local</option><option value="regional">Só regional</option>
           </select>
         </label>
-        {filtrando && (
-          <button type="button" className="fantasma pequeno" onClick={() => aoMudar(FILTRO_PADRAO)}>Mostrar tudo</button>
-        )}
+        <div className="marcar-todos">
+          <button type="button" className="fantasma pequeno" disabled={marcados === todos.length}
+            onClick={() => aoMudar(marcarTipos(filtro, todos, true))}>Marcar todos</button>
+          <button type="button" className="fantasma pequeno" disabled={marcados === 0}
+            onClick={() => aoMudar(marcarTipos(filtro, todos, false))}>Desmarcar todos</button>
+        </div>
       </div>
-      <dl className="legenda-cores" aria-label="O que as cores querem dizer">
-        {LEGENDA.map((f) => (
-          <div key={f.nome}>
-            <dt>{f.nome}</dt>
-            {f.itens.map((i) => (
-              <dd key={i.chave}><span className="ponto" style={{ background: PALETA[i.chave] }} aria-hidden />{i.nome}</dd>
-            ))}
-          </div>
-        ))}
-      </dl>
-      <div className="tipos" role="group" aria-label="Tipos de registro">
-        {visiveis.map((t) => {
-          const oculto = filtro.tiposOcultos.has(t.id);
-          return (
-            <label key={t.id} className={oculto ? 'oculto' : ''}>
-              <input type="checkbox" checked={!oculto} onChange={() => alternar(t.id)} />
-              <span className="ponto" style={{ background: corDoTipo(t) }} aria-hidden />
-              {t.nome}
-            </label>
-          );
-        })}
-      </div>
+      {todos.length > 0 && marcados === 0 && (
+        <p className="sutil nenhum-tipo" role="status">Nenhum tipo marcado: o calendário fica vazio.</p>
+      )}
+      {familias.map((f) => {
+        const ids = f.grupos.flatMap((g) => g.tipos.map((t) => t.id));
+        const n = ids.filter((id) => !filtro.tiposOcultos.has(id)).length;
+        return (
+          <fieldset key={f.chave} className={`familia ${f.chave}`}>
+            <legend>
+              <CaixaFamilia nome={f.nome} marcados={n} total={ids.length}
+                aoMudar={(marcar) => aoMudar(marcarTipos(filtro, ids, marcar))} />
+            </legend>
+            {f.titulos ? f.grupos.map((g) => (
+              <div key={g.chave} className="tom">
+                <span className="tom-titulo"><span className="ponto" style={{ background: g.cor }} aria-hidden />{g.grupo}</span>
+                <div className="tipos" role="group" aria-label={`${f.nome}: ${g.grupo}`}>{g.tipos.map((t) => pilula(t, g.cor))}</div>
+              </div>
+            )) : (
+              // "Outros" (lua e feriado): um tipo por tom, então sem títulos e tudo numa linha só
+              <div className="tipos" role="group" aria-label={f.nome}>{f.grupos.flatMap((g) => g.tipos.map((t) => pilula(t, g.cor)))}</div>
+            )}
+          </fieldset>
+        );
+      })}
     </div>
+  );
+}
+
+/** Caixa da família: marcada se todos os tipos estão marcados, "pela metade" se só alguns. */
+function CaixaFamilia({ nome, marcados, total, aoMudar }: { nome: string; marcados: number; total: number; aoMudar(marcar: boolean): void }) {
+  const caixa = useRef<HTMLInputElement>(null);
+  const parcial = marcados > 0 && marcados < total;
+  useEffect(() => { if (caixa.current) caixa.current.indeterminate = parcial; }, [parcial]);
+  return (
+    <label className="familia-caixa">
+      <input ref={caixa} type="checkbox" checked={marcados === total} aria-checked={parcial ? 'mixed' : undefined}
+        onChange={() => aoMudar(marcados < total)} />
+      {nome}
+      <small>{marcados === total ? 'todos' : marcados === 0 ? 'nenhum' : `${marcados} de ${total}`}</small>
+    </label>
   );
 }

@@ -8,15 +8,20 @@ import { pathToFileURL } from 'node:url';
 
 // Cópia de TABELAS_BACKUP (src/dados/tabelasBackup.ts), na ordem de restauração.
 // O teste tests/integracao/backup.test.ts confere que as duas listas são iguais.
-export const TABELAS = ['niveis', 'tipos_registro', 'aniversarios', 'convites', 'usuarios', 'premissas', 'lotes_importacao', 'registros'];
+export const TABELAS = ['niveis', 'tipos_registro', 'aniversarios', 'convites', 'usuarios', 'premissas', 'lotes_importacao', 'registros', 'ordem_do_dia'];
+// Coluna que identifica a linha, quando não é `id` (cópia de CHAVE_BACKUP em src/dados/tabelasBackup.ts).
+export const CHAVES = { ordem_do_dia: 'data' };
+export const chaveDe = (tabela) => CHAVES[tabela] ?? 'id';
 
 const LOTE = 1000;
 
-/** Lê a tabela inteira, de 1000 em 1000 linhas, ordenada pela chave primária. */
+/** Lê a tabela inteira, de 1000 em 1000 linhas, ordenada pela chave (`id`, ou `data` na ordem do dia). */
 async function lerTabela(cliente, tabela) {
   const linhas = [];
   for (let de = 0; ; de += LOTE) {
-    const { data, error } = await cliente.from(tabela).select('*').order('id').range(de, de + LOTE - 1);
+    const { data, error } = await cliente.from(tabela).select('*').order(chaveDe(tabela)).range(de, de + LOTE - 1);
+    // banco anterior à migração 28 (sem a tabela da ordem do dia): o backup sai sem ela
+    if (error && tabela === 'ordem_do_dia' && (error.code === 'PGRST205' || error.code === '42P01')) return [];
     if (error) throw new Error(`Erro ao ler ${tabela}: ${error.message}`);
     linhas.push(...data);
     if (data.length < LOTE) return linhas;

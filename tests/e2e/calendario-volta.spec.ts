@@ -63,8 +63,8 @@ test('o Calendário volta do formulário no mesmo mês e com o mesmo dia aberto;
   // busca com o tipo do registro escondido nos filtros: o filtro é ajustado e o registro aparece no dia
   await page.getByRole('button', { name: /Filtros/ }).click();
   // a caixa fica escondida atrás do rótulo (etiqueta colorida): o toque é no rótulo
-  await page.getByRole('group', { name: 'Tipos de registro' }).locator('label').filter({ hasText: /^\s*Casamento\s*$/ }).click();
-  await expect(page.getByRole('group', { name: 'Tipos de registro' }).getByLabel('Casamento', { exact: true })).not.toBeChecked();
+  await page.getByRole('group', { name: 'Núcleo: Eventos' }).locator('label').filter({ hasText: /^\s*Casamento\s*$/ }).click();
+  await expect(page.getByRole('group', { name: 'Núcleo: Eventos' }).getByLabel('Casamento', { exact: true })).not.toBeChecked();
   await expect(page.locator('.dia-aberto').getByText(nome)).toHaveCount(0);
   // abrir a busca fecha os filtros (no computador eles não têm o botão Pronto)
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();

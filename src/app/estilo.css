@@ -1,7 +1,7 @@
 /* Calendário Samaúma: claro, grafite e um único verde (da samaúma) para ação, seleção e "hoje".
    As cores dos registros ficam em src/dominio/visual.ts (PALETA) e chegam aqui pela variável --c: azul para o núcleo e
-   roxo para a região, cada um em três tons (sessão, evento, informação); cinza-ardósia para a lua; vermelho-rosado para
-   o feriado. Nenhum registro é verde. Se mudar a fórmula do chip (72% com preto sobre 13% com branco), mude também o
+   laranja para a região, cada um em três tons (sessão, evento, informação); cinza-ardósia para a lua; carmim para o
+   feriado. Nenhum registro é verde. Se mudar a fórmula do chip (72% com preto sobre 13% com branco), mude também o
    teste de contraste em tests/dominio/visual.test.ts. */
 :root {
   --fundo: #f6f7f5;
@@ -170,25 +170,37 @@ a.linha > svg:last-child { color: var(--texto-3); width: 18px; height: 18px; }
   .cabecalho .acoes button.pequeno:not(.icone) { padding-inline: .6rem; }
 }
 .filtros-painel { margin: -.5rem 0 1.25rem; }
-.filtros-painel .tipos { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+.filtros-painel .topo { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; }
+.filtros-painel .marcar-todos { display: flex; gap: .25rem; margin-right: -.5rem; }
+.filtros-painel .marcar-todos button { padding-inline: .6rem; }
+.filtros-painel .nenhum-tipo { margin: .5rem 0 0; font-size: .8125rem; }
+/* Tipos por família (Núcleo, Região, Outros) e tom (Sessões, Eventos, Informações): os títulos dos tons, com o ponto
+   da cor, servem de legenda. No celular o título fica em cima das pílulas; a partir de 600 px, à esquerda. */
+.filtros-painel .familia { border: 0; border-top: 1px solid var(--borda); margin: .75rem 0 0; padding: .6rem 0 0; min-width: 0; }
+.filtros-painel .familia legend { padding: 0; float: left; width: 100%; margin-bottom: .35rem; }
+.filtros-painel .familia legend + * { clear: both; }
+.filtros-painel .familia > .tipos { margin-top: .45rem; }
+.familia-caixa { display: inline-flex; align-items: center; gap: .5rem; font-weight: 650; font-size: .875rem; cursor: pointer; }
+.familia-caixa small { font-weight: 500; font-size: .75rem; color: var(--texto-3); }
+.filtros-painel .tom { display: grid; gap: .3rem; margin-top: .45rem; }
+.filtros-painel .tom-titulo { display: inline-flex; align-items: center; gap: .35rem; font-size: .75rem; font-weight: 600;
+  color: var(--texto-2); }
+.filtros-painel .tom-titulo .ponto { width: 10px; height: 10px; }
+@media (min-width: 600px) {
+  .filtros-painel .tom { grid-template-columns: 6.5rem minmax(0, 1fr); align-items: start; gap: .6rem; }
+  .filtros-painel .tom-titulo { min-height: 30px; }
+}
+.filtros-painel .tipos { display: flex; flex-wrap: wrap; gap: .35rem; }
 .filtros-painel .tipos label { display: inline-flex; align-items: center; gap: .4rem; font-weight: 500; font-size: .8125rem;
-  padding: .3rem .65rem; border: 1px solid var(--borda); border-radius: 999px; background: var(--superficie); cursor: pointer; }
+  min-height: 30px; padding: .2rem .6rem; border: 1px solid var(--borda); border-radius: 999px; background: var(--superficie);
+  cursor: pointer; }
 .filtros-painel .tipos label.oculto { color: var(--texto-3); background: transparent; text-decoration: line-through; }
+.filtros-painel .tipos label.oculto .ponto { opacity: .35; }
 .filtros-painel .tipos input { position: absolute; opacity: 0; pointer-events: none; }
 .filtros-painel .tipos label:has(input:focus-visible) { box-shadow: var(--foco); }
-.filtros-painel .topo { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; }
-/* legenda das cores: uma linha por família (Núcleo, Região, Outros); em 320 px cada linha cabe sem quebrar */
-.legenda-cores { display: grid; gap: .3rem; margin: .75rem 0 0; font-size: .8125rem; color: var(--texto-2); }
-.legenda-cores > div { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .7rem; }
-.legenda-cores dt { font-weight: 600; color: var(--texto); min-width: 3.6rem; }
-.legenda-cores dd { margin: 0; display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
-.legenda-cores .ponto { width: 10px; height: 10px; }
 @media (max-width: 359px) {
-  .legenda-cores { font-size: .75rem; }
-  .legenda-cores > div { column-gap: .45rem; }
-  .legenda-cores dt { min-width: 3.1rem; }
-  .legenda-cores dd { gap: .25rem; }
-  .legenda-cores .ponto { width: 8px; height: 8px; }
+  .filtros-painel .marcar-todos button { padding-inline: .45rem; font-size: .8125rem; }
+  .filtros-painel .tipos label { font-size: .75rem; padding-inline: .5rem; }
 }
 .cor-do-tipo { display: flex; align-items: baseline; gap: .5rem; }
 .filtros-painel .origem { display: flex; align-items: center; gap: .6rem; font-size: .875rem; }
@@ -396,6 +408,8 @@ label.alvo-toque { display: inline-flex; align-items: center; justify-content: c
   .alerta a.abrir, .link-cancelar { position: relative; }
   .alerta a.abrir::after, .link-cancelar::after { content: ''; position: absolute; inset: -13px -6px; }
   .filtros-painel .tipos label { min-height: 44px; }
+  .familia-caixa { min-height: 44px; }
+  .filtros-painel .marcar-todos button { min-height: 44px; }
 }
 @media (pointer: coarse) and (min-width: 900px) {
   .pendente-linha > .alvo-toque { margin: -13.5px; }
@@ -717,3 +731,23 @@ select[aria-invalid='true'] { border-color: var(--erro); }
 .lotes-importacao .linha { flex-wrap: wrap; }
 .lotes-importacao .linha button { min-height: 44px; }
 /* ===== Importar regional — fim ===== */
+
+/* ---------- Ordem do dia (arrastar na lista do dia aberto) ---------- */
+.dica-ordem { margin: -.25rem 0 .5rem; }
+.lista-linhas.ordenavel { overflow: visible; }
+.lista-linhas .linha-dia { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); align-items: stretch; background: var(--superficie);
+  position: relative; }
+/* só durante o arrasto as outras linhas deslizam para abrir a vaga; ao soltar, a ordem nova entra sem animação */
+.lista-linhas.arrastando .linha-dia { transition: transform .18s ease; }
+.lista-linhas .linha-dia:first-child { border-radius: var(--r-cartao) var(--r-cartao) 0 0; }
+.lista-linhas .linha-dia:last-child { border-radius: 0 0 var(--r-cartao) var(--r-cartao); }
+.lista-linhas .linha-dia > .registro { padding-left: .25rem; background: transparent; }
+.lista-linhas .alca { min-height: 44px; height: 100%; width: 2.75rem; padding: 0; border: none; border-radius: 0; background: transparent;
+  color: var(--texto-3); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.lista-linhas .alca:active { transform: none; cursor: grabbing; }
+@media (hover: hover) { .lista-linhas .alca:hover { background: var(--superficie-2); color: var(--texto); } }
+.lista-linhas .alca:focus-visible { box-shadow: inset 0 0 0 3px rgb(31 90 61 / .35); }
+.lista-linhas.arrastando .linha-dia { user-select: none; -webkit-user-select: none; }
+.lista-linhas .linha-dia.em-arrasto { z-index: 2; transition: none; box-shadow: 0 6px 18px rgb(0 0 0 / .14); border-radius: var(--r-controle); }
+@media (prefers-reduced-motion: reduce) { .lista-linhas.arrastando .linha-dia { transition: none; } }
+.so-leitor { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

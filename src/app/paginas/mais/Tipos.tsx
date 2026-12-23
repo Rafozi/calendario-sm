@@ -78,7 +78,7 @@ export default function Tipos() {
         </label>
         <p className="sutil cor-do-tipo">
           <span className="ponto grande" style={{ background: corDoTipo(edit) }} aria-hidden />
-          A cor não se escolhe: ela diz se o registro é do núcleo ou da região, e o tom diz se é sessão, evento ou informação.
+          A cor não se escolhe: azul é do núcleo e laranja é da região. O tom mais escuro é sessão, o médio é evento e o mais claro é informação.
         </p>
         {edit.categoria === 'evento' && (
           <label className="marcar">

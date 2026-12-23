@@ -119,13 +119,16 @@ describe('editor: toda rota abre sem cair na fronteira de erro', () => {
     expect(ponto('Data comemorativa')).toBe(rgb(PALETA.nucleo_informacao));
   });
 
-  it('Calendário, painel de filtros: a legenda mostra as famílias e os tons', async () => {
+  it('Calendário, painel de filtros: os tipos vêm por família e tom, e os títulos servem de legenda', async () => {
     await abrir('/');
     await clicar(botao(/Filtros/)!);
-    const legenda = document.querySelector('.legenda-cores')!;
-    expect([...legenda.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Núcleo', 'Região', 'Outros']);
-    expect([...legenda.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(
-      ['sessão', 'evento', 'informação', 'sessão', 'evento', 'informação', 'lua', 'feriado']);
+    const familias = [...document.querySelectorAll('fieldset.familia')];
+    // o banco de mentira não tem tipos regionais: a família Região não aparece
+    expect(familias.map((f) => f.querySelector('legend label')?.firstChild?.nextSibling?.textContent)).toEqual(['Núcleo', 'Outros']);
+    expect([...familias[0].querySelectorAll('.tom-titulo')].map((d) => d.textContent)).toEqual(['Sessões', 'Informações']);
+    expect(familias[1].textContent).toContain('Lua');
+    expect(botao('Marcar todos')).toBeTruthy();
+    expect(botao('Desmarcar todos')).toBeTruthy();
     expect(texto()).toContain('Local e regional');
   });
 

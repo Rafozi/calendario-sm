@@ -53,6 +53,13 @@ A migração 27 (Sessão Regional) subiu só `versao_banco` e `VERSAO_BANCO_ESPE
 registro de origem regional já gerava o alerta e já era evitado pelo Gerar. Enquanto a 27 não entra em produção, o editor vê "O banco
 ainda não recebeu a última atualização", o Gerar fica bloqueado e importar uma linha com o jeito Sessão é recusado pelo banco.
 
+A migração 28 (ordem do dia) subiu só `versao_banco` e `VERSAO_BANCO_ESPERADA`. Ela cria a tabela `ordem_do_dia` (uma linha por
+dia, com a lista de ids na ordem escolhida pelo nível Edição; quem lê registros lê a ordem, só Edição grava) e não mexe nos
+registros. Não mexe em `versao_minima` nem em `VERSAO_APP` (continuam em 26): o app anterior não lê a tabela e mostra a ordem de
+sempre (hora, depois título). Enquanto a 28 não entra em produção, o app novo também mostra a ordem de sempre, sem erro; o editor
+vê "O banco ainda não recebeu a última atualização", o Gerar fica bloqueado e arrastar para mudar a ordem avisa que não gravou.
+O backup (app e script semanal) já inclui a tabela e, num banco sem ela, sai sem ela.
+
 ## O que os testes conferem sozinhos
 `npm test` barra a publicação se o processo acima for esquecido:
 - `tests/dados/processoDeVersao.test.ts`
