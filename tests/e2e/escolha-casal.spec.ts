@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { RODADA, admin, criarConvite, limpar } from '../integracao/ambiente';
+import { RODADA, admin, limpar } from '../integracao/ambiente';
+import { cadastrarPelaTela } from './apoio/cadastro';
 
 test.afterAll(async () => {
   await admin.from('registros').delete().like('titulo', `${RODADA}%`);
@@ -21,12 +22,7 @@ test('semestre com dois 5º sábados: escolher o mês da Sessão de Casal confir
   const marco = regs!.find((r) => r.data === '2047-03-30')!.id;
   const junho = regs!.find((r) => r.data === '2047-06-29')!.id;
 
-  const convite = await criarConvite(1);
-  await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Nome').fill('Pessoa Casal');
-  await page.getByLabel('E-mail').fill(`${RODADA}-casal@exemplo.test`);
-  await page.getByLabel(/Senha/).fill('senha-de-teste-123');
-  await page.getByRole('button', { name: 'Criar acesso' }).click();
+  await cadastrarPelaTela(page, 1, 'casal', 'Pessoa Casal');
   await expect(page.getByRole('link', { name: /^Registrar/ })).toBeVisible({ timeout: 20_000 });
 
   await page.goto('#/registrar');

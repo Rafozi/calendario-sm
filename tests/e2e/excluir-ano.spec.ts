@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { anoDePlanejamento } from '../../src/dominio/datas';
-import { RODADA, admin, criarConvite, limpar } from '../integracao/ambiente';
+import { admin, limpar } from '../integracao/ambiente';
+import { cadastrarPelaTela } from './apoio/cadastro';
 
 const ANO = 2045;
 test.afterAll(async () => {
@@ -10,13 +11,7 @@ test.afterAll(async () => {
 
 test('gera um ano com Escalas confirmadas e depois exclui o ano', async ({ page }) => {
   test.setTimeout(120_000);
-  const convite = await criarConvite(1);
-  await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Nome').fill('Pessoa Ano');
-  await page.getByLabel('E-mail').fill(`${RODADA}-ano@exemplo.test`);
-  await page.getByLabel(/Senha/).fill('senha-de-teste-123');
-  await page.getByRole('button', { name: 'Criar acesso' }).click();
-  await expect(page.getByRole('link', { name: 'Calendário' })).toBeVisible({ timeout: 20_000 });
+  await cadastrarPelaTela(page, 1, 'ano', 'Pessoa Ano');
 
   await page.getByRole('link', { name: 'Premissas' }).click();
   for (let a = anoDePlanejamento(); a < ANO; a++) await page.getByRole('button', { name: 'Próximo ano' }).click();

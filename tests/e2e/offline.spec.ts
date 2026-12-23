@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { RODADA, admin, criarConvite, limpar } from '../integracao/ambiente';
+import { RODADA, admin, limpar } from '../integracao/ambiente';
+import { cadastrarPelaTela } from './apoio/cadastro';
 
 test.afterAll(async () => {
   await admin.from('registros').delete().like('titulo', `${RODADA}%`);
@@ -25,13 +26,7 @@ async function vencerToken(page: Page) {
 
 test('sem internet e com o token vencido, o app abre na hora com a cópia e Sair funciona', async ({ page }) => {
   test.setTimeout(90_000);
-  const convite = await criarConvite(1);
-  await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Nome').fill('Pessoa Offline');
-  await page.getByLabel('E-mail').fill(`${RODADA}-off@exemplo.test`);
-  await page.getByLabel(/Senha/).fill('senha-de-teste-123');
-  await page.getByRole('button', { name: 'Criar acesso' }).click();
-  await expect(page.getByRole('link', { name: 'Calendário' })).toBeVisible({ timeout: 20_000 });
+  await cadastrarPelaTela(page, 1, 'off', 'Pessoa Offline');
 
   // um registro na Lista, para conferir que o conteúdo (não só a aba) aparece sem internet
   const { data: tipo } = await admin.from('tipos_registro').select('id').eq('nome', 'Sessão Extra (irmandade)').single();

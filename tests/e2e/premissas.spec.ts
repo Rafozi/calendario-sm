@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { RODADA, admin, criarConvite, limpar } from '../integracao/ambiente';
+import { RODADA, admin, limpar } from '../integracao/ambiente';
+import { cadastrarPelaTela } from './apoio/cadastro';
 
 test.afterAll(async () => {
   await limpar();
@@ -9,14 +10,7 @@ test.afterAll(async () => {
 test('premissa criada pela tela gera alerta no Registrar e pode ser excluída', async ({ page }) => {
   test.setTimeout(90_000);
   const descricao = `${RODADA} Casamento só no sábado`;
-  const convite = await criarConvite(1);
-
-  await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Nome').fill('Pessoa E2E Premissas');
-  await page.getByLabel('E-mail').fill(`${RODADA}-premissas@exemplo.test`);
-  await page.getByLabel(/Senha/).fill('senha-de-teste-123');
-  await page.getByRole('button', { name: 'Criar acesso' }).click();
-  await expect(page.getByRole('link', { name: 'Calendário' })).toBeVisible({ timeout: 20_000 });
+  await cadastrarPelaTela(page, 1, 'premissas', 'Pessoa E2E Premissas');
 
   // Criar a premissa pela tela
   await page.goto('#/premissas', { waitUntil: 'domcontentloaded' });

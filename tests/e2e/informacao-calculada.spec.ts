@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { RODADA, admin, criarConvite, limpar } from '../integracao/ambiente';
+import { RODADA, admin, limpar } from '../integracao/ambiente';
+import { cadastrarPelaTela } from './apoio/cadastro';
 
 test.afterAll(async () => {
   await admin.from('registros').delete().like('titulo', `${RODADA}%`);
@@ -15,12 +16,7 @@ test('informação calculada abre só para leitura e não se cria à mão', asyn
   }).select('id').single();
   expect(error).toBeNull();
 
-  const convite = await criarConvite(1);
-  await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Nome').fill('Pessoa Leitura');
-  await page.getByLabel('E-mail').fill(`${RODADA}-leit@exemplo.test`);
-  await page.getByLabel(/Senha/).fill('senha-de-teste-123');
-  await page.getByRole('button', { name: 'Criar acesso' }).click();
+  await cadastrarPelaTela(page, 1, 'leit', 'Pessoa Leitura');
   await expect(page.getByRole('link', { name: /^Registrar/ })).toBeVisible({ timeout: 20_000 });
 
   await page.goto(`#/registrar/${reg!.id}`);

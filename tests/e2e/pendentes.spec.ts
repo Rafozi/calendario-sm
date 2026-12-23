@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { RODADA, admin, criarConvite, limpar } from '../integracao/ambiente';
+import { RODADA, admin, limpar } from '../integracao/ambiente';
+import { cadastrarPelaTela } from './apoio/cadastro';
 
 test.afterAll(async () => {
   await limpar();
@@ -17,14 +18,7 @@ test('confirmar e descartar pendentes na caixa do Registrar', async ({ page }) =
     { tipo_id: t!.id, data: '2031-02-15', titulo: tituloB, status: 'pendente', origem: 'motor' },
   ]);
   if (erroInsert) throw erroInsert;
-  const convite = await criarConvite(1);
-
-  await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Nome').fill('Pessoa E2E Pendentes');
-  await page.getByLabel('E-mail').fill(`${RODADA}-pendentes@exemplo.test`);
-  await page.getByLabel(/Senha/).fill('senha-de-teste-123');
-  await page.getByRole('button', { name: 'Criar acesso' }).click();
-  await expect(page.getByRole('link', { name: 'Calendário' })).toBeVisible({ timeout: 20_000 });
+  await cadastrarPelaTela(page, 1, 'pendentes', 'Pessoa E2E Pendentes');
 
   await page.getByRole('link', { name: 'Registrar' }).click();
   const linhaA = page.locator('.pendente-linha').filter({ hasText: tituloA });

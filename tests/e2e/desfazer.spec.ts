@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { RODADA, admin, criarConvite, limpar } from '../integracao/ambiente';
+import { RODADA, admin, limpar } from '../integracao/ambiente';
+import { cadastrarPelaTela } from './apoio/cadastro';
 
 const DATAS = ['2046-03-02', '2046-03-09', '2046-03-16'];
 test.afterAll(async () => {
@@ -15,12 +16,7 @@ test('Confirmar o mês pode ser desfeito', async ({ page }) => {
   })));
   expect(error).toBeNull();
 
-  const convite = await criarConvite(1);
-  await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Nome').fill('Pessoa Desfazer');
-  await page.getByLabel('E-mail').fill(`${RODADA}-desf@exemplo.test`);
-  await page.getByLabel(/Senha/).fill('senha-de-teste-123');
-  await page.getByRole('button', { name: 'Criar acesso' }).click();
+  await cadastrarPelaTela(page, 1, 'desf', 'Pessoa Desfazer');
   await page.getByRole('link', { name: 'Registrar' }).click({ timeout: 20_000 });
 
   const mes = page.locator('section', { has: page.getByRole('heading', { name: 'Março de 2046' }) }).last();

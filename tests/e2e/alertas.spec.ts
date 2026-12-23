@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { RODADA, admin, criarConvite, limpar } from '../integracao/ambiente';
+import { RODADA, admin, limpar } from '../integracao/ambiente';
+import { cadastrarPelaTela } from './apoio/cadastro';
 
 test.afterAll(limpar);
 
@@ -10,14 +11,7 @@ test('registrar Sessão Instrutiva perto demais da anterior mostra alerta obriga
     .from('registros')
     .insert({ tipo_id: t!.id, data: '2027-03-07', titulo: `${RODADA} instrutiva base` });
   if (erroInsert) throw erroInsert;
-  const convite = await criarConvite(1);
-
-  await page.goto(`#/convite/${convite.token}`);
-  await page.getByLabel('Nome').fill('Pessoa E2E Alertas');
-  await page.getByLabel('E-mail').fill(`${RODADA}-alertas@exemplo.test`);
-  await page.getByLabel(/Senha/).fill('senha-de-teste-123');
-  await page.getByRole('button', { name: 'Criar acesso' }).click();
-  await expect(page.getByRole('link', { name: 'Calendário' })).toBeVisible({ timeout: 20_000 });
+  await cadastrarPelaTela(page, 1, 'alertas', 'Pessoa E2E Alertas');
 
   await page.goto('#/registrar/novo?data=2027-04-25');
   await page.getByLabel('Tipo').selectOption({ label: 'Sessão Instrutiva' });

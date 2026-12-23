@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { RODADA, admin, criarConvite, limpar } from '../integracao/ambiente';
+import { RODADA, admin, limpar } from '../integracao/ambiente';
+import { cadastrarPelaTela } from './apoio/cadastro';
 
 test.afterAll(async () => {
   await admin.from('registros').delete().like('titulo', `${RODADA}%`);
@@ -15,13 +16,7 @@ test('registro do Gerar: Descartar no lugar de Excluir, com diálogo e selo de p
   }).select('id').single();
   expect(error).toBeNull();
 
-  const convite = await criarConvite(1);
-  await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Nome').fill('Pessoa Descartar');
-  await page.getByLabel('E-mail').fill(`${RODADA}-desc@exemplo.test`);
-  await page.getByLabel(/Senha/).fill('senha-de-teste-123');
-  await page.getByRole('button', { name: 'Criar acesso' }).click();
-
+  await cadastrarPelaTela(page, 1, 'desc', 'Pessoa Descartar');
   // selo da aba Registrar com a quantidade de pendentes
   const aba = page.getByRole('link', { name: /^Registrar, \d+ pendentes?$/ });
   await expect(aba).toBeVisible({ timeout: 20_000 });

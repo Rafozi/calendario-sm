@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { RODADA, admin, criarConvite, limpar } from '../integracao/ambiente';
+import { RODADA, admin, limpar } from '../integracao/ambiente';
+import { cadastrarPelaTela } from './apoio/cadastro';
 
 test.afterAll(async () => {
   await admin.from('registros').delete().like('titulo', `${RODADA}%`);
@@ -8,12 +9,7 @@ test.afterAll(async () => {
 
 test('salvar e excluir um registro mostram retorno na tela de volta', async ({ page }) => {
   test.setTimeout(90_000);
-  const convite = await criarConvite(1);
-  await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Nome').fill('Pessoa Retorno');
-  await page.getByLabel('E-mail').fill(`${RODADA}-ret@exemplo.test`);
-  await page.getByLabel(/Senha/).fill('senha-de-teste-123');
-  await page.getByRole('button', { name: 'Criar acesso' }).click();
+  await cadastrarPelaTela(page, 1, 'ret', 'Pessoa Retorno');
   await page.getByRole('link', { name: 'Registrar' }).click({ timeout: 20_000 });
 
   await page.getByRole('button', { name: /Novo registro/ }).click();

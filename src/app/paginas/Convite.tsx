@@ -36,8 +36,11 @@ export default function Convite() {
     });
     setEnviando(false);
     if (error) {
+      // 429: o servidor limita cadastros seguidos; dizer que o convite expirou mandava a pessoa pedir outro link à toa
       setErro(error.message.includes('already registered')
         ? 'Este e-mail já tem cadastro. Use "Entrar".'
+        : error.status === 429
+        ? 'Muitos cadastros ao mesmo tempo. Espere um minuto e tente de novo.'
         : 'Não foi possível concluir o cadastro. O convite pode ter expirado. Peça um novo link.');
       return;
     }

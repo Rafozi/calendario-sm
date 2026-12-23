@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { RODADA, criarConvite, limpar } from '../integracao/ambiente';
+import { limpar } from '../integracao/ambiente';
+import { cadastrarPelaTela } from './apoio/cadastro';
 
 test.afterAll(limpar);
 
@@ -24,13 +25,7 @@ test('ativa a biometria pela oferta e entra com ela', async ({ page }) => {
     protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true,
     isUserVerified: true, automaticPresenceSimulation: true } });
 
-  const convite = await criarConvite(1);
-  await page.goto(`#/convite/${convite.token}`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Nome').fill('Pessoa E2E Biometria');
-  await page.getByLabel('E-mail').fill(`${RODADA}-biometria@exemplo.test`);
-  await page.getByLabel(/Senha/).fill('senha-de-teste-123');
-  await page.getByRole('button', { name: 'Criar acesso' }).click();
-  await expect(page.getByRole('link', { name: 'Calendário' })).toBeVisible({ timeout: 20_000 });
+  await cadastrarPelaTela(page, 1, 'biometria', 'Pessoa E2E Biometria');
 
   // Oferta no topo do Calendário
   await expect(page.getByText('Entrar mais rápido? Ative o Face ID ou a digital neste aparelho.')).toBeVisible({ timeout: 20_000 });
