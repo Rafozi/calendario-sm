@@ -29,7 +29,7 @@ export interface OpcoesSugerir {
 }
 
 /** Dia a até isto do começo ou do fim do ano: a mudança também é conferida no ano vizinho (intervalos atravessam o ano). */
-const PERTO_DA_VIRADA = 120;
+export const PERTO_DA_VIRADA = 120;
 
 const JANELA = 45;
 const MAXIMO = 3;

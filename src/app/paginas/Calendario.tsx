@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ListFilter, Lock, Plus, Search } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoPonteiro } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { disponivelEm, limiteVisivel, mesBloqueado } from '../../dominio/acesso';
 import type { Registro } from '../../dominio/tipos';
@@ -16,12 +16,33 @@ import { useDadosCalendario } from '../useDadosCalendario';
 import { useOnline, useOrdemDoDia } from '../useOrdemDoDia';
 import { plural } from '../../dominio/plural';
 import { avisar } from '../componentes/Retorno';
+import { useConfirmacao } from '../componentes/Confirmacao';
+import { PreviaDaMudanca, SeletorDeDia } from '../componentes/MoverDia';
+import { useArrastoDeDia } from '../useArrastoDeDia';
+import type { MoverDiaNaLista } from '../componentes/ListaOrdenavel';
+import { filaMudou } from '../componentes/filaPendentes';
+import { useContextoAnos } from '../useContextoAnos';
+import { comRede, mensagemDeFalha } from '../erroDeRede';
+import { ConflitoEdicao, RegistroInexistente, atualizarRegistro } from '../../dados/registros';
+import { listarDescartadasDoAno } from '../../dados/refazer';
+import type { DataDescartada } from '../../dominio/impacto';
+import { nomeDoRegistro, registroMovivel } from '../../dominio/motor/sugerirDia';
+import { resultadoDoDia, resultadosDosDias, type ResultadoDoDia } from '../../dominio/motor/moverDia';
+import type { DataISO } from '../../dominio/tipos';
 
 const ORDEM_SEMANA = [1, 2, 3, 4, 5, 6, 0];
 const cor = (c: string) => ({ '--c': c }) as CSSProperties;
 const doisDigitos = (n: number) => String(n).padStart(2, '0');
 /** "sex, 01/01/2027": com o ano, porque o aviso fala de datas de outro ano. */
 const dataComAno = (d: string) => `${formatarDataCurta(d)}/${deISO(d).ano}`;
+/** "A Sessão da Direção" ou "\"Casamento\"": o começo da frase de retorno. */
+const comMaiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const DICA_DATA_FIXA = 'Este registro tem data fixa pela regra.';
+/** O que cada dia mostra durante o arrasto (o leitor de tela ouve o do dia sob o ponteiro). */
+const ROTULO_ESTADO: Record<ResultadoDoDia['estado'], string> = {
+  origem: 'o dia em que já está', bloqueado: 'não dá para mover para cá', limpo: 'sem alerta novo',
+  preferencia: 'cria alerta de preferência', obrigatorio: 'cria alerta obrigatório',
+};
 
 /** Mês da URL (`?mes=2027-02`), se for um mês de verdade. */
 function mesDaURL(v: string | null): { ano: number; mes: number } | null {
@@ -82,6 +103,42 @@ export default function Calendario() {
   const limite = nivel ? limiteVisivel(nivel, hoje) : null;
   const bloqueado = mesBloqueado(ano, mes, limite);
   const filtrando = filtro.tiposOcultos.size > 0 || filtro.origem !== 'todos';
+  const semInternet = !online || offlineDesde !== null;
+
+  // ---------- Mudar de dia (arrastar ou o botão "Mudar de dia"): só Edição, com internet ----------
+  // as premissas e os registros do ano (com o vizinho de cada lado) para simular a mudança, como no "Sugerir outro dia"
+  const anosDoCtx = useMemo(() => (editor ? [ano] : []), [editor, ano]);
+  const contexto = useContextoAnos(anosDoCtx);
+  const ctx = useMemo(() => ({ ano, premissas: contexto.premissas, tipos: contexto.tipos, registros: contexto.registros }),
+    [ano, contexto.premissas, contexto.tipos, contexto.registros]);
+  const [descartadas, setDescartadas] = useState<{ ano: number; lista: DataDescartada[] } | null>(null);
+  useEffect(() => {
+    if (!editor) return;
+    let vale = true;
+    comRede(() => listarDescartadasDoAno(ano)).then((lista) => { if (vale) setDescartadas({ ano, lista }); }, () => {});
+    return () => { vale = false; };
+  }, [editor, ano]);
+  const descartadasDoAno = descartadas?.ano === ano ? descartadas.lista : undefined;
+  const [movendo, setMovendo] = useState(false);
+  const [erroMover, setErroMover] = useState('');
+  const podeMoverAgora = editor && !semInternet && contexto.doServidor && !movendo;
+  const movivel = useCallback((r: Registro) => podeMoverAgora && deISO(r.data).ano === ano && registroMovivel(ctx, r),
+    [podeMoverAgora, ano, ctx]);
+  // os dias do mês exibido: para onde dá para arrastar
+  const diasDoMes = useMemo(() => grade.flat().filter((d) => deISO(d).mes === mes), [grade, mes]);
+  const calculados = useRef(new Map<string, ReadonlyMap<DataISO, ResultadoDoDia>>());
+  useEffect(() => { calculados.current.clear(); }, [ctx, descartadasDoAno, diasDoMes]);
+  const calcular = useCallback((r: Registro) => {
+    const chave = `${r.id}:${r.data}`;
+    let m = calculados.current.get(chave);
+    if (!m) { m = resultadosDosDias(ctx, r, diasDoMes, { descartadas: descartadasDoAno }); calculados.current.set(chave, m); }
+    return m;
+  }, [ctx, diasDoMes, descartadasDoAno]);
+  const gradeRef = useRef<HTMLDivElement>(null);
+  const { arrasto, emAndamento, comecar, passar, terminar, cancelar } = useArrastoDeDia(gradeRef, calcular);
+  const [dialogo, confirmar] = useConfirmacao();
+  const [seletor, setSeletor] = useState<Registro | null>(null);
+  const ignorarClique = useRef(false);
   const ehMesAtual = deISO(hoje).ano === ano && deISO(hoje).mes === mes;
 
   const mudar = (delta: number) => {
@@ -96,6 +153,99 @@ export default function Calendario() {
     const todos = ordenarDia(registros.filter((r) => r.data === diaAberto), ordem.get(diaAberto)).map((r) => r.id);
     void gravarOrdem(diaAberto, idsParaGravar(todos, visiveis));
   };
+
+  /** Grava a nova data (com a versão lida: se outra pessoa mudou antes, recusa) e abre o dia de destino. */
+  const gravarMudanca = async (r: Registro, para: DataISO) => {
+    setMovendo(true); setErroMover('');
+    try {
+      await comRede(() => atualizarRegistro(r.id, {
+        tipo_id: r.tipo_id, data: para, hora: r.hora, titulo: r.titulo, descricao: r.descricao, status: r.status,
+      }, r.atualizado_em));
+      filaMudou();
+      // no dia de destino o registro entra no fim (a ordem gravada do dia de origem perde o id sem erro: ordem.ts)
+      const outros = ordenarDia(registros.filter((x) => x.data === para && x.id !== r.id), ordem.get(para)).map((x) => x.id);
+      if (outros.length > 0) void gravarOrdem(para, [...outros, r.id]);
+      avisar(`${comMaiuscula(nomeDoRegistro(r.titulo))} foi para ${formatarDataCurta(para)}.`);
+      mostrar(deISO(para), para);
+    } catch (e) {
+      setErroMover(e instanceof ConflitoEdicao
+        ? 'Outra pessoa alterou este registro. A lista foi atualizada: confira e tente de novo.'
+        : e instanceof RegistroInexistente ? 'Este registro foi excluído por outra pessoa. A lista foi atualizada.'
+          : mensagemDeFalha(e, 'Não foi possível mover. Tente de novo.'));
+    } finally {
+      await Promise.all([recarregar(), contexto.recarregar()]).catch(() => {});
+      setMovendo(false);
+    }
+  };
+  /** Soltou o registro num dia: confirma, com os alertas que a mudança cria e os que resolve, e grava. */
+  const pedirMover = async (r: Registro, para: DataISO, resultado: ResultadoDoDia | undefined) => {
+    if (!resultado || resultado.estado === 'origem') return;
+    if (resultado.estado === 'bloqueado') { avisar(resultado.motivo ?? 'Não dá para mover para este dia.'); return; }
+    const nome = nomeDoRegistro(r.titulo);
+    const ok = await confirmar({
+      titulo: `Mover ${nome} de ${formatarDataCurta(r.data)} para ${formatarDataCurta(para)}?`,
+      texto: (
+        <>
+          <p>Só a data muda. {r.status === 'pendente' ? 'Continua aguardando confirmação.' : 'A confirmação continua valendo.'}</p>
+          <PreviaDaMudanca resultado={resultado} />
+        </>
+      ),
+      acao: resultado.estado === 'obrigatorio' ? 'Mover mesmo assim' : 'Mover', perigo: false,
+    });
+    if (ok) await gravarMudanca(r, para);
+  };
+
+  // Desktop: o chip da grade arrasta direto, com o mouse (o dedo toca o dia; no celular os chips nem aparecem).
+  // Só começa depois de 5 px, para não roubar o clique que abre o dia.
+  const pegarChip = (e: EventoPonteiro<HTMLSpanElement>, r: Registro) => {
+    if (e.pointerType === 'touch' || e.button !== 0 || !movivel(r)) return;
+    const x0 = e.clientX; const y0 = e.clientY;
+    let ativo = false;
+    const mexer = (ev: PointerEvent) => {
+      if (!ativo) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+        ativo = true; comecar(r, ev.clientX, ev.clientY);
+      }
+      passar(ev.clientX, ev.clientY);
+    };
+    const parar = () => {
+      removeEventListener('pointermove', mexer); removeEventListener('pointerup', largar); removeEventListener('pointercancel', parar);
+      if (ativo) { ignorarClique.current = true; setTimeout(() => { ignorarClique.current = false; }, 0); }
+    };
+    const largar = () => {
+      parar();
+      if (!ativo) return;
+      const fim = terminar();
+      if (fim?.sobre && fim.sobre !== r.data) void pedirMover(r, fim.sobre, fim.resultados.get(fim.sobre));
+    };
+    addEventListener('pointermove', mexer); addEventListener('pointerup', largar); addEventListener('pointercancel', parar);
+  };
+  // ficou sem internet (ou começou a gravar) no meio do arrasto: ele acaba sem mudar nada
+  useEffect(() => { if (!podeMoverAgora && emAndamento()) cancelar(); }, [podeMoverAgora, emAndamento, cancelar]);
+
+  // Celular (e mouse também): a alça da lista do dia. Dentro da lista reordena; fora, sobre a grade, muda de dia.
+  const avisouFixo = useRef(false);
+  const moverNaLista: MoverDiaNaLista | undefined = podeMoverAgora ? {
+    pode: movivel,
+    passar: (r, x, y) => {
+      if (!movivel(r)) {
+        if (!avisouFixo.current) { avisouFixo.current = true; avisar(DICA_DATA_FIXA); }
+        return;
+      }
+      if (!emAndamento()) comecar(r, x, y);
+      passar(x, y);
+    },
+    voltar: () => { if (emAndamento()) cancelar(); },
+    soltar: (r) => {
+      avisouFixo.current = false;
+      const fim = terminar();
+      if (fim?.sobre && fim.sobre !== r.data) void pedirMover(r, fim.sobre, fim.resultados.get(fim.sobre));
+    },
+    cancelar: () => { avisouFixo.current = false; cancelar(); },
+    pedir: (r) => setSeletor(r),
+  } : undefined;
+  const sobreAgora = arrasto?.sobre ? arrasto.resultados.get(arrasto.sobre) : undefined;
+
   const escolherDaBusca = (r: Registro) => {
     // o resultado pode ser de um tipo ou de uma origem que os filtros escondem: o dia abriria com "Nada marcado".
     // Tira do filtro só o que esconde este registro, e avisa.
@@ -161,25 +311,30 @@ export default function Calendario() {
         </div>
       ) : (
         <>
-          <div className="grade" role="group" aria-label={`${NOMES_MESES[mes - 1]} de ${ano}`} aria-busy={carregando}>
+          {erroMover && <p className="erro" role="alert">{erroMover}</p>}
+          <div ref={gradeRef} className={`grade${arrasto ? ' movendo' : ''}`} role="group" aria-label={`${NOMES_MESES[mes - 1]} de ${ano}`} aria-busy={carregando}>
             {ORDEM_SEMANA.map((d) => <div key={d} className="semana" aria-hidden>{DIAS_SEMANA_CURTOS[d]}</div>)}
             {grade.flat().map((data) => {
               const regs = porDia.get(data) ?? [];
               const { dia, mes: m } = deISO(data);
               const ds = diaDaSemana(data);
               const classes = ['dia', m !== mes && 'fora', data === hoje && 'hoje', (ds === 0 || ds === 6) && 'fim-de-semana',
-                data === diaAberto && 'aberto', alemDoLimite(data) && 'indisponivel'].filter(Boolean).join(' ');
+                data === diaAberto && 'aberto', alemDoLimite(data) && 'indisponivel',
+                arrasto && `alvo-${arrasto.resultados.get(data)?.estado ?? 'fora'}`, arrasto?.sobre === data && 'sob-ponteiro']
+                .filter(Boolean).join(' ');
               return (
-                <button type="button" key={data} className={classes} aria-pressed={data === diaAberto}
+                <button type="button" key={data} data-dia={data} className={classes} aria-pressed={data === diaAberto}
                   aria-label={`${formatarDataCurta(data)}${data === hoje ? ', hoje' : ''}${regs.length ? `, ${plural(regs.length, 'registro')}` : ''}${alemDoLimite(data) ? ', ainda não disponível' : ''}`}
-                  onClick={() => mostrar({ ano, mes }, data === diaAberto ? null : data)}>
+                  onClick={() => { if (!ignorarClique.current) mostrar({ ano, mes }, data === diaAberto ? null : data); }}>
                   <span className="numero" aria-hidden>{dia}</span>
                   {regs.map((r) => {
                     const t = porTipo.get(r.tipo_id);
                     const info = t?.categoria === 'informacao';
+                    const arrastavel = movivel(r);
                     return (
-                      <span key={r.id} aria-hidden className={`chip${info ? ' info' : ''}${classificar(t, r.origem).endsWith('_sessao') ? ' sessao' : ''}${ehPendente(r) ? ' pendente' : ''}`}
-                        style={cor(corDoRegistro(r, t))} title={r.titulo}>
+                      <span key={r.id} aria-hidden className={`chip${info ? ' info' : ''}${classificar(t, r.origem).endsWith('_sessao') ? ' sessao' : ''}${ehPendente(r) ? ' pendente' : ''}${arrastavel ? ' arrastavel' : ''}${arrasto?.registro.id === r.id ? ' em-arrasto' : ''}`}
+                        style={cor(corDoRegistro(r, t))} title={arrastavel ? `${r.titulo} (arraste para outro dia)` : r.titulo}
+                        onPointerDown={arrastavel ? (e) => pegarChip(e, r) : undefined}>
                         {r.hora && `${r.hora.slice(0, 5).replace(':', 'h')} `}{r.titulo}
                       </span>
                     );
@@ -219,13 +374,31 @@ export default function Calendario() {
                 ? <p className="vazio">{alemDoLimite(diaAberto) ? 'Este dia ainda não está disponível.' : 'Nada marcado neste dia.'}</p>
                 : (
                   <ListaOrdenavel registros={doDia} porTipo={porTipo} podeOrdenar={editor}
-                    semInternet={!online || offlineDesde !== null} aoMudar={mudarOrdem}
+                    semInternet={semInternet} aoMudar={mudarOrdem} moverDia={moverNaLista}
                     aoClicar={(r) => (editor && r.origem !== 'calculado' ? () => navegar(`/registrar/${r.id}`) : undefined)} />
                 )}
             </div>
           )}
         </>
       )}
+      {arrasto && (
+        <div className={`fantasma-arrasto${sobreAgora ? ` ${sobreAgora.estado}` : ''}`} aria-hidden
+          style={{ left: arrasto.x, top: arrasto.y } as CSSProperties}>
+          {arrasto.registro.titulo}
+          {arrasto.sobre && <small>{formatarDataCurta(arrasto.sobre)}: {ROTULO_ESTADO[sobreAgora!.estado]}</small>}
+          {sobreAgora?.avisos.map((a) => <small key={a} className="nota">{a}</small>)}
+        </div>
+      )}
+      <p className="so-leitor" aria-live="assertive">
+        {arrasto ? `Arrastando ${arrasto.registro.titulo}.${arrasto.sobre ? ` ${formatarDataCurta(arrasto.sobre)}: ${ROTULO_ESTADO[sobreAgora!.estado]}.${sobreAgora!.avisos.map((a) => ` ${a}`).join('')}` : ''} Esc cancela.` : ''}
+      </p>
+      {seletor && (
+        <SeletorDeDia registro={seletor} nome={nomeDoRegistro(seletor.titulo)} ano={deISO(seletor.data).ano}
+          previa={(d) => resultadoDoDia(ctx, seletor, d, { descartadas: descartadasDoAno })}
+          aoFechar={() => setSeletor(null)}
+          aoEscolher={(d) => { const r = seletor; setSeletor(null); void gravarMudanca(r, d); }} />
+      )}
+      {dialogo}
     </section>
   );
 }

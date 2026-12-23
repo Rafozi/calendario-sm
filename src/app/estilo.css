@@ -761,3 +761,53 @@ select[aria-invalid='true'] { border-color: var(--erro); }
 .lista-linhas .linha-dia.em-arrasto { z-index: 2; transition: none; box-shadow: 0 6px 18px rgb(0 0 0 / .14); border-radius: var(--r-controle); }
 @media (prefers-reduced-motion: reduce) { .lista-linhas.arrastando .linha-dia { transition: none; } }
 .so-leitor { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* ---------- Mudar de dia (arrastar um registro para outro dia do mês) ---------- */
+.chip.arrastavel { cursor: grab; user-select: none; -webkit-user-select: none; }
+.chip.em-arrasto { opacity: .4; }
+.grade.movendo { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+.grade.movendo .dia { cursor: grabbing; position: relative; }
+/* marcas discretas só onde há o que avisar: vermelho = cria alerta obrigatório; âmbar = só preferência; listrado = não
+   dá (outro ano, fora do mês). Dia sem alerta novo fica neutro (o verde do app é de ação, seleção e "hoje"). */
+.grade.movendo .dia::after { content: ''; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; }
+.grade.movendo .dia.alvo-obrigatorio::after { background: var(--erro); }
+.grade.movendo .dia.alvo-preferencia::after { background: var(--atencao); }
+.grade.movendo .dia.alvo-obrigatorio { background: color-mix(in srgb, var(--erro-suave) 55%, white); }
+.grade.movendo .dia.alvo-preferencia { background: color-mix(in srgb, var(--atencao-suave) 55%, white); }
+.grade.movendo .dia.alvo-bloqueado, .grade.movendo .dia.alvo-fora { opacity: .55;
+  background: repeating-linear-gradient(135deg, var(--fundo) 0 6px, var(--superficie-2) 6px 12px); }
+.grade.movendo .dia.alvo-origem { box-shadow: inset 0 0 0 2px var(--borda-forte); }
+.grade.movendo .dia.sob-ponteiro { box-shadow: inset 0 0 0 3px var(--texto); z-index: 1; }
+.grade.movendo .dia.sob-ponteiro.alvo-obrigatorio { box-shadow: inset 0 0 0 3px var(--erro); }
+.grade.movendo .dia.sob-ponteiro.alvo-preferencia { box-shadow: inset 0 0 0 3px var(--atencao); }
+.grade.movendo .dia.sob-ponteiro.alvo-bloqueado { box-shadow: inset 0 0 0 3px var(--texto-3); }
+.fantasma-arrasto { position: fixed; z-index: 1000; pointer-events: none; transform: translate(14px, 14px);
+  max-width: min(16rem, 70vw); padding: .4rem .6rem; border-radius: var(--r-controle); background: var(--superficie);
+  border: 1px solid var(--borda-forte); box-shadow: 0 6px 18px rgb(0 0 0 / .16); font-size: .8125rem; font-weight: 550;
+  overflow-wrap: anywhere; }
+.fantasma-arrasto small.nota { color: var(--texto-2) !important; }
+.fantasma-arrasto small { display: block; font-weight: 450; color: var(--texto-2); margin-top: .15rem; }
+.fantasma-arrasto.obrigatorio small { color: var(--erro); }
+.fantasma-arrasto.preferencia small { color: var(--atencao); }
+/* no celular o dedo cobre o ponto: a etiqueta vai para cima do dedo */
+@media (pointer: coarse) { .fantasma-arrasto { transform: translate(-50%, calc(-100% - 28px)); } }
+.lista-linhas .linha-dia.saindo { opacity: .5; box-shadow: none; }
+.lista-linhas .linha-dia.com-mudar { grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem; }
+.lista-linhas .linha-dia.sem-alca { grid-template-columns: minmax(0, 1fr) 2.75rem; }
+.lista-linhas .mudar-dia { min-height: 44px; height: 100%; width: 2.75rem; padding: 0; border: none; border-radius: 0;
+  background: transparent; color: var(--texto-3); }
+@media (hover: hover) { .lista-linhas .mudar-dia:hover { background: var(--superficie-2); color: var(--texto); } }
+.lista-linhas .mudar-dia:focus-visible { box-shadow: inset 0 0 0 3px rgb(31 90 61 / .35); }
+.lista-linhas .mudar-dia svg { width: 1.125rem; height: 1.125rem; }
+.previa-mover { font-size: .875rem; }
+.previa-mover p { margin: .5rem 0 .25rem; }
+.previa-mover ul { margin: 0 0 .25rem; padding-left: 1.1rem; }
+.previa-mover li { margin: .15rem 0; }
+.previa-mover .nota { color: var(--texto-2); }
+.previa-mover .titulo-previa { font-weight: 600; color: var(--texto); }
+.previa-mover .titulo-previa.obrigatorio { color: var(--erro); }
+.previa-mover .titulo-previa.resolve { color: var(--ok); }
+.previa-mover.bloqueado { color: var(--erro); }
+dialog.seletor-dia label { display: block; font-weight: 550; color: var(--texto); margin-bottom: .35rem; }
+dialog.seletor-dia input[type='date'] { width: 100%; }
+dialog.confirmacao .texto { max-height: 60vh; overflow-y: auto; }
