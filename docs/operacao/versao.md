@@ -40,6 +40,13 @@ A migração 23 subiu as duas coisas: criou `versao_banco` e também levou `vers
 que o app apague ou mude data e título de uma informação calculada direto na tabela (o app antigo fazia isso no Excluir ano e no
 Gerar informações; o novo usa as funções `excluir_geracao_do_ano`, `atualizar_informacoes_calculadas` e `excluir_aniversarios_calculados`).
 
+A migração 26 (importar o calendário regional) também subiu as duas coisas: trouxe o modelo de premissa `evento_regional`
+("Evento regional no mesmo dia de uma sessão do núcleo"), que um app mais antigo não conhece, e por isso levou `versao_minima` e
+`VERSAO_APP` para 26, além de `versao_banco` e `VERSAO_BANCO_ESPERADA`. Ela cria a tabela `lotes_importacao`, o tipo "Informação
+Regional" (código `regional_info`) e as funções `importar_regional` e `desfazer_lote_importacao`. Como sempre: publicar o app
+primeiro e só depois aplicar a migração em produção. Enquanto a 26 não entra em produção, o editor vê "O banco ainda não recebeu a
+última atualização", o Gerar fica bloqueado e a tela Mais › Importar regional abre, mas não grava (a função ainda não existe).
+
 ## O que os testes conferem sozinhos
 `npm test` barra a publicação se o processo acima for esquecido:
 - `tests/dados/processoDeVersao.test.ts`

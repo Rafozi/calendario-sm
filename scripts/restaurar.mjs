@@ -8,7 +8,7 @@ import { TABELAS, clienteDoAmbiente } from './backup.mjs';
 
 const LOTE = 500;
 // Colunas que apontam para usuarios (supabase/migrations/): zeradas se a pessoa não existe no destino.
-const COLUNAS_USUARIO = { convites: ['criado_por'], registros: ['criado_por'] };
+const COLUNAS_USUARIO = { convites: ['criado_por'], lotes_importacao: ['criado_por'], registros: ['criado_por'] };
 // Tabelas que as migrações já preenchem com ids próprios (sementes).
 const COM_SEMENTES = ['premissas', 'tipos_registro'];
 

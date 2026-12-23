@@ -664,3 +664,38 @@ input[aria-invalid='true'] { border-color: var(--erro); }
 .impacto-alerta > svg { flex: none; margin-top: 2px; }
 .impacto-regra .impacto-grupo > button.link { min-height: 44px; }
 /* ===== Premissas: impacto da mudança de regra — fim ===== */
+
+/* ===== Importar regional (fase 5) — início ===== */
+/* o campo de arquivo fica fora da vista: quem abre o seletor é o botão "Escolher arquivo" */
+.importar .arquivo-escondido { position: absolute; width: 1px; height: 1px; padding: 0; min-height: 0; border: 0; opacity: 0; overflow: hidden; clip-path: inset(50%); }
+.importar .mapa-colunas { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); max-width: 46rem; }
+.importar .mapa-colunas select { width: 100%; min-width: 0; }
+select[aria-invalid='true'] { border-color: var(--erro); }
+.importar .resumo-importacao { margin: 0 0 .75rem; overflow-wrap: anywhere; }
+.importar .resultado-importacao { border-color: var(--ok); margin-bottom: 1rem; }
+.importar .resultado-importacao p { margin: .25rem 0; }
+.importar .resultado-importacao a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.importar .alertas-importacao { margin-bottom: 1rem; }
+.importar .alertas-importacao .abrir { display: inline-flex; align-items: center; min-height: 44px; }
+.previa-importacao { list-style: none; margin: 0 0 1rem; padding: 0; background: var(--superficie); border: 1px solid var(--borda);
+  border-radius: var(--r-cartao); overflow: hidden; }
+.linha-previa { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: .6rem .875rem; }
+.linha-previa + .linha-previa { border-top: 1px solid var(--borda); }
+.linha-previa > input[type='checkbox'] { flex: none; width: 1.25rem; height: 1.25rem; }
+.linha-previa .corpo { flex: 1 1 9rem; min-width: 0; display: grid; gap: .1rem; font-weight: 400; cursor: pointer; min-height: 44px; align-content: center; }
+.linha-previa .titulo { font-weight: 550; font-size: .9375rem; overflow-wrap: anywhere; }
+.linha-previa .meta { color: var(--texto-2); font-size: .8125rem; }
+.linha-previa .situacao { font-size: .8125rem; font-weight: 550; overflow-wrap: anywhere; }
+.linha-previa .situacao.invalida { color: var(--erro); }
+.linha-previa .situacao.ja_existe, .linha-previa .situacao.repetida, .linha-previa .situacao.nota { color: var(--atencao); }
+.linha-previa:not(.nova) .titulo, .linha-previa:not(.nova) .meta { color: var(--texto-3); }
+.linha-previa:not(.nova) .corpo { cursor: default; }
+.linha-previa select.jeito { flex: none; width: auto; max-width: 100%; padding: .35rem .5rem; font-size: .875rem; }
+@media (max-width: 420px) {
+  /* no celular estreito o jeito desce para a linha de baixo, alinhado com o texto */
+  .linha-previa select.jeito { margin-left: 2rem; }
+}
+.lotes-importacao .arquivo { display: block; font-weight: 550; overflow-wrap: anywhere; }
+.lotes-importacao .linha { flex-wrap: wrap; }
+.lotes-importacao .linha button { min-height: 44px; }
+/* ===== Importar regional — fim ===== */

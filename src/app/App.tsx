@@ -31,6 +31,7 @@ const Aniversarios = lazy(() => import('./paginas/mais/Aniversarios'));
 const Exportar = lazy(() => import('./paginas/mais/Exportar'));
 const Informacoes = lazy(() => import('./paginas/mais/Informacoes'));
 const Erros = lazy(() => import('./paginas/mais/Erros'));
+const ImportarRegional = lazy(() => import('./paginas/mais/ImportarRegional'));
 
 function RequerLogin({ children }: { children: ReactNode }) {
   const { carregando, usuario, falhou, recarregar } = useSessao();
@@ -130,6 +131,7 @@ export default function App() {
           <Route path="/mais/tipos" element={ed(<Tipos />)} />
           <Route path="/mais/aniversarios" element={ed(<Aniversarios />)} />
           <Route path="/mais/informacoes" element={ed(<Informacoes />)} />
+          <Route path="/mais/importar-regional" element={ed(<ImportarRegional />)} />
           <Route path="/mais/exportar" element={ed(<Exportar />)} />
           <Route path="/mais/erros" element={ed(<Erros />)} />
           <Route path="*" element={<Navigate to="/" replace />} />

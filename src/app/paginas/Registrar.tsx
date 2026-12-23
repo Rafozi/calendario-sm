@@ -68,6 +68,8 @@ function Formulario() {
   const [gerado, setGerado] = useState(false);
   // lua, feriado, data comemorativa ou aniversário: calculado, só leitura
   const [calculado, setCalculado] = useState(false);
+  // veio de uma planilha da agenda regional: edita-se e exclui-se como qualquer outro, um a um
+  const [regional, setRegional] = useState(false);
   const [dialogo, confirmar] = useConfirmacao();
   const [suspendendo, setSuspendendo] = useState(false);
 
@@ -88,6 +90,7 @@ function Formulario() {
         setDataOriginal(r.data);
         setGerado(r.origem === 'motor' && r.chave_geracao !== null);
         setCalculado(r.origem === 'calculado');
+        setRegional(r.origem === 'regional');
       }
       setErro(''); setConflito(null);
       setCarga('pronto');
@@ -309,6 +312,9 @@ function Formulario() {
             <button type="button" className="perigo empurra" onClick={descartar}>Descartar</button>
           )}
         </div>
+        {id && regional && (
+          <p className="sutil">Veio da agenda regional (importado). Aqui você edita ou exclui só este registro; para tirar a planilha inteira, use Mais › Importar regional.</p>
+        )}
         {id && gerado && (
           <p className="sutil">Criado pelo Gerar: em vez de excluir, descarte. Descartado, ele não volta no próximo Gerar deste ano.</p>
         )}

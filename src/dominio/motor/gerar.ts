@@ -1,6 +1,7 @@
 import { dataAnual, deISO, diaDaSemana, diasNoMes, diferencaDias, formatarDataCurta, paraISO, somarDias } from '../datas';
 import type { DataISO, Registro } from '../tipos';
 import { NOMES_DIAS, NOMES_MESES_MIN, anoDe, conta, diaEvitado, fmt, nEsimoDiaSemana, nomeTipo, sessoesNoDia } from './contexto';
+import { eventosRegionaisPorDia } from './modelos/dia';
 import { periodos } from './modelos/frequencia';
 import type {
   Alerta, ContextoAno, ParamsCondicaoLivre, ParamsDataFixaAnual, ParamsFrequenciaMinima, ParamsIntervalo, ParamsJanelaPrimeira,
@@ -55,7 +56,7 @@ const PESO_RESSALVA: Record<string, number> = {
   dia_semana: 3, condicao_livre: 3,
 };
 /** Peso de cada alerta obrigatório ou ressalva: os de PESO_RESSALVA e, o mais pesado, duas sessões no mesmo dia. */
-const PESO: Record<string, number> = { ...PESO_RESSALVA, uma_sessao_por_dia: 3 };
+const PESO: Record<string, number> = { ...PESO_RESSALVA, uma_sessao_por_dia: 3, evento_regional: 3 };
 
 /**
  * Custo de uma data candidata. Compara-se campo a campo, na ordem de `ORDEM_DO_CUSTO`; menor é melhor.
@@ -177,6 +178,11 @@ class Gerador {
   private premissasFimDeSemanaLivre: Set<string>;
   /** `tipo|data` dos descartados do ano: o Gerar não sugere o mesmo tipo nesse dia de novo */
   private descartadas = new Set<string>();
+  /**
+   * Dias com evento regional, quando a premissa "evento regional no mesmo dia" está ligada e é obrigatória: o tipo que
+   * muda de dia não conta com eles no caminho (ver `diaPossivel`). Na escolha da data quem pesa é o alerta da premissa.
+   */
+  private diasRegionais: ReadonlySet<DataISO> = new Set();
 
   constructor(ctx: ContextoAno, chaves: ChavesGeracao, descartados: readonly Descartado[] = []) {
     this.ctx = ctx;
@@ -192,6 +198,9 @@ class Gerador {
     // premissa de um tipo que não existe mais: não gera nada (o banco recusaria o registro), só avisa
     this.ativas = ativas.filter((p) => p.tipo_alvo_id === null || tipos.has(p.tipo_alvo_id));
     for (const p of ativas) if (!this.ativas.includes(p)) this.comDefeito(p);
+    if (this.ativas.some((p) => p.modelo === 'evento_regional' && p.forca === 'obrigatoria')) {
+      this.diasRegionais = new Set(eventosRegionaisPorDia(ctx).keys());
+    }
     this.inicio = paraISO(ctx.ano, 1, 1);
     this.fim = paraISO(ctx.ano, 12, 31);
     const doAno = (d: DataISO) => d >= this.inicio && d <= this.fim;
@@ -741,7 +750,7 @@ class Gerador {
     const ctxAtual = this.ctxAtual();
     const tipoId = doTipo[0]?.tipo_alvo_id ?? null;
     return (d) => diasObrigatorios.every((dias) => dias.includes(diaDaSemana(d))) && sessoesNoDia(ctxAtual, d).length === 0
-      && !this.semSugestao(tipoId, d);
+      && !this.semSugestao(tipoId, d) && !this.diasRegionais.has(d);
   }
 
   /**

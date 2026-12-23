@@ -1,6 +1,11 @@
 import { diasNoMes } from '../datas';
 import type { Forca, Modelo, Premissa } from './tipos';
 
+/** Modelos que só existem uma vez no cadastro (o banco recusa a segunda): não aparecem em "Nova premissa". */
+export const MODELOS_UNICOS: ReadonlySet<Modelo> = new Set<Modelo>(['evento_regional']);
+/** Regras gerais que podem ser desligadas, mas não excluídas (o banco também recusa). */
+export const MODELOS_SEM_EXCLUIR: ReadonlySet<string> = new Set(['uma_sessao_por_dia', 'evento_regional']);
+
 /** O que a tela precisa saber de cada modelo para montar o formulário (spec §6.2 e §8 Premissas). */
 export type TipoCampo =
   | 'tipo' // um tipo de registro (id)
@@ -171,6 +176,13 @@ export const MODELO_INFO: Record<Modelo, InfoModelo> = {
       { chave: 'dias', rotulo: 'Até quantos dias', tipo: 'numero', min: 1, max: 15 },
     ],
     padrao: () => ({ dias: 2 }),
+  },
+  evento_regional: {
+    nome: 'Evento regional no mesmo dia',
+    ajuda: 'Sessão do núcleo no mesmo dia de um evento regional vira alerta, e o Gerar evita sugerir sessão nesses dias. Informação regional (aniversário de núcleo, aviso) não conta.',
+    alvo: 'nenhum',
+    campos: [],
+    padrao: () => ({}),
   },
 };
 

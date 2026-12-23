@@ -1,4 +1,4 @@
-import { Bug, DatabaseBackup, CalendarCog, CalendarHeart, ChevronRight, CircleUserRound, Download, Link2, LogOut, Palette, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Bug, DatabaseBackup, CalendarCog, CalendarHeart, ChevronRight, CircleUserRound, Download, FileUp, Link2, LogOut, Palette, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { avisoDeBackup } from '../../../dados/appConfig';
 import { useSessao } from '../../sessao';
@@ -11,6 +11,7 @@ const ITENS: [string, string, LucideIcon][] = [
   ['/mais/tipos', 'Tipos de registro', Palette],
   ['/mais/aniversarios', 'Aniversários dos Mestres', CalendarHeart],
   ['/mais/informacoes', 'Gerar informações do ano', CalendarCog],
+  ['/mais/importar-regional', 'Importar regional', FileUp],
   ['/mais/exportar', 'Exportar dados', Download],
   ['/mais/erros', 'Erros do app', Bug],
 ];

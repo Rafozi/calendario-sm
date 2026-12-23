@@ -1,6 +1,6 @@
 import { diferencaDias } from '../../datas';
 import type { DataISO, Registro } from '../../tipos';
-import { alerta, anoDe, fmt, nomeTipo, ocorrencias, sessoesNoDia } from '../contexto';
+import { alerta, anoDe, conta, fmt, nomeTipo, ocorrencias, sessoesNoDia } from '../contexto';
 import type { Alerta, ContextoAno, ParamsCondicaoLivre, ParamsSuspensaoPerto, Premissa, Validador } from '../tipos';
 
 const dataComAno = (d: DataISO) => `${fmt(d)}/${anoDe(d)}`;
@@ -80,3 +80,39 @@ export function datasSuspensiveis(ctx: ContextoAno, tipoId: string | null): (dat
     return ocorrencias(ctx, pr.tipoReferenciaId).some((x) => Math.abs(diferencaDias(x.data, data)) <= pr.dias);
   });
 }
+
+/**
+ * Eventos regionais que contam para o alerta, por dia: evento (pendente ou confirmado) que não é sessão e que veio da
+ * importação regional (origem `regional`) ou é do tipo "Regional" lançado à mão. A "Informação Regional" (aniversário
+ * de núcleo, aviso) é informação, não tem status e nunca entra aqui.
+ */
+export function eventosRegionaisPorDia(ctx: ContextoAno): Map<DataISO, Registro[]> {
+  const sessao = new Set(ctx.tipos.filter((t) => t.e_sessao).map((t) => t.id));
+  const tipoRegional = new Set(ctx.tipos.filter((t) => t.codigo === 'regional').map((t) => t.id));
+  const dias = new Map<DataISO, Registro[]>();
+  for (const r of ctx.registros) {
+    if (!conta(r) || sessao.has(r.tipo_id) || !(r.origem === 'regional' || tipoRegional.has(r.tipo_id))) continue;
+    dias.set(r.data, [...(dias.get(r.data) ?? []), r]);
+  }
+  return dias;
+}
+
+/**
+ * Evento regional no mesmo dia de uma sessão do núcleo (decisão do dono, fase 5): um alerta por sessão. O Gerar usa o
+ * mesmo alerta para não sugerir sessão nesses dias; a Escala e a Escala Anual, de data fixa, nascem e ganham o alerta.
+ */
+export const eventoRegional: Validador = (p, ctx) => {
+  const regionais = eventosRegionaisPorDia(ctx);
+  if (regionais.size === 0) return [];
+  const sessao = new Set(ctx.tipos.filter((t) => t.e_sessao).map((t) => t.id));
+  return ctx.registros
+    .filter((r) => anoDe(r.data) === ctx.ano && conta(r) && sessao.has(r.tipo_id) && regionais.has(r.data))
+    .sort((a, b) => a.data.localeCompare(b.data) || a.id.localeCompare(b.id))
+    .map((s) => {
+      const doDia = regionais.get(s.data)!;
+      const nomes = doDia.map((r) => `"${r.titulo}"`).join(', ');
+      return alerta(p, s.id, [s.id, ...doDia.map((r) => r.id)], doDia.length === 1
+        ? `${nomeTipo(ctx, s.tipo_id)} em ${fmt(s.data)}: mesmo dia do evento regional ${nomes}`
+        : `${nomeTipo(ctx, s.tipo_id)} em ${fmt(s.data)}: mesmo dia de ${doDia.length} eventos regionais (${nomes})`);
+    });
+};

@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 
 // Cópia de TABELAS_BACKUP (src/dados/tabelasBackup.ts), na ordem de restauração.
 // O teste tests/integracao/backup.test.ts confere que as duas listas são iguais.
-export const TABELAS = ['niveis', 'tipos_registro', 'aniversarios', 'convites', 'usuarios', 'premissas', 'registros'];
+export const TABELAS = ['niveis', 'tipos_registro', 'aniversarios', 'convites', 'usuarios', 'premissas', 'lotes_importacao', 'registros'];
 
 const LOTE = 1000;
 

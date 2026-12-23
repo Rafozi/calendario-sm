@@ -77,6 +77,7 @@ const ROTAS_DE_EDITOR: [string, RegExp][] = [
   ['/mais/tipos', /Tipos/],
   ['/mais/aniversarios', /Aniversários/],
   ['/mais/informacoes', /informações/i],
+  ['/mais/importar-regional', /Importar regional/],
   ['/mais/exportar', /Exportar/],
   ['/mais/erros', /Erros/],
 ];

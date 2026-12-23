@@ -7,7 +7,7 @@ import {
 } from '../../dados/premissas';
 import { anoDePlanejamento } from '../../dominio/datas';
 import {
-  MODELO_INFO, ehModeloConhecido, exigeTipoAlvo, gravarCampo, lerCampo, proximaOrdem, rascunhoNovo, validarRascunho,
+  MODELO_INFO, MODELOS_SEM_EXCLUIR, MODELOS_UNICOS, ehModeloConhecido, exigeTipoAlvo, gravarCampo, lerCampo, proximaOrdem, rascunhoNovo, validarRascunho,
   type RascunhoPremissa,
 } from '../../dominio/motor/formulario';
 import { MODELOS, NOMES_FORCA, type Forca, type Premissa } from '../../dominio/motor/tipos';
@@ -193,7 +193,7 @@ function Formulario({ id }: { id?: string }) {
         {titulo}
         <p>Escolha o modelo da premissa:</p>
         <div className="modelos">
-          {MODELOS.map((m) => (
+          {MODELOS.filter((m) => !MODELOS_UNICOS.has(m)).map((m) => (
             <button type="button" key={m} className="secundario modelo" onClick={() => setR(rascunhoNovo(m))}>
               <strong>{MODELO_INFO[m].nome}</strong>
               <small>{MODELO_INFO[m].ajuda}</small>
@@ -215,9 +215,9 @@ function Formulario({ id }: { id?: string }) {
     );
   }
   const info = MODELO_INFO[r.modelo];
-  // "Uma sessão por dia" é parâmetro editável como as outras (ativa, força, descrição), mas não se exclui:
+  // "Uma sessão por dia" e "Evento regional no mesmo dia" são parâmetros editáveis como as outras (ativa, força, descrição), mas não se exclui:
   // o banco também recusa a exclusão. Para parar de usar, desliga-se.
-  const semExcluir = (r.modelo as string) === 'uma_sessao_por_dia';
+  const semExcluir = MODELOS_SEM_EXCLUIR.has(r.modelo);
   const tiposAlvo = tipos.filter((t) => t.categoria !== 'informacao');
   const soReserva = r.modelo === 'recorrencia_mensal' && r.parametros.apenasReservar === true;
 
