@@ -1,4 +1,5 @@
-import type { DataISO, InformacaoCalculada, Registro, Status, TipoRegistro } from '../dominio/tipos';
+import type { Aniversario, DataISO, InformacaoCalculada, Registro, Status, TipoRegistro } from '../dominio/tipos';
+import { aniversariosDoAno } from '../dominio/calculadoras/aniversarios';
 import { aniversariosOrfaos, informacoesParaAtualizar, type InformacaoGravada } from '../dominio/calculadoras/atualizacoes';
 import { anoDaChave } from '../dominio/chaves';
 import { todasAsPaginas } from './paginas';
@@ -88,7 +89,7 @@ export function paraLinhasInformacao(infos: InformacaoCalculada[], tipos: TipoRe
  * Aniversários de quem saiu do cadastro são apagados do ano gerado.
  * Só mexe em registros calculados; status e registros manuais não mudam. Devolve quantas foram criadas.
  */
-export async function gravarInformacoes(infos: InformacaoCalculada[], tipos: TipoRegistro[]): Promise<number> {
+export async function gravarInformacoes(infos: InformacaoCalculada[], tipos: TipoRegistro[], anoDosAniversarios?: number): Promise<number> {
   const linhas = paraLinhasInformacao(infos, tipos);
   const { data, error } = await supabase.from('registros')
     .upsert(linhas, { onConflict: 'chave_geracao', ignoreDuplicates: true })
@@ -111,7 +112,8 @@ export async function gravarInformacoes(infos: InformacaoCalculada[], tipos: Tip
     if (e) throw e;
   }
 
-  const ano = linhas.length ? anoDaChave(linhas[0].chave_geracao) : null;
+  // `anoDosAniversarios`: quando a lista pode vir vazia (o último aniversário foi excluído) e ainda assim há o que limpar
+  const ano = anoDosAniversarios ?? (linhas.length ? anoDaChave(linhas[0].chave_geracao) : null);
   if (ano !== null) {
     const { data: anivs, error: e } = await supabase.from('registros').select('id, chave_geracao')
       .eq('origem', 'calculado').like('chave_geracao', `aniversario:%:${ano}`);
@@ -128,3 +130,37 @@ export async function gravarInformacoes(infos: InformacaoCalculada[], tipos: Tip
 
 /** Chaves por consulta `in(...)`: mantém a URL curta. */
 const LOTE_CHAVES = 150;
+
+/**
+ * Os anos que já têm informações geradas (luas, feriados…).
+ * É neles que um aniversário salvo ou excluído precisa aparecer ou sumir na hora.
+ */
+export async function anosComInformacoes(): Promise<number[]> {
+  const ponta = async (crescente: boolean) => {
+    const { data, error } = await supabase.from('registros').select('data').eq('origem', 'calculado')
+      .order('data', { ascending: crescente }).limit(1);
+    if (error) throw error;
+    return data.length ? Number((data[0] as { data: string }).data.slice(0, 4)) : null;
+  };
+  const [de, ate] = await Promise.all([ponta(true), ponta(false)]);
+  if (de === null || ate === null) return [];
+  // do primeiro ao último, mas só os anos que têm mesmo alguma informação (pode haver um ano pulado no meio)
+  const candidatos = Array.from({ length: ate - de + 1 }, (_, i) => de + i);
+  const tem = await Promise.all(candidatos.map(async (ano) => {
+    const { count, error } = await supabase.from('registros').select('id', { count: 'exact', head: true })
+      .eq('origem', 'calculado').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`);
+    if (error) throw error;
+    return (count ?? 0) > 0;
+  }));
+  return candidatos.filter((_, i) => tem[i]);
+}
+
+/**
+ * Leva o cadastro de aniversários para o calendário dos anos já gerados: cria os novos, corrige data e nome dos
+ * alterados e apaga os de quem saiu do cadastro. Só mexe nos registros de aniversário. Devolve os anos atualizados.
+ */
+export async function sincronizarAniversarios(aniversarios: Aniversario[], tipos: TipoRegistro[]): Promise<number[]> {
+  const anos = await anosComInformacoes();
+  for (const ano of anos) await gravarInformacoes(aniversariosDoAno(ano, aniversarios), tipos, ano);
+  return anos;
+}

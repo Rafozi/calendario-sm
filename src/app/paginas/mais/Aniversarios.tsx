@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { excluirAniversario, listarAniversarios, salvarAniversario } from '../../../dados/cadastros';
+import { excluirAniversario, listarAniversarios, listarTipos, salvarAniversario } from '../../../dados/cadastros';
+import { sincronizarAniversarios } from '../../../dados/registros';
 import { validarAniversario } from '../../../dominio/aniversario';
 import { useConfirmacao } from '../../componentes/Confirmacao';
 import EstadoCarga from '../../componentes/EstadoCarga';
@@ -14,11 +15,25 @@ export default function Aniversarios() {
   const [dialogo, confirmar] = useConfirmacao();
   const [tentou, setTentou] = useState(false);
   const erroData = validarAniversario(dia, mes);
+  // o calendário dos anos já gerados acompanha o cadastro: sem isto, o aniversário só aparecia depois de rodar o
+  // "Gerar informações do ano" de novo
+  const [calendario, setCalendario] = useState<{ texto: string; falhou: boolean } | null>(null);
+  async function levarAoCalendario() {
+    try {
+      const [anivs, tipos] = await Promise.all([listarAniversarios(), listarTipos()]);
+      const anos = await sincronizarAniversarios(anivs, tipos);
+      setCalendario({ falhou: false, texto: anos.length === 0
+        ? 'Vai aparecer no calendário quando as informações do ano forem geradas (Mais › Gerar informações do ano).'
+        : `Calendário atualizado (${anos.length === 1 ? anos[0] : `${anos[0]} a ${anos[anos.length - 1]}`}).` });
+    } catch {
+      setCalendario({ falhou: true, texto: 'O cadastro foi salvo, mas o calendário não foi atualizado.' });
+    }
+  }
   async function enviar(e: FormEvent) {
     e.preventDefault();
     setTentou(true);
     if (erroData) return;
-    const ok = await acao.executar(async () => { await salvarAniversario({ nome: nome.trim(), dia, mes }); await carga.recarregar(); },
+    const ok = await acao.executar(async () => { await salvarAniversario({ nome: nome.trim(), dia, mes }); await carga.recarregar(); await levarAoCalendario(); },
       'Aniversário adicionado.', 'Não foi possível adicionar. Tente de novo.');
     if (ok) { setNome(''); setTentou(false); }
   }
@@ -38,6 +53,14 @@ export default function Aniversarios() {
         {acao.erro && <p className="erro" role="alert">{acao.erro}</p>}
         <button disabled={acao.ocupado}>Adicionar</button>
       </form>
+      {calendario && (
+        <p className={calendario.falhou ? 'erro' : 'sutil'} role={calendario.falhou ? 'alert' : 'status'}>
+          {calendario.texto}{' '}
+          {calendario.falhou && (
+            <button type="button" className="fantasma pequeno" disabled={acao.ocupado} onClick={levarAoCalendario}>Tentar de novo</button>
+          )}
+        </p>
+      )}
       <div className="mt-2">
         <EstadoCarga carregando={carga.carregando} erro={carga.erro} vazio={lista.length === 0} oQue="os aniversários"
           textoVazio="Nenhum aniversário cadastrado ainda." aoTentarDeNovo={carga.tentarDeNovo}>
@@ -48,7 +71,7 @@ export default function Aniversarios() {
                 <button type="button" className="fantasma pequeno" disabled={acao.ocupado}
                   onClick={async () => {
                     if (!(await confirmar({ titulo: `Excluir o aniversário de ${a.nome}?`, acao: 'Excluir' }))) return;
-                    await acao.executar(async () => { await excluirAniversario(a.id); await carga.recarregar(); },
+                    await acao.executar(async () => { await excluirAniversario(a.id); await carga.recarregar(); await levarAoCalendario(); },
                       'Aniversário excluído.', 'Não foi possível excluir. Tente de novo.');
                   }}>Excluir</button>
               </div>
