@@ -32,6 +32,15 @@ describe('gerar 2027 do zero com as premissas iniciais', () => {
     expect(jan.motivo).toContain('extra');
   });
 
+  test('a Transmissão que cai num dia de Escala leva os dois nomes; a extra, só o dela', () => {
+    const titulos = Object.fromEntries(r2027.sugestoes.filter((s) => s.tipoId === T.transmissao).map((s) => [s.data, s.titulo]));
+    expect(titulos).toEqual({
+      '2027-01-23': 'Transmissão da Assistência', '2027-03-20': 'Sessão de Escala com Transmissão da Assistência',
+      '2027-05-22': 'Transmissão da Assistência', '2027-07-24': 'Transmissão da Assistência',
+      '2027-09-25': 'Transmissão da Assistência', '2027-11-20': 'Sessão de Escala com Transmissão da Assistência',
+    });
+  });
+
   test('Escalas Anuais com nome e Casal reservado em todo 5º sábado', () => {
     const reis = r2027.sugestoes.find((s) => s.tipoId === T.anual && s.data === '2027-01-06')!;
     expect(reis.titulo).toBe('Sessão de Reis');
@@ -463,7 +472,7 @@ describe('auditoria 6: Transmissão num sábado que já tem Sessão de Escala re
     const r = gerar(ctx([escala], P, 2028));
     expect(r.conversoes).toEqual([expect.objectContaining({
       registroId: 'escala-manual', data: '2028-01-22', tipoAnteriorId: T.escala, novoTipoId: T.transmissao,
-      status: 'confirmado', chaveGeracao: null, titulo: 'Transmissão da Assistência',
+      status: 'confirmado', chaveGeracao: null, titulo: 'Sessão de Escala com Transmissão da Assistência',
     })]);
     expect(r.sugestoes.filter((s) => s.tipoId === T.transmissao && s.data.startsWith('2028-01'))).toEqual([]);
     const depois = gravar([escala], r);

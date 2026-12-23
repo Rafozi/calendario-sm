@@ -304,6 +304,8 @@ class Gerador {
       .some((r) => r.tipo_id !== pr.tipoOrigemId && r.tipo_id !== p.tipo_alvo_id));
     const nomeOri = nomeTipo(this.ctx, pr.tipoOrigemId);
     const datasOrigem = new Set(origem.map((o) => o.data));
+    // a Transmissão que cai num dia de Escala leva os dois nomes; a extra, em outro sábado, só o dela (pedido do dono, 23/12/2026)
+    const nomeNaEscala = `${nomeOri} com ${nome}`;
     for (const mes of pr.meses) {
       const inicioMes = paraISO(this.ctx.ano, mes, 1);
       const fimMes = paraISO(this.ctx.ano, mes, diasNoMes(this.ctx.ano, mes));
@@ -356,14 +358,15 @@ class Gerador {
         }
         const chaveNova = escala.chave_geracao ? chave : null;
         this.conversoes.push({
-          registroId: escala.id, data, tipoAnteriorId: escala.tipo_id, novoTipoId: p.tipo_alvo_id!, titulo: nome, status,
+          registroId: escala.id, data, tipoAnteriorId: escala.tipo_id, novoTipoId: p.tipo_alvo_id!, titulo: nomeNaEscala, status,
           chaveGeracao: chaveNova, premissaId: p.id,
           motivo: `${nome}: a ${nomeOri} já registrada em ${fmt(data)} vira ${nome} (um dia, uma sessão).`,
         });
         this.registros = aplicarConversoes(this.registros, this.conversoes.slice(-1));
         continue;
       }
-      this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: nome, chaveGeracao: chave, premissaId: p.id, motivo, status });
+      this.adicionar({ tipoId: p.tipo_alvo_id!, data, hora: null, titulo: datasOrigem.has(data) ? nomeNaEscala : nome,
+        chaveGeracao: chave, premissaId: p.id, motivo, status });
     }
   }
 

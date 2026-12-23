@@ -13,7 +13,7 @@ export const VERSAO_APP = 27;
  * a partir da 23). Se o banco responde um número menor, ou não tem a linha, a migração ainda não foi aplicada:
  * o editor é avisado e o Gerar fica bloqueado. Sobe a cada migração nova, no mesmo commit.
  */
-export const VERSAO_BANCO_ESPERADA = 30;
+export const VERSAO_BANCO_ESPERADA = 31;
 
 /** O banco exige uma versão mais nova do que a deste app? Sem resposta do banco, não bloqueia. */
 export function appDesatualizado(versaoMinima: number | null, versaoApp = VERSAO_APP): boolean {
