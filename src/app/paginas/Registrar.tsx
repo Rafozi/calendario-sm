@@ -2,12 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { listarTipos } from '../../dados/cadastros';
 import { descartarRegistro } from '../../dados/geracao';
+import { listarDescartadasDoAno } from '../../dados/refazer';
+import type { DataDescartada } from '../../dominio/impacto';
 import {
   ConflitoEdicao, RegistroInexistente, SOBRESCREVER, atualizarRegistro, buscarRegistro, criarRegistro, excluirRegistro,
   type DadosRegistro,
 } from '../../dados/registros';
 import { deISO, formatarDataCurta, hojeBrasil } from '../../dominio/datas';
-import { alertasDaMudanca } from '../../dominio/motor/validar';
+import { NOVO_ID, alertasDaMudanca, simularMudanca } from '../../dominio/motor/validar';
+import type { ConfigSugerir } from '../componentes/SugerirDia';
 import type { TipoRegistro } from '../../dominio/tipos';
 import PainelAlertas from '../componentes/PainelAlertas';
 import { useContextoAnos } from '../useContextoAnos';
@@ -125,6 +128,37 @@ function Formulario() {
       anos,
     );
   }, [d.tipo_id, d.data, d.hora, d.status, tipo, id, anos, dataValida,
+    contexto.carregando, contexto.erro, contexto.premissas, contexto.tipos, contexto.registros]);
+
+  // descartados do ano da data do formulário: o "Sugerir outro dia" não oferece esses dias ao tipo
+  const anoDaData = dataValida ? deISO(d.data).ano : null;
+  const [descartadas, setDescartadas] = useState<{ ano: number; lista: DataDescartada[] } | null>(null);
+  useEffect(() => {
+    if (anoDaData === null) return;
+    let vale = true;
+    comRede(() => listarDescartadasDoAno(anoDaData))
+      .then((lista) => { if (vale) setDescartadas({ ano: anoDaData, lista }); })
+      .catch(() => { /* sem a lista, a sugestão segue sem ela */ });
+    return () => { vale = false; };
+  }, [anoDaData]);
+  const descartadasDoAno = descartadas?.ano === anoDaData ? descartadas.lista : undefined;
+
+  // "Sugerir outro dia" nos alertas do painel: só para o registro aberto, e o dia escolhido vai para o campo Data (grava
+  // quando a pessoa tocar em Salvar). O contexto é o do formulário como está agora.
+  const sugerir = useMemo<ConfigSugerir | undefined>(() => {
+    if (!d.tipo_id || !dataValida || contexto.carregando || contexto.erro || calculado) return undefined;
+    const status = tipo?.categoria === 'informacao' ? null : (d.status ?? 'confirmado');
+    return {
+      ctx: { ano: deISO(d.data).ano, premissas: contexto.premissas, tipos: contexto.tipos,
+        registros: simularMudanca(contexto.registros, { id: id ?? null, tipo_id: d.tipo_id, data: d.data, hora: d.hora, status }) },
+      somente: id && contexto.registros.some((r) => r.id === id) ? id : NOVO_ID,
+      verbo: 'Usar', outraData: false, descartadas: descartadasDoAno,
+      aoEscolher: (s) => {
+        mudar({ data: s.data });
+        avisar(`Data trocada para ${formatarDataCurta(s.data)}. Toque em Salvar para gravar.`);
+      },
+    };
+  }, [d.tipo_id, d.data, d.hora, d.status, tipo, id, dataValida, calculado, descartadasDoAno,
     contexto.carregando, contexto.erro, contexto.premissas, contexto.tipos, contexto.registros]);
 
   async function salvar(sobrescrever = false) {
@@ -302,7 +336,7 @@ function Formulario() {
         {d.tipo_id && (
           <PainelAlertas comparacao={comparacao} carregando={dataValida && contexto.carregando} erro={contexto.erro}
             aoSuspender={suspendendo ? undefined : suspender} registros={registros} atual={id}
-            salvarAntes={alterado ? id : undefined} />
+            salvarAntes={alterado ? id : undefined} sugerir={sugerir} />
         )}
         <div className="acoes-form">
           <button disabled={salvando || conflito === 'excluido'}>{salvando ? 'Salvando…' : 'Salvar'}</button>

@@ -1,9 +1,12 @@
 import { CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatarDataCurta } from '../../dominio/datas';
 import type { Alerta } from '../../dominio/motor/tipos';
+import { alvosDoAlerta } from '../../dominio/motor/sugerirDia';
 import { NOVO_ID } from '../../dominio/motor/validar';
 import type { Registro } from '../../dominio/tipos';
+import { DICA_OFFLINE, OpcoesDeDia, type ConfigSugerir } from './SugerirDia';
 
 /** O que suspender e por quê (o motivo vem do próprio alerta, ex.: "privilegiar a Escala Anual próxima"). */
 export interface PedidoSuspender {
@@ -15,7 +18,7 @@ export interface PedidoSuspender {
 /** Do registro, o que os alertas usam: a data nos links ("Abrir qua, 06/01") e o título no diálogo de Suspender. */
 export type ResumoRegistro = Pick<Registro, 'data' | 'titulo'>;
 
-export default function ListaAlertas({ alertas, riscado = false, aoSuspender, registros, atual, salvarAntes }: {
+export default function ListaAlertas({ alertas, riscado = false, aoSuspender, registros, atual, salvarAntes, sugerir }: {
   alertas: Alerta[]; riscado?: boolean;
   /** Mostra "Suspender" nos alertas que trazem essa ação (ex.: Escala perto de uma Escala Anual). */
   aoSuspender?(pedido: PedidoSuspender): void;
@@ -28,7 +31,18 @@ export default function ListaAlertas({ alertas, riscado = false, aoSuspender, re
    * a edição. No lugar do botão aparece "Salve antes de suspender".
    */
   salvarAntes?: string;
+  /**
+   * Mostra "Sugerir outro dia" nos alertas com um registro que dá para mudar de dia (sessão ou evento do núcleo; não os
+   * de data fixa, calculados nem regionais). Ao tocar, as opções abrem logo abaixo do alerta.
+   */
+  sugerir?: ConfigSugerir;
 }) {
+  // um alerta aberto por vez; outro toque no mesmo botão fecha
+  const [aberto, setAberto] = useState<string | null>(null);
+  const comAlvo = useMemo(() => {
+    if (!sugerir || riscado) return new Set<string>();
+    return new Set(alertas.filter((a) => alvosDoAlerta(sugerir.ctx, a, sugerir.somente).length > 0).map((a) => a.chave));
+  }, [alertas, sugerir, riscado]);
   return (
     <ul className="alertas">
       {alertas.map((a) => {
@@ -60,12 +74,24 @@ export default function ListaAlertas({ alertas, riscado = false, aoSuspender, re
             <span className="mensagem">{a.mensagem}</span>
             {!riscado && a.correcaoSugerida && <small className="correcao">{a.correcaoSugerida}</small>}
             {alvo && alvo.registroId === salvarAntes && <small className="correcao">Salve antes de suspender.</small>}
-            {alvo && alvo.registroId !== salvarAntes && (
-              <button type="button" className="secundario pequeno suspender"
-                onClick={() => aoSuspender!({ registroId: alvo.registroId, motivo: alvo.motivo,
-                  titulo: registros?.get(alvo.registroId)?.titulo, data: registros?.get(alvo.registroId)?.data })}>
-                Suspender
-              </button>
+            {((alvo && alvo.registroId !== salvarAntes) || comAlvo.has(a.chave)) && (
+              <span className="acoes-alerta">
+                {alvo && alvo.registroId !== salvarAntes && (
+                  <button type="button" className="secundario pequeno suspender"
+                    onClick={() => aoSuspender!({ registroId: alvo.registroId, motivo: alvo.motivo,
+                      titulo: registros?.get(alvo.registroId)?.titulo, data: registros?.get(alvo.registroId)?.data })}>
+                    Suspender
+                  </button>
+                )}
+                {comAlvo.has(a.chave) && (
+                  <button type="button" className="secundario pequeno sugerir" aria-expanded={aberto === a.chave}
+                    disabled={sugerir!.offline} title={sugerir!.offline ? DICA_OFFLINE : undefined}
+                    onClick={() => setAberto((x) => (x === a.chave ? null : a.chave))}>
+                    Sugerir outro dia
+                  </button>
+                )}
+                {sugerir?.offline && comAlvo.has(a.chave) && <small className="dica">{DICA_OFFLINE}</small>}
+              </span>
             )}
             {ids.length > 0 && (
               <span className="links">
@@ -74,6 +100,7 @@ export default function ListaAlertas({ alertas, riscado = false, aoSuspender, re
                 ))}
               </span>
             )}
+            {aberto === a.chave && comAlvo.has(a.chave) && !sugerir!.offline && <OpcoesDeDia alerta={a} config={sugerir!} />}
           </li>
         );
       })}

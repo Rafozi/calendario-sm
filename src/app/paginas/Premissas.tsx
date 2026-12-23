@@ -8,7 +8,7 @@ import {
   ConflitoPremissa, PremissaInexistente, definirAtiva, listarPremissas, versaoDaPremissa, type PremissaLida,
 } from '../../dados/premissas';
 import { listarDescartadasDoAno, removerSugestoesPendentes } from '../../dados/refazer';
-import { gravarInformacoes, listarRegistros } from '../../dados/registros';
+import { ConflitoEdicao, RegistroInexistente, atualizarRegistro, gravarInformacoes, listarRegistros } from '../../dados/registros';
 import { informacoesDoAno } from '../../dominio/calculadoras/informacoesDoAno';
 import { anoDePlanejamento, formatarDataCurta } from '../../dominio/datas';
 import {
@@ -16,6 +16,7 @@ import {
   premissasAntes, preverRefazer, saldoDoRefazer, semDatasDescartadas, semImpacto, sugestoesMovidas, type SugestaoMovida,
 } from '../../dominio/impacto';
 import { gerar } from '../../dominio/motor/gerar';
+import type { DataDescartada } from '../../dominio/impacto';
 import { ehModeloConhecido, nomeDoModelo } from '../../dominio/motor/formulario';
 import { atualizarERecarregar } from '../atualizarApp';
 import { appEstaDesatualizado, conferirVersao, useAppDesatualizado, useMotivoDoBloqueio } from '../useVersaoMinima';
@@ -25,6 +26,9 @@ import { useConfirmacao } from '../componentes/Confirmacao';
 import { filaMudou } from '../componentes/filaPendentes';
 import ListaAlertas, { type PedidoSuspender } from '../componentes/ListaAlertas';
 import { useSuspender } from '../componentes/Suspender';
+import type { ConfigSugerir } from '../componentes/SugerirDia';
+import { nomeDoRegistro, type SugestaoDeDia } from '../../dominio/motor/sugerirDia';
+import { useOnline } from '../useOrdemDoDia';
 import { plural } from '../../dominio/plural';
 import { useContextoAnos } from '../useContextoAnos';
 import AvisoOffline from '../componentes/AvisoOffline';
@@ -114,7 +118,18 @@ export default function Premissas() {
   // interruptores: o valor que a pessoa escolheu vale na tela enquanto grava; o retorno aparece junto da linha tocada
   const [otimista, setOtimista] = useState<Record<string, boolean>>({});
   const [retornoLinha, setRetornoLinha] = useState<RetornoDaLinha | null>(null);
-  const [dialogoSuspender, suspender] = useSuspender(() => recarregar());
+  // descartados do ano da tela (descartar vale para o ano inteiro): o "Sugerir outro dia" não oferece esses dias ao tipo.
+  // Lidos ao trocar de ano e depois de suspender uma sessão, não a cada toque.
+  const [descartadas, setDescartadas] = useState<{ ano: number; lista: DataDescartada[] } | null>(null);
+  const [leituraDescartadas, setLeituraDescartadas] = useState(0);
+  useEffect(() => {
+    let vale = true;
+    comRede(() => listarDescartadasDoAno(ano))
+      .then((lista) => { if (vale) setDescartadas({ ano, lista }); })
+      .catch(() => { /* sem internet: o botão já fica desabilitado; a lista vem na próxima leitura */ });
+    return () => { vale = false; };
+  }, [ano, leituraDescartadas]);
+  const [dialogoSuspender, suspender] = useSuspender(async () => { setLeituraDescartadas((n) => n + 1); await recarregar(); });
   const [erroSuspender, setErroSuspender] = useState('');
   const aoSuspender = (pedido: PedidoSuspender) => {
     setErroSuspender('');
@@ -192,12 +207,55 @@ export default function Premissas() {
   };
 
   const mudarAno = (passo: number) => {
-    setAvisoRegra(''); setErroRefazer(null); setRetornoLinha(null);
+    setAvisoRegra(''); setErroRefazer(null); setRetornoLinha(null); setRetornoMover(null);
     if (pendencia && pendencia.anos === null) definirPendencia(null);
     setAno((a) => a + passo);
   };
 
-  const alertas = useMemo(() => validar({ ano, premissas, tipos, registros }), [ano, premissas, tipos, registros]);
+  const ctxDoAno = useMemo(() => ({ ano, premissas, tipos, registros }), [ano, premissas, tipos, registros]);
+  const alertas = useMemo(() => validar(ctxDoAno), [ctxDoAno]);
+
+  // ---------- "Sugerir outro dia" num alerta ----------
+  const online = useOnline();
+  const [movendo, setMovendo] = useState(false);
+  const [retornoMover, setRetornoMover] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
+  const mover = useCallback(async (s: SugestaoDeDia) => {
+    const r = registros.find((x) => x.id === s.registroId);
+    if (!r || movendo) return;
+    setRetornoMover(null);
+    const nome = nomeDoRegistro(r.titulo);
+    const ok = await confirmar({
+      titulo: `Mover ${nome} de ${formatarDataCurta(r.data)} para ${formatarDataCurta(s.data)}?`,
+      texto: <p>Só a data muda. {r.status === 'pendente' ? 'Continua aguardando confirmação.' : 'A confirmação continua valendo.'}</p>,
+      acao: 'Mover', perigo: false,
+    });
+    if (!ok) return;
+    setMovendo(true);
+    try {
+      // a mesma gravação do formulário: só grava se o registro ainda está como a tela leu
+      await comRede(() => atualizarRegistro(r.id, {
+        tipo_id: r.tipo_id, data: s.data, hora: r.hora, titulo: r.titulo, descricao: r.descricao, status: r.status,
+      }, r.atualizado_em));
+      filaMudou();
+      const inicial = nome.charAt(0).toUpperCase() + nome.slice(1);
+      setRetornoMover({ tipo: 'ok', texto: `${inicial} foi para ${formatarDataCurta(s.data)}.` });
+    } catch (e) {
+      setRetornoMover({ tipo: 'erro', texto: e instanceof ConflitoEdicao
+        ? 'Outra pessoa alterou este registro. A lista foi atualizada: confira e tente de novo.'
+        : e instanceof RegistroInexistente ? 'Este registro foi excluído por outra pessoa. A lista foi atualizada.'
+          : mensagemDeFalha(e, 'Não foi possível mover. Tente de novo.') });
+    } finally {
+      await recarregar();
+      setMovendo(false);
+    }
+  }, [registros, movendo, confirmar, recarregar]);
+  const descartadasDoAno = descartadas?.ano === ano ? descartadas.lista : undefined;
+  const sugerir = useMemo<ConfigSugerir>(() => ({
+    ctx: ctxDoAno, aoEscolher: mover, offline: !online, ocupado: movendo, descartadas: descartadasDoAno,
+  }), [ctxDoAno, mover, online, movendo, descartadasDoAno]);
+  const avisoMover = retornoMover && (
+    <p className={`retorno-linha ${retornoMover.tipo}`} role={retornoMover.tipo === 'erro' ? 'alert' : 'status'}>{retornoMover.texto}</p>
+  );
   const obrig = alertas.filter((a) => a.forca === 'obrigatoria').length;
   const grupos = premissas
     .map((p) => ({ p, lista: alertas.filter((a) => a.premissaId === p.id) }))
@@ -602,6 +660,7 @@ export default function Premissas() {
           </div>
           {alertas.length === 0 ? <>
             <h2>Alertas de {ano}</h2>
+            {avisoMover}
             <p className="vazio">Nenhum alerta em {ano}.</p>
           </> : (
             // fechado quando só há preferências, para a lista de premissas não ficar lá embaixo
@@ -614,10 +673,11 @@ export default function Premissas() {
                 </span>
               </summary>
               {erroSuspender && <p className="erro" role="alert">{erroSuspender}</p>}
+              {avisoMover}
               {grupos.map(({ p, lista }) => (
                 <div key={p.id} className="grupo-tipo">
                   <h3>{p.descricao}</h3>
-                  <ListaAlertas alertas={lista} aoSuspender={aoSuspender} registros={porId} />
+                  <ListaAlertas alertas={lista} aoSuspender={aoSuspender} registros={porId} sugerir={sugerir} />
                 </div>
               ))}
             </details>

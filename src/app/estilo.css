@@ -362,6 +362,16 @@ button.registro:active { transform: none; }
 .alerta .correcao, .alerta .links { grid-column: 2; }
 .alerta .correcao { color: var(--texto-2); font-size: .8125rem; }
 .alerta .links { display: flex; gap: .75rem; flex-wrap: wrap; font-size: .8125rem; }
+.alerta .acoes-alerta { grid-column: 2; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .25rem 0 .1rem; }
+.alerta .acoes-alerta .dica { color: var(--texto-3); font-size: .8125rem; }
+/* "Sugerir outro dia": as opções abrem logo abaixo do alerta, dentro dele */
+.alerta .opcoes-dia { grid-column: 1 / -1; display: grid; gap: .4rem; margin-top: .4rem; padding: .6rem .7rem;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--r-controle); }
+.alerta .opcoes-dia ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.alerta .opcoes-dia li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; }
+.alerta .opcoes-dia li > span { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.alerta .opcoes-dia .sem-opcao { margin: 0; color: var(--texto-2); }
+.alerta .opcoes-dia a.abrir { font-size: .8125rem; justify-self: start; }
 .painel-alertas { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--r-cartao); padding: 1rem 1.125rem; margin: .5rem 0; }
 .painel-alertas h2 { font-size: 1rem; margin: 0 0 .5rem; }
 .painel-alertas h3 { font-size: .8125rem; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-3); margin: 1rem 0 .25rem; }
