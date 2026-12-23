@@ -2,7 +2,7 @@
 
 Calendário compartilhado do Núcleo Samaúma. App instalável (PWA) publicado no GitHub Pages, com banco no Supabase.
 
-- App: https://rafozi.github.io/calendario-sm/
+- App: https://nucleo-samauma.github.io/calendario-sm/
 - Quatro níveis de acesso (Edição, Visualização Total, Parcial 1 e Parcial 2), com entrada por convite.
 - As regras do calendário ("premissas") ficam no banco e o **Gerar** sugere as sessões do ano no próprio navegador.
 

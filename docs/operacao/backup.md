@@ -18,8 +18,8 @@ O export manual, feito pelo próprio app, fica em **Mais → Exportar dados**.
 
 ## Segredos (uma vez)
 ```bash
-gh secret set SUPABASE_SERVICE_ROLE_KEY --repo Rafozi/calendario-sm
-gh secret set BACKUP_SENHA --repo Rafozi/calendario-sm
+gh secret set SUPABASE_SERVICE_ROLE_KEY --repo nucleo-samauma/calendario-sm
+gh secret set BACKUP_SENHA --repo nucleo-samauma/calendario-sm
 ```
 Os dois comandos pedem o valor sem mostrá-lo na tela.
 - `SUPABASE_SERVICE_ROLE_KEY`: painel do Supabase de **produção** → Project Settings → API Keys → `service_role`. Essa chave ignora todas as regras de acesso; ela só existe como segredo do GitHub e nunca vai para o app.
@@ -28,10 +28,10 @@ Os dois comandos pedem o valor sem mostrá-lo na tela.
 O endereço do banco vem do segredo `VITE_SUPABASE_URL`, que o deploy já usa.
 
 ## Rodar na hora
-GitHub → **Actions** → **Backup** → **Run workflow**. Ou: `gh workflow run backup.yml --repo Rafozi/calendario-sm`.
+GitHub → **Actions** → **Backup** → **Run workflow**. Ou: `gh workflow run backup.yml --repo nucleo-samauma/calendario-sm`.
 
 ## Baixar e abrir
-Na execução do workflow, em **Artifacts**, baixe `backup-<número>` (vem num `.zip` com o `backup.json.gz.enc` dentro). Ou: `gh run download <id-da-execução> --repo Rafozi/calendario-sm`.
+Na execução do workflow, em **Artifacts**, baixe `backup-<número>` (vem num `.zip` com o `backup.json.gz.enc` dentro). Ou: `gh run download <id-da-execução> --repo nucleo-samauma/calendario-sm`.
 
 ```bash
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in backup.json.gz.enc -pass pass:SUA_SENHA | gunzip > backup.json

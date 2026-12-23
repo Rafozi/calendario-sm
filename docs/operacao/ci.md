@@ -77,7 +77,7 @@ Gerar fica bloqueado.
 Para conferir que os dois segredos funcionam antes de precisar deles:
 1. Actions → **Deploy** → **Run workflow** → branch `main` → marcar **ensaio** → **Run workflow**. Ou:
    ```bash
-   gh workflow run deploy.yml --repo Rafozi/calendario-sm --ref main -f ensaio=true
+   gh workflow run deploy.yml --repo nucleo-samauma/calendario-sm --ref main -f ensaio=true
    ```
 2. Só roda a etapa `ensaio-migracao` (nada de testes, build ou publicação). Ela pede a mesma aprovação:
    **Review deployments** → `banco-de-producao` → **Approve and deploy**.
@@ -163,10 +163,10 @@ Como segredos do environment, só as etapas que passam pela aprovação do dono 
 
 ### Ligar a migração automática (uma vez, feito pelo dono, no terminal dele)
 ```bash
-gh secret set SUPABASE_ACCESS_TOKEN --env banco-de-producao --repo Rafozi/calendario-sm
+gh secret set SUPABASE_ACCESS_TOKEN --env banco-de-producao --repo nucleo-samauma/calendario-sm
 ```
 ```bash
-gh secret set SUPABASE_DB_PASSWORD --env banco-de-producao --repo Rafozi/calendario-sm
+gh secret set SUPABASE_DB_PASSWORD --env banco-de-producao --repo nucleo-samauma/calendario-sm
 ```
 Cada comando pede o valor e não o mostra na tela. **Digite ou cole o valor só ali, no terminal.** Nunca em chat,
 em issue, em arquivo do repositório nem no próprio comando (com `--body` ele ficaria no histórico do terminal).
@@ -177,29 +177,29 @@ em issue, em arquivo do repositório nem no próprio comando (com `--body` ele f
 
 Conferir que ficaram no lugar certo (mostra só os nomes, nunca os valores):
 ```bash
-gh secret list --env banco-de-producao --repo Rafozi/calendario-sm
+gh secret list --env banco-de-producao --repo nucleo-samauma/calendario-sm
 ```
 ```bash
-gh secret list --repo Rafozi/calendario-sm
+gh secret list --repo nucleo-samauma/calendario-sm
 ```
 A primeira lista tem de mostrar os dois; a segunda **não** pode mostrar nenhum deles. Se algum aparecer na segunda
 (cadastrado antes, como segredo do repositório), apague de lá:
 ```bash
-gh secret delete SUPABASE_ACCESS_TOKEN --repo Rafozi/calendario-sm
+gh secret delete SUPABASE_ACCESS_TOKEN --repo nucleo-samauma/calendario-sm
 ```
 ```bash
-gh secret delete SUPABASE_DB_PASSWORD --repo Rafozi/calendario-sm
+gh secret delete SUPABASE_DB_PASSWORD --repo nucleo-samauma/calendario-sm
 ```
 Depois rode o **ensaio** (acima) para ver os dois funcionando sem aplicar nada.
 
 Com o ensaio verde, ligue a automática (é uma variável comum, não um segredo):
 ```bash
-gh variable set MIGRACAO_AUTOMATICA --body sim --repo Rafozi/calendario-sm
+gh variable set MIGRACAO_AUTOMATICA --body sim --repo nucleo-samauma/calendario-sm
 ```
 Enquanto ela não for `sim`, a etapa `migrar-producao` nem pede aprovação: a etapa 4 só avisa que há migração por
 aplicar, e a migração segue manual (docs/operacao/supabase.md). Para desligar de novo:
 ```bash
-gh variable delete MIGRACAO_AUTOMATICA --repo Rafozi/calendario-sm
+gh variable delete MIGRACAO_AUTOMATICA --repo nucleo-samauma/calendario-sm
 ```
 
 A aprovação vem do environment `banco-de-producao`, que tem o dono como revisor obrigatório e só aceita a branch
