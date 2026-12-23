@@ -26,6 +26,9 @@ Cuidados que já estão no workflow:
 - O `.env.test` existe só nesta etapa. O build de produção roda em outra máquina, só com as chaves de produção.
 
 ### 2. `build`: código, testes sem banco e build
+Roda ao mesmo tempo que `testes`, para a publicação sair uns 3 minutos mais cedo. A etapa `deploy` espera as
+duas e só publica se ambas passarem.
+
 1. `npx oxlint src`: revisão automática do código. Avisos aparecem no log e não barram; erros barram.
 2. `npx tsc --noEmit -p tsconfig.app.json`: checagem de tipos.
 3. `npm test`: testes que não precisam de banco nem de navegador.
