@@ -444,6 +444,15 @@ label.alvo-toque { display: inline-flex; align-items: center; justify-content: c
 .tela-entrada .rodape { margin-top: 1.25rem; text-align: center; font-size: .875rem; }
 .separador { display: flex; align-items: center; gap: .75rem; color: var(--texto-3); font-size: .8125rem; margin: 1rem 0; }
 .separador::before, .separador::after { content: ''; flex: 1; height: 1px; background: var(--borda); }
+/* Como instalar no celular */
+.tela-entrada button.voltar { width: auto; }
+.tela-entrada .faixa { margin-bottom: 1rem; }
+.instalar-passos h2 { display: flex; align-items: center; gap: .5rem; font-size: 1.05rem; margin-bottom: .15rem; }
+.instalar-passos > .sutil { margin-bottom: .6rem; }
+.instalar-passos ol { margin: 0; padding-left: 1.35rem; display: grid; gap: .6rem; }
+.instalar-passos li { padding-left: .15rem; line-height: 1.45; }
+.instalar-passos li svg { width: 18px; height: 18px; vertical-align: -3px; color: var(--verde-texto); }
+.instalar-depois { margin-top: 1rem; text-align: center; }
 
 /* ---------- Faixas (oferta, instalar, offline) ---------- */
 .faixa { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; background: var(--verde-suave); color: var(--verde-texto);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ativarBiometria, listarBiometrias, removerBiometria, suportaBiometria, type AparelhoBiometria,
 } from '../../dados/biometria';
@@ -84,6 +85,9 @@ export default function Conta() {
       )}
       {ok && <p className="ok" role="status">{ok}</p>}
       {erro && <p className="erro" role="alert">{erro}</p>}
+
+      <h2>Aplicativo</h2>
+      <p><Link to="/instalar">Como instalar no celular</Link></p>
 
       <p><button type="button" className="secundario" onClick={sair}>Sair</button></p>
     </section>

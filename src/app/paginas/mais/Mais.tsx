@@ -1,4 +1,4 @@
-import { Bug, DatabaseBackup, CalendarCog, CalendarHeart, ChevronRight, CircleUserRound, Download, FileUp, Link2, LogOut, Palette, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Bug, DatabaseBackup, CalendarCog, CalendarHeart, ChevronRight, CircleUserRound, Download, FileUp, Link2, LogOut, Palette, ShieldCheck, Smartphone, Users, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { avisoDeBackup } from '../../../dados/appConfig';
 import { useSessao } from '../../sessao';
@@ -28,6 +28,11 @@ export default function Mais() {
         <Link className="linha" to="/conta">
           <CircleUserRound aria-hidden size={20} />
           <span className="cresce">Minha conta e biometria<small>{usuario?.nome}</small></span>
+          <ChevronRight aria-hidden />
+        </Link>
+        <Link className="linha" to="/instalar">
+          <Smartphone aria-hidden size={20} />
+          <span className="cresce">Como instalar no celular<small>iPhone e Android</small></span>
           <ChevronRight aria-hidden />
         </Link>
       </nav>

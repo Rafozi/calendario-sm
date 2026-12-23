@@ -14,6 +14,7 @@ import Convite from './paginas/Convite';
 import Recuperar from './paginas/Recuperar';
 import NovaSenha from './paginas/NovaSenha';
 import Conta from './paginas/Conta';
+import Instalar from './paginas/Instalar';
 import Calendario from './paginas/Calendario';
 import Lista from './paginas/Lista';
 
@@ -115,6 +116,7 @@ export default function App() {
           <Route path="/convite/:token" element={<Convite />} />
           <Route path="/recuperar" element={<Recuperar />} />
           <Route path="/nova-senha" element={<NovaSenha />} />
+          <Route path="/instalar" element={<Instalar />} />
           <Route path="/" element={<RequerLogin><Calendario /></RequerLogin>} />
           <Route path="/lista" element={<RequerLogin><Lista /></RequerLogin>} />
           <Route path="/conta" element={<RequerLogin><Conta /></RequerLogin>} />

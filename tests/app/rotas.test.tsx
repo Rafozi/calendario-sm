@@ -192,7 +192,7 @@ describe('acesso', () => {
     semErroDeTela('/premissas');
   });
 
-  it.each(['/entrar', '/recuperar', '/nova-senha', '/convite/token-de-teste'])('%s abre sem login', async (rota) => {
+  it.each(['/entrar', '/recuperar', '/nova-senha', '/convite/token-de-teste', '/instalar'])('%s abre sem login', async (rota) => {
     await abrir(rota);
     semErroDeTela(rota);
     expect(window.location.hash).toBe(`#${rota}`);

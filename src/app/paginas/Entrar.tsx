@@ -54,6 +54,7 @@ export default function Entrar() {
         <button disabled={enviando}>{enviando ? 'Entrando…' : 'Entrar'}</button>
       </form>
       <p className="rodape"><Link to="/recuperar">Esqueci minha senha</Link></p>
+      <p className="rodape"><Link to="/instalar">Como instalar no celular</Link></p>
     </TelaEntrada>
   );
 }

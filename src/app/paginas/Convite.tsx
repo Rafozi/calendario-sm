@@ -91,6 +91,8 @@ export default function Convite() {
         {erro && <p className="erro">{erro}</p>}
         <button disabled={enviando}>{enviando ? 'Cadastrando…' : 'Criar acesso'}</button>
       </form>
+      {/* abre em outra aba: quem já começou a preencher não perde o que digitou */}
+      <p className="rodape"><a href="#/instalar" target="_blank" rel="noreferrer">Como instalar no celular</a></p>
     </TelaEntrada>
   );
 }
